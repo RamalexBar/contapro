@@ -25,6 +25,19 @@ function baseUrl(): string {
   return API_BASE_URL[WOMPI_ENVIRONMENT];
 }
 
+/** Estado de una transaccion (GET publico de Wompi) -- Wompi devuelve a /billing con ?id=<transaccion>
+ * al terminar el checkout, haya pagado, cancelado o le hayan rechazado el pago. */
+export async function fetchTransactionStatus(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${baseUrl()}/transactions/${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: { status?: string } };
+    return json.data?.status ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function isWompiConfigured(): boolean {
   return Boolean(WOMPI_PUBLIC_KEY);
 }

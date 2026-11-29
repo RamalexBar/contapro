@@ -17,10 +17,10 @@ import {
   savePaymentSource,
   type PlanRecord,
 } from "../api/billing.api";
-import { fetchAcceptanceToken, isWompiConfigured, tokenizeCard, WompiError } from "../lib/wompi";
+import { fetchAcceptanceToken, fetchTransactionStatus, isWompiConfigured, tokenizeCard, WompiError } from "../lib/wompi";
 import { getDianProviderSettings } from "../../integrations/api/integrations.api";
 import { EinvoiceActivationCard } from "../components/EinvoiceActivationCard";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { getCompanyProfile } from "../../company/api/company.api";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -197,7 +197,23 @@ interface SubscriptionRecordLike {
 
 export function BillingPage() {
   const user = useAuthStore((s) => s.user);
-  const { data, isLoading, refetch } = useQuery({ queryKey: ["own-subscription"], queryFn: getOwnSubscription });
+  // Wompi devuelve aqui con ?id=<transaccion>: se consulta como quedo para decirle al cliente si pago,
+  // si quedo en proceso o si cancelo/le rechazaron (antes volvia sin aviso y parecia que ya tenia el plan).
+  const [searchParams] = useSearchParams();
+  const transactionId = searchParams.get("id");
+  const { data: transactionStatus } = useQuery({
+    queryKey: ["wompi-transaction", transactionId],
+    queryFn: () => fetchTransactionStatus(transactionId!),
+    enabled: !!transactionId,
+    retry: false,
+    refetchInterval: (q) => (q.state.data === "PENDING" ? 5000 : false),
+  });
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: ["own-subscription"],
+    queryFn: getOwnSubscription,
+    // Pago aprobado pero el webhook aun no llega: se vuelve a consultar hasta que quede activa.
+    refetchInterval: (q) => (transactionStatus === "APPROVED" && q.state.data?.subscription.status === "TRIALING" ? 4000 : false),
+  });
   const [payingPlanId, setPayingPlanId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Ciclo elegido en la lista de planes; mientras no se toque, el que ya tiene la suscripcion.
@@ -224,6 +240,9 @@ export function BillingPage() {
   }
 
   const isCombo = data?.plan.code.startsWith("COMBO_CAJAPRO") ?? false;
+  // En prueba el plan elegido puede estar guardado (createOwnCheckout lo cambia antes de cobrar), pero
+  // mientras no pague se muestra como prueba: sin "Pagar ahora" ni renovacion automatica, con la lista.
+  const isTrial = data?.subscription.status === "TRIALING";
   // Mismo criterio que Panel → Empresas «Pendientes por activar facturación electrónica». El combo factura por Cajapro.
   const paidAndCurrent =
     !!data && data.plan.code !== "TRIAL" && !isCombo && (data.subscription.status === "ACTIVE" || data.subscription.status === "GRACE_PERIOD");
@@ -246,6 +265,20 @@ export function BillingPage() {
 
       {data && (
         <>
+          {transactionId && transactionStatus && (
+            <Alert
+              tone={transactionStatus === "APPROVED" ? "success" : transactionStatus === "PENDING" ? "info" : "warning"}
+              className="mb-6"
+            >
+              {transactionStatus === "APPROVED"
+                ? isTrial
+                  ? "Pago aprobado. Estamos activando su plan, tarda unos segundos…"
+                  : "Pago aprobado. Su plan quedó activo."
+                : transactionStatus === "PENDING"
+                  ? "Su pago está en proceso (PSE o Nequi pueden tardar unos minutos). Esta página se actualiza sola."
+                  : "El pago no se completó (se canceló o fue rechazado). No se le cobró nada: puede elegir el plan y pagar de nuevo."}
+            </Alert>
+          )}
           {needsEinvoiceActivation && <EinvoiceActivationCard />}
           {missingMunicipality && (
             <Alert tone="warning" className="mb-6">
@@ -261,7 +294,7 @@ export function BillingPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm text-slate-500">Plan actual</p>
-                <p className="text-lg font-semibold text-slate-900">{data.plan.name}</p>
+                <p className="text-lg font-semibold text-slate-900">{isTrial ? "Prueba gratuita" : data.plan.name}</p>
               </div>
               <Badge tone={STATUS_TONES[data.subscription.status] ?? "neutral"}>
                 {STATUS_LABELS[data.subscription.status] ?? data.subscription.status}
@@ -270,7 +303,7 @@ export function BillingPage() {
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-slate-500">Ciclo</dt>
-                <dd className="font-medium">{data.subscription.billingCycle === "YEARLY" ? "Anual" : "Mensual"}</dd>
+                <dd className="font-medium">{isTrial ? "—" : data.subscription.billingCycle === "YEARLY" ? "Anual" : "Mensual"}</dd>
               </div>
               <div>
                 <dt className="text-slate-500">Vence</dt>
@@ -281,6 +314,8 @@ export function BillingPage() {
                 <dd className="font-medium">
                   {isCombo
                     ? "Incluido en Cajapro"
+                    : isTrial
+                      ? formatCOP(0)
                     : formatCOP(data.subscription.billingCycle === "YEARLY" ? data.plan.priceYearly : data.plan.priceMonthly)}
                 </dd>
               </div>
@@ -292,7 +327,7 @@ export function BillingPage() {
               </Alert>
             )}
 
-            {data.plan.code !== "TRIAL" && !isCombo && (
+            {data.plan.code !== "TRIAL" && !isCombo && !isTrial && (
               <div className="mt-4">
                 <Button loading={payingPlanId === "current"} disabled={payingPlanId !== null} onClick={() => pay()}>
                   Pagar ahora
@@ -306,7 +341,7 @@ export function BillingPage() {
             )}
           </Card>
 
-          {data.plan.code !== "TRIAL" && !isCombo && <AutoRenewCard subscription={data.subscription} customerEmail={user?.email} />}
+          {data.plan.code !== "TRIAL" && !isCombo && !isTrial && <AutoRenewCard subscription={data.subscription} customerEmail={user?.email} />}
 
           {/* Mientras la suscripcion siga en TRIALING se puede elegir/cambiar de plan libremente,
               sin importar cual quedo asignado de un intento anterior -- antes esto se gateaba por
