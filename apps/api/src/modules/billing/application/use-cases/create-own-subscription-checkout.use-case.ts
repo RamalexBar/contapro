@@ -13,6 +13,11 @@ export interface CreateOwnSubscriptionCheckoutInput {
    * primer plan pago desde la misma pantalla, en vez de necesitar que el operador de la
    * plataforma se lo asigne a mano. */
   planId?: string;
+  /** Mensual o anual. Si viene y es distinto al ciclo actual, se cambia antes de generar el
+   * checkout -- el monto sale del plan segun el ciclo (CreateSubscriptionCheckoutUseCase) y al
+   * confirmarse el pago se suman 12 meses en vez de 1 (ConfirmWompiPaymentUseCase). Asi la
+   * empresa puede pagar el anual desde "Mi suscripcion" sin pedirselo al operador. */
+  billingCycle?: "MONTHLY" | "YEARLY";
 }
 
 /**
@@ -40,12 +45,20 @@ export class CreateOwnSubscriptionCheckoutUseCase {
       throw new ValidationError("Su plan de Contapro viene en el combo de Cajapro: se paga desde Cajapro");
     }
 
-    if (input.planId && input.planId !== subscription.planId) {
-      const newPlan = await this.planRepo.findByIdOrThrow(input.planId);
+    const planChanges = !!input.planId && input.planId !== subscription.planId;
+    const cycleChanges = !!input.billingCycle && input.billingCycle !== subscription.billingCycle;
+    if (planChanges) {
+      const newPlan = await this.planRepo.findByIdOrThrow(input.planId!);
       if (newPlan.code === "TRIAL") {
         throw new ValidationError("No podes cambiar a un plan de prueba, elegi un plan pago");
       }
-      await this.subscriptionRepo.updatePlan(subscription.id, input.planId);
+    }
+    if (planChanges || cycleChanges) {
+      await this.subscriptionRepo.updatePlan(
+        subscription.id,
+        planChanges ? input.planId! : subscription.planId,
+        cycleChanges ? input.billingCycle : undefined
+      );
     }
 
     return this.createCheckout.execute({

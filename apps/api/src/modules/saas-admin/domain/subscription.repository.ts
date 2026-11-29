@@ -142,8 +142,9 @@ export interface ISubscriptionRepository {
   findLatestByCompanyId(companyId: string): Promise<SubscriptionRecord | null>;
   /** Cambia el plan asignado a una suscripcion sin tocar status/currentPeriodEnd -- usado cuando
    * una empresa en TRIAL elige por primera vez un plan pago, antes de generar el checkout para
-   * ese plan (modules/billing). No cobra nada por si solo. */
-  updatePlan(subscriptionId: string, planId: string): Promise<SubscriptionRecord>;
+   * ese plan (modules/billing). No cobra nada por si solo. Si viene billingCycle, tambien cambia
+   * el ciclo (mensual/anual) que va a usar el proximo cobro. */
+  updatePlan(subscriptionId: string, planId: string, billingCycle?: "MONTHLY" | "YEARLY"): Promise<SubscriptionRecord>;
   list(filter?: { status?: SubscriptionStatus }): Promise<SubscriptionWithDetails[]>;
   updateStatus(id: string, status: SubscriptionStatus, graceEndsAt?: Date | null): Promise<SubscriptionRecord>;
   /** Crea el SubscriptionPayment (status CONFIRMED), actualiza currentPeriodEnd, limpia

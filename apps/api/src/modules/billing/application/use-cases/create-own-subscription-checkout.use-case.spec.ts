@@ -63,7 +63,7 @@ function makePlan(overrides: Partial<PlanRecord> = {}): PlanRecord {
 
 class FakeSubscriptionRepository implements ISubscriptionRepository {
   subscription: SubscriptionRecord | null = null;
-  planUpdates: Array<{ subscriptionId: string; planId: string }> = [];
+  planUpdates: Array<{ subscriptionId: string; planId: string; billingCycle?: "MONTHLY" | "YEARLY" }> = [];
 
   async create(): Promise<SubscriptionRecord> {
     throw new Error("not implemented");
@@ -78,9 +78,9 @@ class FakeSubscriptionRepository implements ISubscriptionRepository {
   async findLatestByCompanyId(companyId: string): Promise<SubscriptionRecord | null> {
     return this.subscription && this.subscription.companyId === companyId ? this.subscription : null;
   }
-  async updatePlan(subscriptionId: string, planId: string): Promise<SubscriptionRecord> {
-    this.planUpdates.push({ subscriptionId, planId });
-    if (this.subscription) this.subscription = { ...this.subscription, planId };
+  async updatePlan(subscriptionId: string, planId: string, billingCycle?: "MONTHLY" | "YEARLY"): Promise<SubscriptionRecord> {
+    this.planUpdates.push(billingCycle ? { subscriptionId, planId, billingCycle } : { subscriptionId, planId });
+    if (this.subscription) this.subscription = { ...this.subscription, planId, billingCycle: billingCycle ?? this.subscription.billingCycle };
     return this.subscription!;
   }
   async list(): Promise<SubscriptionWithDetails[]> {
@@ -227,6 +227,35 @@ describe("CreateOwnSubscriptionCheckoutUseCase", () => {
     await withTenantContext(() => useCase.execute({ customerEmail: "a@b.com", planId: "plan-basico" }));
 
     expect(subscriptionRepo.planUpdates).toHaveLength(0);
+  });
+
+  it("anual: cambia plan y ciclo antes del checkout y cobra el precio anual", async () => {
+    const { useCase, subscriptionRepo, planRepo } = makeUseCase();
+    subscriptionRepo.subscription = makeSubscription({ planId: "plan-trial", billingCycle: "MONTHLY" });
+    planRepo.plans = [
+      makePlan({ id: "plan-trial", code: "TRIAL" }),
+      makePlan({ id: "plan-basico", code: "BASICO", priceMonthly: 69900, priceYearly: 754920 }),
+    ];
+
+    const result = await withTenantContext(() =>
+      useCase.execute({ customerEmail: "a@b.com", planId: "plan-basico", billingCycle: "YEARLY" })
+    );
+
+    expect(subscriptionRepo.planUpdates).toEqual([{ subscriptionId: "sub-1", planId: "plan-basico", billingCycle: "YEARLY" }]);
+    expect(result.amount).toBe(754920);
+  });
+
+  it("solo el ciclo: mismo plan pasado a anual (y de vuelta a mensual)", async () => {
+    const { useCase, subscriptionRepo, planRepo } = makeUseCase();
+    subscriptionRepo.subscription = makeSubscription({ planId: "plan-basico", billingCycle: "MONTHLY" });
+    planRepo.plans = [makePlan({ id: "plan-basico", code: "BASICO", priceMonthly: 69900, priceYearly: 754920 })];
+
+    expect((await withTenantContext(() => useCase.execute({ customerEmail: "a@b.com", billingCycle: "YEARLY" }))).amount).toBe(754920);
+    expect((await withTenantContext(() => useCase.execute({ customerEmail: "a@b.com", billingCycle: "MONTHLY" }))).amount).toBe(69900);
+    expect(subscriptionRepo.planUpdates).toEqual([
+      { subscriptionId: "sub-1", planId: "plan-basico", billingCycle: "YEARLY" },
+      { subscriptionId: "sub-1", planId: "plan-basico", billingCycle: "MONTHLY" },
+    ]);
   });
 
   it("rechaza cambiar a un plan TRIAL", async () => {

@@ -123,9 +123,12 @@ export class PrismaSubscriptionRepository implements ISubscriptionRepository, IP
     return row ? toRecord(row) : null;
   }
 
-  async updatePlan(subscriptionId: string, planId: string): Promise<SubscriptionRecord> {
+  async updatePlan(subscriptionId: string, planId: string, billingCycle?: "MONTHLY" | "YEARLY"): Promise<SubscriptionRecord> {
     await this.findByIdOrThrow(subscriptionId);
-    const row = await basePrisma.subscription.update({ where: { id: subscriptionId }, data: { planId } });
+    const row = await basePrisma.subscription.update({
+      where: { id: subscriptionId },
+      data: billingCycle ? { planId, billingCycle } : { planId },
+    });
     return toRecord(row);
   }
 

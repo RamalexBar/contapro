@@ -32,6 +32,7 @@ export interface CreateCheckoutInput {
   customerEmail: string;
   redirectUrl?: string;
   planId?: string;
+  billingCycle?: "MONTHLY" | "YEARLY";
 }
 
 export interface CreateCheckoutResponse {

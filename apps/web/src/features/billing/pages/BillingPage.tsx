@@ -179,6 +179,16 @@ function AutoRenewCard({ subscription, customerEmail }: { subscription: Subscrip
   );
 }
 
+type Cycle = "MONTHLY" | "YEARLY";
+
+/** Lo mismo que la pagina de precios (LandingPage): el anual trae el certificado de firma digital. */
+const CERTIFICATE_PRICE = 130000;
+
+function annualSavingsPercent(priceMonthly: number, priceYearly: number): number {
+  const fullYear = priceMonthly * 12;
+  return fullYear > 0 ? Math.round(((fullYear - priceYearly) / fullYear) * 100) : 0;
+}
+
 interface SubscriptionRecordLike {
   autoRenew: boolean;
   cardLastFour: string | null;
@@ -190,6 +200,9 @@ export function BillingPage() {
   const { data, isLoading, refetch } = useQuery({ queryKey: ["own-subscription"], queryFn: getOwnSubscription });
   const [payingPlanId, setPayingPlanId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Ciclo elegido en la lista de planes; mientras no se toque, el que ya tiene la suscripcion.
+  const [chosenCycle, setChosenCycle] = useState<Cycle | null>(null);
+  const cycle: Cycle = chosenCycle ?? (data?.subscription.billingCycle === "YEARLY" ? "YEARLY" : "MONTHLY");
 
   async function pay(planId?: string) {
     if (!user?.email) return;
@@ -200,6 +213,8 @@ export function BillingPage() {
         customerEmail: user.email,
         redirectUrl: `${window.location.origin}/billing`,
         planId,
+        // "Pagar ahora" del plan actual no cambia el ciclo; en la lista se paga con el elegido.
+        billingCycle: planId ? cycle : undefined,
       });
       window.location.href = result.checkoutUrl;
     } catch (err) {
@@ -307,6 +322,31 @@ export function BillingPage() {
             <Card
               title={data.subscription.status === "SUSPENDED" ? "Elegi un plan para reactivar tu suscripcion" : "Elegi un plan para empezar a pagar"}
             >
+              <div className="mb-4 inline-flex rounded-lg border border-slate-200 p-1" role="group" aria-label="Forma de pago">
+                {(["MONTHLY", "YEARLY"] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setChosenCycle(c)}
+                    className={`rounded-md px-4 py-1.5 text-sm font-medium ${
+                      cycle === c ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {c === "MONTHLY" ? "Mensual" : "Anual"}
+                  </button>
+                ))}
+              </div>
+              {cycle === "YEARLY" ? (
+                <Alert tone="success" className="mb-4">
+                  Pagando el año ahorras cerca del 10% y te incluimos el <strong>certificado de firma digital</strong>{" "}
+                  (normalmente {formatCOP(CERTIFICATE_PRICE)}), que se necesita para la factura electrónica.
+                </Alert>
+              ) : (
+                <p className="mb-4 text-xs text-slate-500">
+                  En el plan mensual el certificado de firma digital ({formatCOP(CERTIFICATE_PRICE)} al año) se paga aparte. En el
+                  anual va incluido.
+                </p>
+              )}
               <div className="grid gap-4 sm:grid-cols-3">
                 {data.availablePlans.map((plan: PlanRecord) => {
                   const isSelected = plan.id === data.plan.id;
@@ -319,8 +359,16 @@ export function BillingPage() {
                         <p className="font-semibold text-slate-900">{plan.name}</p>
                         {isSelected && <Badge tone="info">Seleccionado</Badge>}
                       </div>
-                      <p className="mt-1 text-xl font-bold text-brand-700">{formatCOP(plan.priceMonthly)}</p>
-                      <p className="text-xs text-slate-500">/mes</p>
+                      <p className="mt-1 text-xl font-bold text-brand-700">
+                        {formatCOP(cycle === "YEARLY" ? plan.priceYearly : plan.priceMonthly)}
+                      </p>
+                      <p className="text-xs text-slate-500">{cycle === "YEARLY" ? "/año" : "/mes"}</p>
+                      {cycle === "YEARLY" && (
+                        <p className="mt-1 text-xs text-success-600">
+                          Equivale a {formatCOP(Math.round(plan.priceYearly / 12))}/mes · ahorras{" "}
+                          {annualSavingsPercent(plan.priceMonthly, plan.priceYearly)}%
+                        </p>
+                      )}
                       <p className="mt-2 text-xs text-slate-500">
                         Hasta {plan.maxBranches} sucursal{plan.maxBranches === 1 ? "" : "es"}, {plan.maxUsers} usuarios
                       </p>
@@ -331,7 +379,7 @@ export function BillingPage() {
                         disabled={payingPlanId !== null}
                         onClick={() => pay(plan.id)}
                       >
-                        {isSelected ? "Pagar este plan" : "Cambiar a este plan"}
+                        {cycle === "YEARLY" ? "Pagar el año" : isSelected ? "Pagar este plan" : "Cambiar a este plan"}
                       </Button>
                     </div>
                   );
