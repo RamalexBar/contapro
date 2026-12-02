@@ -57,6 +57,15 @@ como unico proveedor tecnologico.
    UI web (desde 2026-12-02): Integraciones -> Facturacion electronica (DIAN) -> tarjeta
    "Numeracion DIAN" (`NumberingResolutionsCard.tsx`), solo resolucion de factura de venta. Antes no
    habia pantalla y el error de Factus "crea una en Numeracion" no tenia a donde mandar al usuario.
+   **Desde el panel de plataforma (2026-12-02):** Panel -> Empresas -> "Configurar facturacion"
+   (`CompanyEinvoicingCard.tsx`, `interfaces/electronic-invoicing-admin.routes.ts`):
+   `GET /admin/companies/:id/einvoicing`, `POST .../einvoicing/numbering-resolutions`,
+   `PUT .../einvoicing/provider`. El operador registra la resolucion y carga las credenciales de
+   Factus (que Factus le entrega al operador, no al cliente) sin conocer la clave del cliente. Corre
+   los mismos casos de uso dentro de un TenantContext de esa empresa (validacion de plan pago,
+   cifrado y auditoria iguales; el userId del AuditLog queda con el id del operador). Probado en
+   vivo contra la API local: GET/POST ok, credenciales falsas -> 422 claro sin tocar la
+   configuracion previa, token de empresa -> 401, empresa inexistente -> 404.
 2. Al completarse una venta —directamente en `CreateSaleUseCase`, o al autorizarse el ultimo
    descuento pendiente de una venta `PENDING_AUTHORIZATION` en `AuthorizeDiscountUseCase`—,
    justo despues de contabilizarla, se llama a `GenerateElectronicInvoiceUseCase`:

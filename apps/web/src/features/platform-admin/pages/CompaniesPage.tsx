@@ -1,3 +1,4 @@
+import { CompanyEinvoicingCard } from "../components/CompanyEinvoicingCard";
 import { useState } from "react";
 import type { ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -204,6 +205,8 @@ export function CompaniesPage() {
   const deletingCompany = data?.data.find((c) => c.companyId === deletingId) ?? null;
 
   const activationCompany = data?.data.find((c) => c.companyId === activationCompanyId) ?? null;
+  const [einvoicingCompanyId, setEinvoicingCompanyId] = useState<string | null>(null);
+  const einvoicingCompany = data?.data.find((c) => c.companyId === einvoicingCompanyId) ?? null;
   const pending = data?.data.filter(needsInvoicingActivation) ?? [];
   const openActivation = (companyId: string) => {
     setJustSentFor(null);
@@ -230,13 +233,20 @@ export function CompaniesPage() {
                   </p>
                   <p className="text-xs text-slate-500">
                     {c.factusActivationRequestedAt
-                      ? `Documentos enviados a Factus el ${c.factusActivationRequestedAt.slice(0, 10)}: esperando sus credenciales para cargarlas en Integraciones.`
+                      ? `Documentos enviados a Factus el ${c.factusActivationRequestedAt.slice(0, 10)}: cuando lleguen sus credenciales, cárguelas en «Configurar facturación».`
                       : "Documentos sin enviar a Factus."}
                   </p>
                 </div>
-                <Button size="sm" variant={c.factusActivationRequestedAt ? "secondary" : "primary"} onClick={() => openActivation(c.companyId)}>
-                  {c.factusActivationRequestedAt ? "Reenviar documentos" : "Enviar documentos a Factus"}
-                </Button>
+                <div className="flex gap-1">
+                  {c.factusActivationRequestedAt && (
+                    <Button size="sm" onClick={() => setEinvoicingCompanyId(c.companyId)}>
+                      Configurar facturación
+                    </Button>
+                  )}
+                  <Button size="sm" variant={c.factusActivationRequestedAt ? "secondary" : "primary"} onClick={() => openActivation(c.companyId)}>
+                    {c.factusActivationRequestedAt ? "Reenviar documentos" : "Enviar documentos a Factus"}
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -302,6 +312,9 @@ export function CompaniesPage() {
                           <Button size="sm" variant="secondary" onClick={() => openActivation(c.companyId)}>
                             Solicitar activación Factus
                           </Button>
+                          <Button size="sm" variant="secondary" onClick={() => setEinvoicingCompanyId(c.companyId)}>
+                            Configurar facturación
+                          </Button>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -356,6 +369,15 @@ export function CompaniesPage() {
         <Alert tone="success" className="mt-4">
           Solicitud de activación enviada a activacion@factus.com.co.
         </Alert>
+      )}
+
+      {einvoicingCompany && (
+        <CompanyEinvoicingCard
+          key={einvoicingCompany.companyId}
+          companyId={einvoicingCompany.companyId}
+          companyName={einvoicingCompany.companyName}
+          onClose={() => setEinvoicingCompanyId(null)}
+        />
       )}
 
       {activationCompany && (

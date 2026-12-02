@@ -70,7 +70,7 @@ const dianNominaClient = new DianNominaSoapClient();
 const factusInvoicingClient = new FactusInvoicingClient();
 const factusProvisioner = new FactusAccountProvisioningService();
 const documentUsageRepo = new PrismaElectronicDocumentUsageRepository();
-const setProviderUseCase = new SetElectronicInvoicingProviderUseCase(
+export const setProviderUseCase = new SetElectronicInvoicingProviderUseCase(
   companyReader,
   auditService,
   numberingResolutionRepo,
@@ -78,11 +78,11 @@ const setProviderUseCase = new SetElectronicInvoicingProviderUseCase(
   subscriptionRepo,
   planRepo
 );
-const getProviderSettingsUseCase = new GetElectronicInvoicingProviderSettingsUseCase(companyReader);
+export const getProviderSettingsUseCase = new GetElectronicInvoicingProviderSettingsUseCase(companyReader);
 const getDocumentUsageUseCase = new GetElectronicDocumentUsageUseCase(documentUsageRepo, subscriptionRepo, planRepo);
 
-const createResolutionUseCase = new CreateNumberingResolutionUseCase(numberingResolutionRepo, auditService);
-const listResolutionsUseCase = new ListNumberingResolutionsUseCase(numberingResolutionRepo);
+export const createResolutionUseCase = new CreateNumberingResolutionUseCase(numberingResolutionRepo, auditService);
+export const listResolutionsUseCase = new ListNumberingResolutionsUseCase(numberingResolutionRepo);
 /** Exportado (no solo local): public-api.container.ts lo reusa para devolver fullNumber/cufe/status
  * de una factura generada via el endpoint publico (ver register-electronic-invoice.use-case.ts). */
 export const getInvoiceUseCase = new GetElectronicInvoiceUseCase(electronicInvoiceRepo);

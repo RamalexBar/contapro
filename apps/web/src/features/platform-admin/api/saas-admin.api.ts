@@ -241,3 +241,48 @@ export function listPlatformPayrollParameters(): Promise<{ data: PayrollParamete
 export function createPlatformPayrollParameter(input: CreatePayrollParameterInput): Promise<unknown> {
   return platformApiFetch("/admin/payroll-parameters", { method: "POST", body: input });
 }
+
+// ---- Facturacion electronica de una empresa, configurada por el operador (sin entrar a su cuenta) ----
+
+export interface CompanyNumberingResolution {
+  id: string;
+  documentType: string;
+  resolutionNumber: string;
+  prefix: string;
+  rangeFrom: number;
+  rangeTo: number;
+  currentNumber: number;
+  validFrom: string;
+  validUntil: string;
+  isActive: boolean;
+}
+
+export interface CompanyEinvoicingSettings {
+  provider: "DIRECT" | "FACTUS" | "MATIAS";
+  hasFactusCredentials: boolean;
+  resolutions: CompanyNumberingResolution[];
+}
+
+export function getCompanyEinvoicing(companyId: string): Promise<CompanyEinvoicingSettings> {
+  return platformApiFetch(`/admin/companies/${companyId}/einvoicing`);
+}
+
+export function createCompanyNumberingResolution(
+  companyId: string,
+  input: { resolutionNumber: string; prefix: string; rangeFrom: number; rangeTo: number; validFrom: string; validUntil: string }
+): Promise<CompanyNumberingResolution> {
+  return platformApiFetch(`/admin/companies/${companyId}/einvoicing/numbering-resolutions`, {
+    method: "POST",
+    body: { ...input, documentType: "FACTURA_VENTA" },
+  });
+}
+
+export function setCompanyFactusCredentials(
+  companyId: string,
+  credentials: { clientId: string; clientSecret: string; email: string; password: string }
+): Promise<void> {
+  return platformApiFetch(`/admin/companies/${companyId}/einvoicing/provider`, {
+    method: "PUT",
+    body: { provider: "FACTUS", factusCredentials: credentials },
+  });
+}

@@ -51,6 +51,7 @@ import { webhooksRouter } from "./modules/webhooks/interfaces/webhooks.routes";
 import { partnerApiRouter } from "./modules/partner-api/interfaces/partner-api.routes";
 
 import { saasAdminRouter } from "./modules/saas-admin/interfaces/saas-admin.routes";
+import { electronicInvoicingAdminRouter } from "./modules/electronic-invoicing/interfaces/electronic-invoicing-admin.routes";
 
 export const app = express();
 
@@ -88,6 +89,8 @@ app.use("/api", authRouter);
 // shared/middlewares/require-platform-admin.middleware.ts), tiene que montarse antes de que un
 // router tenant-scoped tenga la oportunidad de interceptarlo.
 app.use("/api", saasAdminRouter);
+// Facturacion electronica de una empresa configurada por el operador desde el panel.
+app.use("/api", electronicInvoicingAdminRouter);
 // Parametros legales de nomina (globales): solo panel de plataforma. Antes de payrollRouter, que
 // aplica tenantContextMiddleware a todo lo que pasa por el.
 app.use("/api", payrollPlatformRouter);
