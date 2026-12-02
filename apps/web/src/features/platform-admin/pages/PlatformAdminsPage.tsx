@@ -82,6 +82,7 @@ export function PlatformAdminsPage() {
           <Input
             label="Correo"
             type="email"
+            autoComplete="off"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             required
@@ -89,6 +90,7 @@ export function PlatformAdminsPage() {
           <Input
             label="Contraseña"
             type="password"
+            autoComplete="new-password"
             hint="Mínimo 8 caracteres"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -167,6 +169,7 @@ export function PlatformAdminsPage() {
                         <Input
                           label={"Nueva contraseña para " + a.email}
                           type="password"
+                          autoComplete="new-password"
                           hint="Mínimo 8 caracteres"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}

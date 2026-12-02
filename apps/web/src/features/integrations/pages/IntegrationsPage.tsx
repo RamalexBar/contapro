@@ -483,12 +483,14 @@ function DianProviderSection() {
                 <>
                   <Input
                     placeholder="Client ID"
+                    autoComplete="off"
                     value={factusForm.clientId}
                     onChange={(e) => setFactusForm({ ...factusForm, clientId: e.target.value })}
                     required={needsFactusCredentials}
                   />
                   <Input
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Client Secret"
                     value={factusForm.clientSecret}
                     onChange={(e) => setFactusForm({ ...factusForm, clientSecret: e.target.value })}
@@ -496,6 +498,7 @@ function DianProviderSection() {
                   />
                   <Input
                     type="email"
+                    autoComplete="off"
                     placeholder="Correo/Usuario de Factus"
                     value={factusForm.email}
                     onChange={(e) => setFactusForm({ ...factusForm, email: e.target.value })}
@@ -503,6 +506,7 @@ function DianProviderSection() {
                   />
                   <Input
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Contraseña de Factus"
                     value={factusForm.password}
                     onChange={(e) => setFactusForm({ ...factusForm, password: e.target.value })}

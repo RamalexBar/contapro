@@ -43,8 +43,8 @@ export function PlatformAdminLoginPage() {
           <h1 className="mb-1 text-xl font-semibold text-slate-900">Panel Administrador SaaS</h1>
           <p className="mb-6 text-sm text-slate-500">Acceso de operador de plataforma</p>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <Input label="Correo" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <Input label="Contraseña" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <Input label="Correo" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Input label="Contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             {error && <Alert tone="danger">{error}</Alert>}
             <Button type="submit" className="w-full" loading={loading}>
               Ingresar

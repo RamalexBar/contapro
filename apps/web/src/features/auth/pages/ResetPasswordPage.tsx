@@ -57,6 +57,7 @@ export function ResetPasswordPage() {
               <Input
                 label="Nueva contraseña"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 minLength={8}
@@ -65,6 +66,7 @@ export function ResetPasswordPage() {
               <Input
                 label="Confirmar contraseña"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 minLength={8}

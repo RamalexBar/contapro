@@ -98,6 +98,7 @@ export function LoginPage() {
               <Input
                 label="Correo"
                 type="email"
+                autoComplete="username"
                 placeholder="tucorreo@empresa.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -107,6 +108,7 @@ export function LoginPage() {
                 <Input
                   label="Contraseña"
                   type="password"
+                  autoComplete="current-password"
                   placeholder="Tu contraseña"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -123,7 +125,7 @@ export function LoginPage() {
             </form>
           )}
           <p className="mt-4 text-center text-xs text-slate-500">
-            No tenes cuenta?{" "}
+            ¿No tienes cuenta?{" "}
             <Link to="/register" className="font-medium text-brand-700 hover:underline">
               Crea una gratis
             </Link>

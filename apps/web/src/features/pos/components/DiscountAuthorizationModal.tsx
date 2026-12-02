@@ -26,7 +26,7 @@ export function DiscountAuthorizationModal({ saleItemId, onCancel, onSubmit, isS
             value={authorizerUserId}
             onChange={(e) => setAuthorizerUserId(e.target.value)}
           />
-          <Input label="PIN del autorizador" type="password" value={pin} onChange={(e) => setPin(e.target.value)} />
+          <Input label="PIN del autorizador" type="password" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} />
           <Input label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={onCancel}>

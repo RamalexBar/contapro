@@ -127,6 +127,7 @@ export function RegisterPage() {
           <Input
             label="Tu correo (será tu usuario)"
             type="email"
+            autoComplete="off"
             value={form.adminEmail}
             onChange={(e) => update("adminEmail", e.target.value)}
             required
@@ -134,6 +135,7 @@ export function RegisterPage() {
           <Input
             label="Contraseña"
             type="password"
+            autoComplete="new-password"
             minLength={8}
             hint="Mínimo 8 caracteres"
             value={form.adminPassword}

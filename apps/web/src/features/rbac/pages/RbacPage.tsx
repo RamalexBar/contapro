@@ -226,6 +226,7 @@ export function RbacPage() {
           />
           <Input
             type="email"
+            autoComplete="off"
             placeholder="Correo"
             value={newUser.email}
             onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
@@ -233,6 +234,7 @@ export function RbacPage() {
           />
           <Input
             type="password"
+            autoComplete="new-password"
             placeholder="Contraseña (min. 8 caracteres)"
             value={newUser.password}
             onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
