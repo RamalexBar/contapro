@@ -269,7 +269,7 @@ export function getCompanyEinvoicing(companyId: string): Promise<CompanyEinvoici
 
 export function createCompanyNumberingResolution(
   companyId: string,
-  input: { resolutionNumber: string; prefix: string; rangeFrom: number; rangeTo: number; validFrom: string; validUntil: string }
+  input: { resolutionNumber: string; prefix: string; rangeFrom: number; rangeTo: number; validFrom: string; validUntil: string; nextNumber?: number }
 ): Promise<CompanyNumberingResolution> {
   return platformApiFetch(`/admin/companies/${companyId}/einvoicing/numbering-resolutions`, {
     method: "POST",

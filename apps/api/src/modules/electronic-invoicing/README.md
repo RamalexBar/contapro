@@ -66,6 +66,11 @@ como unico proveedor tecnologico.
    cifrado y auditoria iguales; el userId del AuditLog queda con el id del operador). Probado en
    vivo contra la API local: GET/POST ok, credenciales falsas -> 422 claro sin tocar la
    configuracion previa, token de empresa -> 401, empresa inexistente -> 404.
+   **Siguiente numero (2026-12-02):** al registrar una resolucion se puede indicar `nextNumber`
+   (opcional, dentro del rango) cuando la resolucion ya se uso con otro proveedor (ej. Siigo: ultima
+   factura + 1). Se guarda como `currentNumber = nextNumber - 1`, y al activar Factus el rango se crea
+   con `current = computeNextInvoiceNumber(resolucion)` en vez de `rangeFrom`, para no repetir
+   numeros ya emitidos. Antes siempre arrancaba en `rangeFrom`.
 2. Al completarse una venta —directamente en `CreateSaleUseCase`, o al autorizarse el ultimo
    descuento pendiente de una venta `PENDING_AUTHORIZATION` en `AuthorizeDiscountUseCase`—,
    justo despues de contabilizarla, se llama a `GenerateElectronicInvoiceUseCase`:

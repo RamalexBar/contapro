@@ -9,6 +9,9 @@ export const createNumberingResolutionSchema = z.object({
   rangeTo: z.number().int().positive(),
   validFrom: z.coerce.date(),
   validUntil: z.coerce.date(),
+  /** Siguiente numero a usar, cuando la resolucion ya se uso con otro proveedor (ej. ultima factura
+   * hecha en Siigo + 1). Sin el, la primera factura es rangeFrom. */
+  nextNumber: z.number().int().positive().optional(),
 });
 
 // Ver README, seccion "Proveedor tecnologico (Factus API)". No pide numberingRangeId -- lo

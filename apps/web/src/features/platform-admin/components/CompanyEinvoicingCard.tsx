@@ -9,7 +9,7 @@ import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
 import { createCompanyNumberingResolution, getCompanyEinvoicing, setCompanyFactusCredentials } from "../api/saas-admin.api";
 
-const EMPTY_RESOLUTION = { resolutionNumber: "", prefix: "", rangeFrom: "", rangeTo: "", validFrom: "", validUntil: "" };
+const EMPTY_RESOLUTION = { resolutionNumber: "", prefix: "", rangeFrom: "", rangeTo: "", validFrom: "", validUntil: "", nextNumber: "" };
 const EMPTY_CREDENTIALS = { clientId: "", clientSecret: "", email: "", password: "" };
 
 /**
@@ -34,6 +34,7 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
         rangeTo: Number(resolution.rangeTo),
         validFrom: resolution.validFrom,
         validUntil: resolution.validUntil,
+        nextNumber: resolution.nextNumber ? Number(resolution.nextNumber) : undefined,
       }),
     onSuccess: () => {
       setResolution(EMPTY_RESOLUTION);
@@ -65,7 +66,9 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
       ? "El rango \"hasta\" debe ser mayor o igual que \"desde\""
       : resolution.validFrom && resolution.validUntil && resolution.validUntil < resolution.validFrom
         ? "La fecha de vencimiento debe ser posterior a la de inicio"
-        : null;
+        : resolution.nextNumber && from > 0 && to > 0 && (Number(resolution.nextNumber) < from || Number(resolution.nextNumber) > to)
+          ? "El siguiente número debe estar dentro del rango"
+          : null;
   const resolutionValid =
     resolution.resolutionNumber.trim() && resolution.prefix.trim() && from > 0 && to > 0 && resolution.validFrom && resolution.validUntil && !resolutionError;
   const credentialsValid = credentials.clientId.trim() && credentials.clientSecret.trim() && credentials.email.trim() && credentials.password;
@@ -105,6 +108,7 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
                     <Th>Resolución</Th>
                     <Th>Prefijo</Th>
                     <Th>Rango</Th>
+                    <Th>Siguiente</Th>
                     <Th>Vigencia</Th>
                     <Th>Estado</Th>
                   </tr>
@@ -117,6 +121,7 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
                       <Td>
                         {r.rangeFrom} - {r.rangeTo}
                       </Td>
+                      <Td>{r.currentNumber === 0 ? r.rangeFrom : r.currentNumber + 1}</Td>
                       <Td>
                         {r.validFrom.slice(0, 10)} a {r.validUntil.slice(0, 10)}
                       </Td>
@@ -142,6 +147,16 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
               <Input label="Hasta" type="number" min={1} value={resolution.rangeTo} onChange={(e) => setResolution({ ...resolution, rangeTo: e.target.value })} />
               <Input label="Vigente desde" type="date" value={resolution.validFrom} onChange={(e) => setResolution({ ...resolution, validFrom: e.target.value })} />
               <Input label="Vigente hasta" type="date" value={resolution.validUntil} onChange={(e) => setResolution({ ...resolution, validUntil: e.target.value })} />
+              <div className="col-span-2">
+                <Input
+                  label="Siguiente número a usar (opcional)"
+                  type="number"
+                  min={1}
+                  value={resolution.nextNumber}
+                  onChange={(e) => setResolution({ ...resolution, nextNumber: e.target.value })}
+                  hint="Solo si la resolución ya se usó con otro programa (Siigo, Alegra…): la última factura que hizo allá + 1. Vacío = empieza en Desde."
+                />
+              </div>
               {resolutionError && (
                 <div className="col-span-2">
                   <Alert tone="danger">{resolutionError}</Alert>

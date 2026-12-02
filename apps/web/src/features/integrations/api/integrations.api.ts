@@ -133,6 +133,7 @@ export interface CreateNumberingResolutionInput {
   rangeTo: number;
   validFrom: string;
   validUntil: string;
+  nextNumber?: number;
 }
 
 export async function listNumberingResolutions(): Promise<NumberingResolution[]> {

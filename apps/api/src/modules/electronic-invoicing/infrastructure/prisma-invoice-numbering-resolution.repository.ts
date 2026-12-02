@@ -48,6 +48,8 @@ export class PrismaInvoiceNumberingResolutionRepository implements IInvoiceNumbe
         rangeTo: data.rangeTo,
         validFrom: data.validFrom,
         validUntil: data.validUntil,
+        // currentNumber = ultimo numero entregado (0 = ninguno, el primero es rangeFrom; ver computeNextInvoiceNumber)
+        currentNumber: data.nextNumber && data.nextNumber > data.rangeFrom ? data.nextNumber - 1 : 0,
       },
     });
     return toRecord(row);

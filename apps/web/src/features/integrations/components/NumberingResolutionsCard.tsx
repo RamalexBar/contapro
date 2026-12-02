@@ -10,7 +10,7 @@ import { Spinner } from "../../../components/ui/Spinner";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { createNumberingResolution, listNumberingResolutions } from "../api/integrations.api";
 
-const EMPTY = { resolutionNumber: "", prefix: "", rangeFrom: "", rangeTo: "", validFrom: "", validUntil: "" };
+const EMPTY = { resolutionNumber: "", prefix: "", rangeFrom: "", rangeTo: "", validFrom: "", validUntil: "", nextNumber: "" };
 
 /**
  * Resoluciones de numeracion DIAN de factura de venta. Son los datos de la resolucion que la DIAN le
@@ -32,6 +32,7 @@ export function NumberingResolutionsCard() {
         rangeTo: Number(form.rangeTo),
         validFrom: form.validFrom,
         validUntil: form.validUntil,
+        nextNumber: form.nextNumber ? Number(form.nextNumber) : undefined,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["numbering-resolutions"] });
@@ -44,8 +45,10 @@ export function NumberingResolutionsCard() {
   const to = Number(form.rangeTo);
   const rangeError = form.rangeFrom && form.rangeTo && to < from ? "El rango \"hasta\" debe ser mayor o igual que \"desde\"" : null;
   const dateError = form.validFrom && form.validUntil && form.validUntil < form.validFrom ? "La fecha de vencimiento debe ser posterior a la de inicio" : null;
+  const nextError =
+    form.nextNumber && from > 0 && to > 0 && (Number(form.nextNumber) < from || Number(form.nextNumber) > to) ? "El siguiente numero debe estar dentro del rango" : null;
   const valid =
-    form.resolutionNumber.trim() && form.prefix.trim() && from > 0 && to > 0 && form.validFrom && form.validUntil && !rangeError && !dateError;
+    form.resolutionNumber.trim() && form.prefix.trim() && from > 0 && to > 0 && form.validFrom && form.validUntil && !rangeError && !dateError && !nextError;
 
   const salesResolutions = (data ?? []).filter((r) => r.documentType === "FACTURA_VENTA");
 
@@ -72,7 +75,7 @@ export function NumberingResolutionsCard() {
               <Th>Resolucion</Th>
               <Th>Prefijo</Th>
               <Th>Rango</Th>
-              <Th>Ultimo usado</Th>
+              <Th>Siguiente</Th>
               <Th>Vigencia</Th>
               <Th>Estado</Th>
             </tr>
@@ -85,7 +88,7 @@ export function NumberingResolutionsCard() {
                 <Td>
                   {r.rangeFrom} - {r.rangeTo}
                 </Td>
-                <Td>{r.currentNumber}</Td>
+                <Td>{r.currentNumber === 0 ? r.rangeFrom : r.currentNumber + 1}</Td>
                 <Td>
                   {r.validFrom.slice(0, 10)} a {r.validUntil.slice(0, 10)}
                 </Td>
@@ -124,9 +127,19 @@ export function NumberingResolutionsCard() {
           <Input label="Hasta" type="number" min={1} value={form.rangeTo} onChange={(e) => setForm({ ...form, rangeTo: e.target.value })} required />
           <Input label="Vigente desde" type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} required />
           <Input label="Vigente hasta" type="date" value={form.validUntil} onChange={(e) => setForm({ ...form, validUntil: e.target.value })} required />
-          {(rangeError || dateError) && (
+          <div className="col-span-2">
+            <Input
+              label="Siguiente numero a usar (opcional)"
+              type="number"
+              min={1}
+              value={form.nextNumber}
+              onChange={(e) => setForm({ ...form, nextNumber: e.target.value })}
+              hint="Solo si la resolucion ya se uso con otro programa (Siigo, Alegra...): la ultima factura que hizo alla + 1. Vacio = empieza en Desde."
+            />
+          </div>
+          {(rangeError || dateError || nextError) && (
             <div className="col-span-2">
-              <Alert tone="danger">{rangeError ?? dateError}</Alert>
+              <Alert tone="danger">{rangeError ?? dateError ?? nextError}</Alert>
             </div>
           )}
           {createMutation.isError && (

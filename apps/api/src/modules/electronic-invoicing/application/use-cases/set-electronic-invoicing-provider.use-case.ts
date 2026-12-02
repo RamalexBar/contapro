@@ -2,6 +2,7 @@ import { env } from "../../../../config/env";
 import { getTenantContext } from "../../../../shared/context/request-context";
 import { encryptCredential } from "../../../../shared/crypto/credential-cipher";
 import { ValidationError } from "../../../../shared/errors/app-error";
+import { computeNextInvoiceNumber } from "../numbering-claim";
 import type { AuditService } from "../../../audit/application/audit.service";
 import type { ICompanyReader } from "../../domain/company-reader.repository";
 import type { IFactusAccountProvisioner } from "../../domain/factus-account-provisioner";
@@ -126,7 +127,9 @@ export class SetElectronicInvoicingProviderUseCase {
       numberingRangeId = await this.factusProvisioner.createSalesNumberingRange(credentials, {
         prefix: resolution.prefix,
         resolutionNumber: resolution.resolutionNumber,
-        current: resolution.rangeFrom,
+        // El siguiente numero real: si la resolucion ya se uso con otro proveedor (nextNumber al
+        // registrarla), Factus debe seguir desde ahi y no repetir numeros ya emitidos.
+        current: computeNextInvoiceNumber(resolution).number,
       });
     } catch (err) {
       throw new ValidationError(

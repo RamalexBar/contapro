@@ -9,6 +9,8 @@ export interface CreateNumberingResolutionData {
   rangeTo: number;
   validFrom: Date;
   validUntil: Date;
+  /** Siguiente numero a usar (ver CreateNumberingResolutionUseCase). */
+  nextNumber?: number;
 }
 
 export interface NumberingResolutionRecord {
