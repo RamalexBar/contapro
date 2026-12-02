@@ -109,3 +109,40 @@ export interface ElectronicDocumentUsage {
 export function getElectronicDocumentUsage(): Promise<ElectronicDocumentUsage> {
   return apiFetch("/electronic-invoicing/document-usage");
 }
+
+// ---- Resoluciones de numeracion DIAN (factura de venta). Factus las necesita para crear el
+// rango de numeracion al activar el proveedor. ----
+
+export interface NumberingResolution {
+  id: string;
+  documentType: string;
+  resolutionNumber: string;
+  prefix: string;
+  rangeFrom: number;
+  rangeTo: number;
+  currentNumber: number;
+  validFrom: string;
+  validUntil: string;
+  isActive: boolean;
+}
+
+export interface CreateNumberingResolutionInput {
+  resolutionNumber: string;
+  prefix: string;
+  rangeFrom: number;
+  rangeTo: number;
+  validFrom: string;
+  validUntil: string;
+}
+
+export async function listNumberingResolutions(): Promise<NumberingResolution[]> {
+  const res = await apiFetch<{ data: NumberingResolution[] }>("/electronic-invoicing/numbering-resolutions");
+  return res.data;
+}
+
+export function createNumberingResolution(input: CreateNumberingResolutionInput): Promise<NumberingResolution> {
+  return apiFetch("/electronic-invoicing/numbering-resolutions", {
+    method: "POST",
+    body: { ...input, documentType: "FACTURA_VENTA" },
+  });
+}

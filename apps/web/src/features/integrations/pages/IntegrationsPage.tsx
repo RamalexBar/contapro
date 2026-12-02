@@ -27,6 +27,7 @@ import {
   type CreateWebhookSubscriptionResult,
   type FactusCredentialsInput,
 } from "../api/integrations.api";
+import { NumberingResolutionsCard } from "../components/NumberingResolutionsCard";
 
 const API_SCOPE_OPTIONS = [
   { code: "product.read", label: "Ver productos" },
@@ -442,6 +443,7 @@ function DianProviderSection() {
   return (
     <>
       <DocumentUsageCard />
+      <NumberingResolutionsCard />
       <Card title="Proveedor tecnologico DIAN (facturas de venta)">
       <p className="mb-4 text-sm text-slate-500">
         Por defecto (<strong>Directo</strong>) Contapro genera el CUFE/XML localmente y los envia a

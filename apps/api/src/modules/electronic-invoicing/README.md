@@ -54,6 +54,9 @@ como unico proveedor tecnologico.
 
 1. `POST /electronic-invoicing/numbering-resolutions` / `GET .../numbering-resolutions`:
    CRUD minimo de resoluciones DIAN (permiso `electronic-invoicing.manage` / `.read`).
+   UI web (desde 2026-12-02): Integraciones -> Facturacion electronica (DIAN) -> tarjeta
+   "Numeracion DIAN" (`NumberingResolutionsCard.tsx`), solo resolucion de factura de venta. Antes no
+   habia pantalla y el error de Factus "crea una en Numeracion" no tenia a donde mandar al usuario.
 2. Al completarse una venta —directamente en `CreateSaleUseCase`, o al autorizarse el ultimo
    descuento pendiente de una venta `PENDING_AUTHORIZATION` en `AuthorizeDiscountUseCase`—,
    justo despues de contabilizarla, se llama a `GenerateElectronicInvoiceUseCase`:
