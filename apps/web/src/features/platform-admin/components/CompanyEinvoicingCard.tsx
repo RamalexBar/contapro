@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -24,6 +24,11 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
   const [resolution, setResolution] = useState(EMPTY_RESOLUTION);
   const [credentials, setCredentials] = useState(EMPTY_CREDENTIALS);
   const [credentialsSaved, setCredentialsSaved] = useState(false);
+  // La tarjeta se pinta debajo de la tabla de empresas: sin esto, tocar «Configurar facturación» parece no hacer nada.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [companyId]);
 
   const resolutionMutation = useMutation({
     mutationFn: () =>
@@ -75,6 +80,7 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
   const factusActive = data?.provider === "FACTUS" && data.hasFactusCredentials;
 
   return (
+    <div ref={rootRef} className="scroll-mt-4">
     <Card
       title={`Facturación electrónica · ${companyName}`}
       className="mt-6"
@@ -235,5 +241,6 @@ export function CompanyEinvoicingCard({ companyId, companyName, onClose }: { com
         </div>
       )}
     </Card>
+    </div>
   );
 }
