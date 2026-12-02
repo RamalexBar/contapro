@@ -1,13 +1,15 @@
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../audit/application/audit.service";
 import { companyProfileRepo } from "../company/company.container";
-import { generateElectronicInvoiceUseCase } from "../electronic-invoicing/electronic-invoicing.container";
-import { postManualInvoiceJournalEntryUseCase } from "../accounting/accounting.container";
+import { electronicInvoiceRepo, generateElectronicCreditNoteUseCase, generateElectronicInvoiceUseCase } from "../electronic-invoicing/electronic-invoicing.container";
+import { creditNoteRepo } from "../pos/credit-note/credit-note.container";
+import { postManualInvoiceJournalEntryUseCase, postNoteJournalEntryUseCase } from "../accounting/accounting.container";
 import { accountReceivableRepo } from "../collections/collections.container";
 import { PrismaManualInvoiceRepository } from "./infrastructure/prisma-manual-invoice.repository";
 import { CreateManualInvoiceUseCase } from "./application/use-cases/create-manual-invoice.use-case";
 import { GetManualInvoiceUseCase } from "./application/use-cases/get-manual-invoice.use-case";
 import { ListManualInvoicesUseCase } from "./application/use-cases/list-manual-invoices.use-case";
+import { VoidManualInvoiceUseCase } from "./application/use-cases/void-manual-invoice.use-case";
 import { ManualInvoicingController } from "./interfaces/manual-invoicing.controller";
 
 const manualInvoiceRepo = new PrismaManualInvoiceRepository();
@@ -26,5 +28,14 @@ export const createUseCase = new CreateManualInvoiceUseCase(
 );
 export const getUseCase = new GetManualInvoiceUseCase(manualInvoiceRepo);
 const listUseCase = new ListManualInvoicesUseCase(manualInvoiceRepo);
+const voidUseCase = new VoidManualInvoiceUseCase(
+  manualInvoiceRepo,
+  electronicInvoiceRepo,
+  creditNoteRepo,
+  accountReceivableRepo,
+  generateElectronicCreditNoteUseCase,
+  postNoteJournalEntryUseCase,
+  auditService
+);
 
-export const manualInvoicingController = new ManualInvoicingController(createUseCase, getUseCase, listUseCase);
+export const manualInvoicingController = new ManualInvoicingController(createUseCase, getUseCase, listUseCase, voidUseCase);

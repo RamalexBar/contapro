@@ -11,3 +11,4 @@ manualInvoicingRouter.use(tenantContextMiddleware);
 manualInvoicingRouter.post("/manual-invoices", requirePermission("sale.create"), manualInvoicingController.create);
 manualInvoicingRouter.get("/manual-invoices", requirePermission("sale.read"), manualInvoicingController.list);
 manualInvoicingRouter.get("/manual-invoices/:id", requirePermission("sale.read"), manualInvoicingController.get);
+manualInvoicingRouter.post("/manual-invoices/:id/void", requirePermission("creditnote.create"), manualInvoicingController.void);

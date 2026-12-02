@@ -42,11 +42,25 @@ export class PrismaManualInvoiceRepository implements IManualInvoiceRepository {
 
   async list(): Promise<ManualInvoiceRecord[]> {
     const rows = await prisma.manualInvoice.findMany({
-      include: { items: true },
+      include: { items: true, electronicInvoice: { select: { fullNumber: true, status: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
-    return rows.map(toRecord);
+    // Nota credito de anulacion (VoidManualInvoiceUseCase): CreditNote no tiene relacion Prisma con la factura.
+    const notes = await prisma.creditNote.findMany({
+      where: { manualInvoiceId: { in: rows.map((r) => r.id) } },
+      select: { manualInvoiceId: true, electronicCreditNote: { select: { fullNumber: true, status: true } } },
+    });
+    const noteByInvoice = new Map(notes.map((n) => [n.manualInvoiceId, n.electronicCreditNote]));
+    return rows.map((row) => {
+      const voided = noteByInvoice.has(row.id);
+      const electronicNote = noteByInvoice.get(row.id) ?? null;
+      return {
+        ...toRecord(row),
+        electronic: row.electronicInvoice,
+        voidNote: voided ? { fullNumber: electronicNote?.fullNumber ?? null, status: electronicNote?.status ?? null } : null,
+      };
+    });
   }
 }
 

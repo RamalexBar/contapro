@@ -174,6 +174,7 @@ export type AuditAction =
   | "WHATSAPP_PAYSLIP_SENT"
   | "WHATSAPP_PAYSLIP_SEND_FAILED"
   | "MANUAL_INVOICE_CREATED"
+  | "MANUAL_INVOICE_VOIDED"
   | "COMPANY_PROFILE_UPDATED";
 
 export interface AuditLogEntry {

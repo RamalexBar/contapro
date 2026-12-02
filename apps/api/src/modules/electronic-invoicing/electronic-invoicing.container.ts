@@ -44,7 +44,8 @@ import { PrismaSaleRepository } from "../pos/sale/infrastructure/prisma-sale.rep
 import { whatsAppSender, whatsAppDeliveryLogRepo } from "../whatsapp/whatsapp.container";
 import { ElectronicInvoicingController } from "./interfaces/electronic-invoicing.controller";
 
-const electronicInvoiceRepo = new PrismaElectronicInvoiceRepository();
+/** Exportado: manual-invoicing.container.ts lo usa para validar la factura antes de anularla. */
+export const electronicInvoiceRepo = new PrismaElectronicInvoiceRepository();
 const electronicCreditNoteRepo = new PrismaElectronicCreditNoteRepository();
 const electronicDebitNoteRepo = new PrismaElectronicDebitNoteRepository();
 const electronicSupportDocumentRepo = new PrismaElectronicSupportDocumentRepository();

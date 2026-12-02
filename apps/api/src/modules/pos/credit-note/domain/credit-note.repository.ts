@@ -2,7 +2,9 @@ export interface CreateCreditNoteData {
   branchId: string;
   /** Null = consumidor final. */
   customerId: string | null;
-  saleId: string;
+  /** Null solo en la anulacion de una factura de «Factura electronica» (manualInvoiceId). */
+  saleId: string | null;
+  manualInvoiceId?: string | null;
   /** Devolucion que origino la nota (null = nota libre). */
   returnId?: string | null;
   /** Concepto de correccion DIAN (ver CREDIT_NOTE_CONCEPTS). */
@@ -35,4 +37,6 @@ export interface ICreditNoteRepository {
   list(): Promise<CreditNoteRecord[]>;
   /** Suma de las notas credito ya emitidas sobre la venta (para no acreditar mas de lo facturado). */
   totalCreditedForSale(saleId: string): Promise<number>;
+  /** Suma de las notas credito ya emitidas sobre una factura de «Factura electronica». */
+  totalCreditedForManualInvoice(manualInvoiceId: string): Promise<number>;
 }

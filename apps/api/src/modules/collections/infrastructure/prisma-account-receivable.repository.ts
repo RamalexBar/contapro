@@ -197,6 +197,11 @@ export class PrismaAccountReceivableRepository implements IAccountReceivableRepo
     return toPaymentRecord(payment);
   }
 
+  async findByManualInvoiceId(manualInvoiceId: string): Promise<AccountReceivableRecord | null> {
+    const row = await prisma.accountReceivable.findFirst({ where: { manualInvoiceId }, include: INCLUDE });
+    return row ? toRecord(row) : null;
+  }
+
   async cancel(accountReceivableId: string): Promise<AccountReceivableRecord> {
     return prisma.$transaction(async (tx) => {
       const current = await tx.accountReceivable.findFirst({ where: { id: accountReceivableId }, include: INCLUDE });

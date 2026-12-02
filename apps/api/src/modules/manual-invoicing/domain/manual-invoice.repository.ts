@@ -40,6 +40,10 @@ export interface ManualInvoiceRecord {
   createdAt: Date;
   dueDate: Date | null;
   journalEntryId: string | null;
+  /** Solo en list(): numero y estado DIAN de la factura. */
+  electronic?: { fullNumber: string; status: string } | null;
+  /** Solo en list(): nota credito de anulacion (concepto 2), si la factura fue anulada. */
+  voidNote?: { fullNumber: string | null; status: string | null } | null;
   items: ManualInvoiceItemRecord[];
 }
 

@@ -98,6 +98,8 @@ export interface IAccountReceivableRepository {
   /** Rechaza si ya tiene algun pago PENDING/REGISTERED (mismo criterio de guarda que
    * CancelPurchaseUseCase, pero sin reversar automaticamente -- no es el foco de este item). */
   cancel(accountReceivableId: string): Promise<AccountReceivableRecord>;
+  /** Cuenta por cobrar de una factura de «Factura electronica» (null si fue de contado). */
+  findByManualInvoiceId(manualInvoiceId: string): Promise<AccountReceivableRecord | null>;
   hasReminderLog(accountReceivableId: string, daysBeforeDue: number): Promise<boolean>;
   createReminderLog(accountReceivableId: string, daysBeforeDue: number, channel: string): Promise<void>;
 }

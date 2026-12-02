@@ -242,6 +242,8 @@ model CreditNote {
   companyId  String
   branchId   String
   saleId     String?
+  // Factura de «Factura electronica» (modules/manual-invoicing) que anula la nota (concepto 2). Excluye saleId.
+  manualInvoiceId String?
   // Null = consumidor final (venta sin cliente, ej. una devolucion del POS).
   customerId String?
   // Devolucion que origino la nota (null = nota libre: descuento, ajuste de precio...).
@@ -258,6 +260,7 @@ model CreditNote {
 
   electronicCreditNote ElectronicCreditNote?
 
+  @@index([manualInvoiceId])
   @@index([companyId, branchId])
   @@map("credit_notes")
 }

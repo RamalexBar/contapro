@@ -16,3 +16,8 @@ export const createManualInvoiceSchema = z.object({
     )
     .min(1),
 });
+
+/** Anulacion con nota credito (concepto DIAN 2). */
+export const voidManualInvoiceSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});

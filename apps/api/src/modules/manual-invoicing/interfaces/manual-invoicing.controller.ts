@@ -2,13 +2,15 @@ import type { NextFunction, Request, Response } from "express";
 import type { CreateManualInvoiceUseCase } from "../application/use-cases/create-manual-invoice.use-case";
 import type { GetManualInvoiceUseCase } from "../application/use-cases/get-manual-invoice.use-case";
 import type { ListManualInvoicesUseCase } from "../application/use-cases/list-manual-invoices.use-case";
-import { createManualInvoiceSchema } from "./manual-invoicing.validators";
+import type { VoidManualInvoiceUseCase } from "../application/use-cases/void-manual-invoice.use-case";
+import { createManualInvoiceSchema, voidManualInvoiceSchema } from "./manual-invoicing.validators";
 
 export class ManualInvoicingController {
   constructor(
     private readonly createUseCase: CreateManualInvoiceUseCase,
     private readonly getUseCase: GetManualInvoiceUseCase,
-    private readonly listUseCase: ListManualInvoicesUseCase
+    private readonly listUseCase: ListManualInvoicesUseCase,
+    private readonly voidUseCase: VoidManualInvoiceUseCase
   ) {}
 
   create = async (req: Request, res: Response, next: NextFunction) => {
@@ -31,6 +33,15 @@ export class ManualInvoicingController {
   list = async (_req: Request, res: Response, next: NextFunction) => {
     try {
       res.json({ data: await this.listUseCase.execute() });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  void = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = voidManualInvoiceSchema.parse(req.body);
+      res.status(201).json(await this.voidUseCase.execute({ manualInvoiceId: String(req.params.id), reason: body.reason }));
     } catch (err) {
       next(err);
     }

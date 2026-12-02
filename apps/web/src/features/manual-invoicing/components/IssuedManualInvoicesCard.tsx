@@ -1,0 +1,132 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatCOP } from "@erp/shared-utils";
+import { Card } from "../../../components/ui/Card";
+import { Button } from "../../../components/ui/Button";
+import { Input } from "../../../components/ui/Input";
+import { Alert } from "../../../components/ui/Alert";
+import { Badge } from "../../../components/ui/Badge";
+import { Spinner } from "../../../components/ui/Spinner";
+import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
+import { listIssuedManualInvoices, openManualInvoicePdf, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
+
+const STATUS_LABEL: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+  ACCEPTED: { label: "Aceptada DIAN", tone: "success" },
+  REJECTED: { label: "Rechazada", tone: "danger" },
+};
+
+/**
+ * Facturas emitidas desde «Factura electrónica», con su PDF y la opción de anularlas: nota crédito por
+ * el total con el concepto DIAN 2 (POST /manual-invoices/:id/void, ver void-manual-invoice.use-case.ts).
+ */
+export function IssuedManualInvoicesCard() {
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["manual-invoices"], queryFn: listIssuedManualInvoices });
+  const [voiding, setVoiding] = useState<ManualInvoiceListRow | null>(null);
+  const [reason, setReason] = useState("");
+
+  const pdfMutation = useMutation({ mutationFn: openManualInvoicePdf });
+  const voidMutation = useMutation({
+    mutationFn: () => voidManualInvoice(voiding!.id, reason.trim()),
+    onSuccess: () => {
+      setVoiding(null);
+      setReason("");
+      queryClient.invalidateQueries({ queryKey: ["manual-invoices"] });
+    },
+  });
+
+  const rows = data?.data ?? [];
+
+  return (
+    <Card title="Facturas emitidas" className="mt-6 max-w-5xl">
+      {isLoading && <Spinner />}
+      {!isLoading && rows.length === 0 && <p className="text-sm text-slate-500">Todavía no hay facturas.</p>}
+      {rows.length > 0 && (
+        <Table>
+          <TableHead>
+            <tr>
+              <Th>Número</Th>
+              <Th>Fecha</Th>
+              <Th>Total</Th>
+              <Th>Estado</Th>
+              <Th></Th>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {rows.map((r) => {
+              const status = r.electronic ? (STATUS_LABEL[r.electronic.status] ?? { label: r.electronic.status, tone: "warning" as const }) : null;
+              return (
+                <TableRow key={r.id}>
+                  <Td>{r.electronic?.fullNumber ?? "—"}</Td>
+                  <Td>{r.issueDate.slice(0, 10)}</Td>
+                  <Td>{formatCOP(r.total)}</Td>
+                  <Td>
+                    {r.voidNote ? (
+                      <Badge tone="neutral">
+                        Anulada{r.voidNote.fullNumber ? ` (${r.voidNote.fullNumber}${r.voidNote.status && r.voidNote.status !== "ACCEPTED" ? `, ${r.voidNote.status}` : ""})` : ""}
+                      </Badge>
+                    ) : status ? (
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                    ) : (
+                      <span className="text-xs text-slate-400">Sin documento</span>
+                    )}
+                  </Td>
+                  <Td>
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="secondary" onClick={() => pdfMutation.mutate(r.id)}>
+                        PDF
+                      </Button>
+                      {!r.voidNote && r.electronic?.status === "ACCEPTED" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setVoiding(r);
+                            setReason("");
+                            voidMutation.reset();
+                          }}
+                        >
+                          Anular
+                        </Button>
+                      )}
+                    </div>
+                  </Td>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+
+      {voiding && (
+        <form
+          className="mt-4 max-w-xl space-y-3 rounded-lg border border-danger-200 bg-danger-50 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (reason.trim().length >= 3) voidMutation.mutate();
+          }}
+        >
+          <p className="text-sm text-slate-800">
+            Anular la factura <strong>{voiding.electronic?.fullNumber}</strong> por {formatCOP(voiding.total)}. Se envía a la DIAN una nota crédito
+            por el total (concepto «Anulación de factura electrónica») y se reversa la contabilidad. No se puede deshacer.
+          </p>
+          <Input label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="ej. Factura emitida por error" required />
+          {voidMutation.isError && <Alert tone="danger">{(voidMutation.error as Error).message}</Alert>}
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" variant="danger" loading={voidMutation.isPending} disabled={reason.trim().length < 3}>
+              Anular con nota crédito
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setVoiding(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      )}
+      {pdfMutation.isError && (
+        <Alert tone="danger" className="mt-2">
+          {(pdfMutation.error as Error).message}
+        </Alert>
+      )}
+    </Card>
+  );
+}

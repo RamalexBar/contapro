@@ -38,6 +38,7 @@ export class PrismaCreditNoteRepository implements ICreditNoteRepository {
         branchId: data.branchId,
         customerId: data.customerId,
         saleId: data.saleId,
+        manualInvoiceId: data.manualInvoiceId ?? null,
         returnId: data.returnId ?? null,
         conceptCode: data.conceptCode,
         reason: data.reason,
@@ -55,6 +56,11 @@ export class PrismaCreditNoteRepository implements ICreditNoteRepository {
 
   async totalCreditedForSale(saleId: string): Promise<number> {
     const result = await prisma.creditNote.aggregate({ where: { saleId, companyId: getTenantContext().companyId }, _sum: { amount: true } });
+    return Number(result._sum.amount ?? 0);
+  }
+
+  async totalCreditedForManualInvoice(manualInvoiceId: string): Promise<number> {
+    const result = await prisma.creditNote.aggregate({ where: { manualInvoiceId, companyId: getTenantContext().companyId }, _sum: { amount: true } });
     return Number(result._sum.amount ?? 0);
   }
 }

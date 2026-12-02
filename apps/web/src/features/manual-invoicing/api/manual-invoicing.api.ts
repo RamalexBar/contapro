@@ -56,3 +56,18 @@ export function getManualInvoiceElectronicStatus(manualInvoiceId: string): Promi
 export function openManualInvoicePdf(manualInvoiceId: string): Promise<void> {
   return openPdfInNewTab(`/electronic-invoicing/manual-invoices/${manualInvoiceId}/pdf`);
 }
+
+/** Campos que solo trae el listado: numero/estado DIAN y la nota credito de anulacion, si la hay. */
+export interface ManualInvoiceListRow extends ManualInvoiceRecord {
+  electronic: { fullNumber: string; status: string } | null;
+  voidNote: { fullNumber: string | null; status: string | null } | null;
+}
+
+export function listIssuedManualInvoices(): Promise<{ data: ManualInvoiceListRow[] }> {
+  return apiFetch("/manual-invoices");
+}
+
+/** Anula la factura con una nota credito por el total (concepto DIAN 2). */
+export function voidManualInvoice(id: string, reason: string): Promise<{ id: string; electronic: { fullNumber: string; status: string } | null }> {
+  return apiFetch(`/manual-invoices/${id}/void`, { method: "POST", body: { reason } });
+}

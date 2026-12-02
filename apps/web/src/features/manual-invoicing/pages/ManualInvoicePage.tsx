@@ -14,6 +14,7 @@ import { getCompanyProfile } from "../../company/api/company.api";
 import { listBranches } from "../../inventory/api/branch.api";
 import { createCustomer, listCustomers } from "../../customers/api/customer.api";
 import { createManualInvoice, openManualInvoicePdf, type ManualInvoiceRecord } from "../api/manual-invoicing.api";
+import { IssuedManualInvoicesCard } from "../components/IssuedManualInvoicesCard";
 
 interface LineItem {
   description: string;
@@ -85,6 +86,7 @@ export function ManualInvoicePage() {
     },
     onSuccess: (result) => {
       setInvoice(result);
+      queryClient.invalidateQueries({ queryKey: ["manual-invoices"] });
       setLines([{ ...EMPTY_LINE }]);
       setCustomerId("");
       setNewCustomer({ ...EMPTY_NEW_CUSTOMER });
@@ -290,6 +292,7 @@ export function ManualInvoicePage() {
           </div>
         )}
       </Card>
+      <IssuedManualInvoicesCard />
     </AppLayout>
   );
 }

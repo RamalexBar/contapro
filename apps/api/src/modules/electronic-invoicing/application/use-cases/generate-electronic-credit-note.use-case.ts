@@ -21,6 +21,8 @@ export interface GenerateElectronicCreditNoteInput {
   branchId: string;
   customerId: string | null;
   saleId: string | null;
+  /** En lugar de saleId: anulacion de una factura de «Factura electronica» (modules/manual-invoicing). */
+  manualInvoiceId?: string | null;
   issueDate: Date;
   /** Valor total de la nota, con impuestos. */
   amount: number;
@@ -55,13 +57,17 @@ export class GenerateElectronicCreditNoteUseCase {
   ) {}
 
   async execute(input: GenerateElectronicCreditNoteInput): Promise<ElectronicCreditNoteRecord> {
-    if (!input.saleId) {
-      throw new ValidationError("La nota credito no referencia una venta, no se puede generar CUDE");
+    if (!input.saleId && !input.manualInvoiceId) {
+      throw new ValidationError("La nota credito no referencia una venta ni una factura, no se puede generar CUDE");
     }
 
-    const referencedInvoice = await this.invoiceRepo.findBySaleId(input.saleId);
+    const referencedInvoice = input.saleId
+      ? await this.invoiceRepo.findBySaleId(input.saleId)
+      : await this.invoiceRepo.findByManualInvoiceId(input.manualInvoiceId!);
     if (!referencedInvoice) {
-      throw new ValidationError("La venta referenciada por la nota credito aun no tiene factura electronica");
+      throw new ValidationError(
+        input.saleId ? "La venta referenciada por la nota credito aun no tiene factura electronica" : "La factura referenciada por la nota credito no tiene documento electronico"
+      );
     }
 
     const ctx = getTenantContext();
@@ -69,7 +75,7 @@ export class GenerateElectronicCreditNoteUseCase {
     const viaThirdParty = company.electronicInvoicingProvider === "FACTUS";
     if (viaThirdParty && (referencedInvoice.status !== "ACCEPTED" || !referencedInvoice.providerNumber)) {
       throw new ValidationError(
-        `La factura ${referencedInvoice.fullNumber} de esta venta no esta autorizada por Factus (estado ${referencedInvoice.status}): reenviela antes de emitir la nota credito`
+        `La factura ${referencedInvoice.fullNumber} no esta autorizada por Factus (estado ${referencedInvoice.status}): reenviela antes de emitir la nota credito`
       );
     }
 

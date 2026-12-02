@@ -10,7 +10,9 @@ import { CreditNoteController } from "./interfaces/credit-note.controller";
 
 // Instancia propia (repo sin estado), mismo criterio que return.container.ts.
 const saleRepo = new PrismaSaleRepository();
-const repo = new PrismaCreditNoteRepository();
+/** Exportado: manual-invoicing.container.ts lo usa para la nota credito de anulacion. */
+export const creditNoteRepo = new PrismaCreditNoteRepository();
+const repo = creditNoteRepo;
 const auditService = new AuditService(new PrismaAuditLogRepository());
 
 /** Exportado: return.container.ts lo usa para emitir la nota credito de cada devolucion. */

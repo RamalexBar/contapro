@@ -48,3 +48,26 @@ Al crear la factura se crea primero el cliente (`POST /customers`) y la factura 
 obligatorio porque Factus/DIAN rechazan la factura a nombre de un cliente sin codigo de municipio ("El campo codigo
 municipio es obligatorio", visto en el sandbox); si se elige un cliente existente sin municipio, la pantalla avisa y no
 deja crear la factura. Con una sola sucursal, queda elegida sola.
+
+## Anulación con nota crédito (2026-12-02)
+
+`POST /manual-invoices/:id/void` (`{ reason }`, permiso `creditnote.create`) → `VoidManualInvoiceUseCase`.
+Antes no había forma de corregir una factura de «Factura electrónica»: las notas crédito solo aceptaban
+ventas del POS y el concepto 2 (anulación) no existía en la pantalla.
+
+- Valida antes de emitir nada: documento electrónico **ACCEPTED**, que no esté ya anulada
+  (`CreditNote.manualInvoiceId`, columna nueva, migración `20261202230000_credit_note_manual_invoice`) y que
+  la cuenta por cobrar (si fue a crédito) no tenga abonos; la cancela.
+- Nota crédito por el total, concepto DIAN **2**, con los mismos renglones de la factura.
+  `GenerateElectronicCreditNoteUseCase` ahora acepta `manualInvoiceId` en lugar de `saleId` y referencia la
+  factura con `findByManualInvoiceId`.
+- Contabiliza con `PostNoteJournalEntryUseCase`: Débito 4175 (base) y 2408 (impuesto), Crédito Caja
+  (consumidor final, la factura se registró de contado) o Clientes 1305 (con cliente). Solo si la factura
+  tenía comprobante (`journalEntryId`; las de la API pública no contabilizan).
+- UI: tarjeta «Facturas emitidas» en la página, con número DIAN, estado, PDF y «Anular».
+- `GET /manual-invoices` trae además `electronic` (número/estado) y `voidNote`.
+
+**Limitaciones:** solo anulación total (no notas parciales sobre estas facturas). Una factura con impuesto
+al consumo (INC) reversa todo el impuesto contra 2408 (IVA), igual que las notas crédito libres. La
+emisión real por Factus del concepto 2 sobre una factura manual se prueba en producción con TecniNacional
+(FE563, 2026-12-02); el sandbox había verificado notas crédito de otros conceptos (2026-11-24).
