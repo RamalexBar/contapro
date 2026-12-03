@@ -159,6 +159,11 @@ electronicInvoicingRouter.post(
   requirePermission("electronic-invoicing.manage"),
   electronicInvoicingController.resubmitPayrollDetail
 );
+electronicInvoicingRouter.post(
+  "/electronic-invoicing/payroll-details/:payrollDetailId/delete",
+  requirePermission("payroll.approve"),
+  electronicInvoicingController.deletePayrollDetail
+);
 
 // ---- Envio del RIDE por WhatsApp (item 41 de docs/ALCANCE.md) ----
 electronicInvoicingRouter.get(

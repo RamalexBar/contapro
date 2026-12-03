@@ -396,8 +396,17 @@ como unico proveedor tecnologico.
       nocturno y dominical, vacaciones, licencia de paternidad y no remunerada, incapacidad comun y laboral,
       prima y cesantias con intereses. Factus respondio a veces 500 o "Se encontro una nomina pendiente por
       enviar a la DIAN"; el boton Emitir nomina electronica los reenvio y quedaron aceptados.
-    - Pendiente: nota de ajuste de nomina (`POST /v2/adjustment-payrolls`) para corregir un mes ya emitido
-      (fase 2 de las pruebas de Factus).
+    - **Nota de ajuste de eliminacion (2026-12-03)**: `POST /electronic-invoicing/payroll-details/:id/delete`
+      con `{ reason }` (permiso `payroll.approve`), `DeleteElectronicPayrollUseCase`. Factus solo documenta la
+      de eliminacion (`POST /v2/adjustment-payrolls` con `payroll_number` y `reference_code`; el rango "Nota de
+      Ajuste Nomina" es opcional y se manda si existe). La nota (numero, CUNE, XML, motivo) queda en las columnas
+      `adjustment*` de `ElectronicPayroll`. En la web: Nomina → expandir el periodo → "Eliminar ante la DIAN"
+      junto al numero de la nomina electronica del empleado.
+    - Una nomina eliminada no se vuelve a emitir sola (el boton Emitir la cuenta como `deleted`). Limitacion:
+      todavia no hay como emitir una nomina nueva para ese empleado y mes (el documento esta ligado 1:1 al
+      detalle de nomina), ni nota de reemplazo (Factus no la documenta).
+    - **Verificado en el sandbox de TecniNacional (2026-12-03)**: 4 notas aceptadas, NAN1-NAN4, que eliminan
+      NEF1-NEF4 (agosto 2026). Factus pidio estas 4 para habilitar la nomina electronica en produccion.
 
 ## Como probar localmente sin credenciales DIAN
 

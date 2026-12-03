@@ -8,6 +8,7 @@ import type {
   ElectronicPayrollWithXml,
   GenerateElectronicPayrollData,
   IElectronicPayrollRepository,
+  PayrollDeletionData,
 } from "../domain/electronic-payroll.repository";
 import type {
   ElectronicDocumentAwaitingStatus,
@@ -112,15 +113,29 @@ export class PrismaElectronicPayrollRepository implements IElectronicPayrollRepo
       dianTrackingId: row.dianTrackingId,
       rejectionReason: row.rejectionReason,
       providerRequest: row.providerRequest,
+      employeeName: row.employeeName,
+      adjustmentNumber: row.adjustmentNumber,
+      adjustmentCune: row.adjustmentCune,
+      adjustmentReason: row.adjustmentReason,
+      adjustedAt: row.adjustedAt,
     };
   }
 
-  async findForEmployeeMonth(employeeId: string, year: number, month: number): Promise<{ payrollDetailId: string; status: string; fullNumber: string } | null> {
+  async findForEmployeeMonth(
+    employeeId: string,
+    year: number,
+    month: number
+  ): Promise<{ payrollDetailId: string; status: string; fullNumber: string; adjustedAt: Date | null } | null> {
     return prisma.electronicPayroll.findFirst({
       where: { payrollDetail: { employeeId, payroll: { year, month } } },
-      select: { payrollDetailId: true, status: true, fullNumber: true },
+      select: { payrollDetailId: true, status: true, fullNumber: true, adjustedAt: true },
       orderBy: { createdAt: "desc" },
     });
+  }
+
+  async applyDeletion(id: string, data: PayrollDeletionData): Promise<void> {
+    const companyId = getTenantContext().companyId;
+    await prisma.electronicPayroll.updateMany({ where: { id, companyId }, data: { ...data, adjustedAt: new Date() } });
   }
 
   async saveProviderRequest(id: string, request: string): Promise<void> {

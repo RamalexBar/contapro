@@ -35,6 +35,7 @@ import { ResubmitElectronicCreditNoteUseCase } from "./application/use-cases/res
 import { ResubmitElectronicDebitNoteUseCase } from "./application/use-cases/resubmit-electronic-debit-note.use-case";
 import { ResubmitElectronicSupportDocumentUseCase } from "./application/use-cases/resubmit-electronic-support-document.use-case";
 import { ResubmitElectronicPayrollUseCase } from "./application/use-cases/resubmit-electronic-payroll.use-case";
+import { DeleteElectronicPayrollUseCase } from "./application/use-cases/delete-electronic-payroll.use-case";
 import { PollDianSubmissionsUseCase } from "./application/use-cases/poll-dian-submissions.use-case";
 import { SetElectronicInvoicingProviderUseCase } from "./application/use-cases/set-electronic-invoicing-provider.use-case";
 import { GetElectronicInvoicingProviderSettingsUseCase } from "./application/use-cases/get-electronic-invoicing-provider-settings.use-case";
@@ -170,7 +171,8 @@ export const electronicInvoicingController = new ElectronicInvoicingController(
   getProviderSettingsUseCase,
   getDocumentUsageUseCase,
   companyReader,
-  numberingResolutionRepo
+  numberingResolutionRepo,
+  new DeleteElectronicPayrollUseCase(electronicPayrollRepo, companyReader, factusInvoicingClient, auditService)
 );
 
 /** Usado por sale.container.ts para generar el CUFE/XML local (y firmar si hay certificado

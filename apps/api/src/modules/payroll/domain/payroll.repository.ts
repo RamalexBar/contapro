@@ -32,6 +32,8 @@ export interface PayrollDetailRecord {
   status: string;
   items: PayrollItemRecord[];
   payslip: { id: string; generatedAt: Date; fileUrl: string | null; summaryJson: Record<string, unknown> } | null;
+  /** Nomina electronica del mes ligada a este detalle (solo el de la nomina que cierra el mes). */
+  electronicPayroll?: { fullNumber: string; status: string; adjustmentNumber: string | null } | null;
 }
 
 export interface PayslipDocumentRecord {

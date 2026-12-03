@@ -34,6 +34,20 @@ export interface ElectronicPayrollWithXml extends ElectronicPayrollRecord {
   rejectionReason: string | null;
   /** Solicitud enviada al proveedor tecnologico (JSON), si se envio por ahi. */
   providerRequest: string | null;
+  employeeName: string;
+  /** Nota de ajuste de eliminacion, si la nomina ya se anulo ante la DIAN. */
+  adjustmentNumber: string | null;
+  adjustmentCune: string | null;
+  adjustmentReason: string | null;
+  adjustedAt: Date | null;
+}
+
+export interface PayrollDeletionData {
+  adjustmentNumber: string;
+  adjustmentCune: string;
+  adjustmentReferenceCode: string;
+  adjustmentReason: string;
+  adjustmentXml: string;
 }
 
 /**
@@ -51,7 +65,14 @@ export interface IElectronicPayrollRepository extends IElectronicDocumentSubmiss
   findByPayrollDetailId(payrollDetailId: string): Promise<ElectronicPayrollWithXml | null>;
 
   /** La nomina electronica es mensual: un documento por empleado por mes. */
-  findForEmployeeMonth(employeeId: string, year: number, month: number): Promise<{ payrollDetailId: string; status: string; fullNumber: string } | null>;
+  findForEmployeeMonth(
+    employeeId: string,
+    year: number,
+    month: number
+  ): Promise<{ payrollDetailId: string; status: string; fullNumber: string; adjustedAt: Date | null } | null>;
+
+  /** Guarda la nota de ajuste de eliminacion aceptada. */
+  applyDeletion(id: string, data: PayrollDeletionData): Promise<void>;
 
   saveProviderRequest(id: string, request: string): Promise<void>;
 

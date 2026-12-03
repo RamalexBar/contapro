@@ -92,6 +92,14 @@ export interface IThirdPartyInvoicingClient {
   submitSupportDocument(apiToken: string, input: ThirdPartySupportDocumentInput): Promise<ThirdPartyDocumentResult>;
   /** Nomina electronica de un empleado por un mes (uniqueCode = CUNE). */
   submitPayroll(apiToken: string, input: ThirdPartyPayrollInput): Promise<ThirdPartyDocumentResult>;
+  /** Nota de ajuste de eliminacion de una nomina electronica ya aceptada (uniqueCode = CUNE de la nota). */
+  submitPayrollDeletion(apiToken: string, input: ThirdPartyPayrollDeletionInput): Promise<ThirdPartyDocumentResult>;
+}
+
+export interface ThirdPartyPayrollDeletionInput {
+  /** Numero legal de la nomina a eliminar (ej. NEF12). */
+  payrollNumber: string;
+  referenceCode: string;
 }
 
 /** Concepto liquidado en el mes, con los mismos codigos que PayrollItem (SALARY, VACATION_PAY...). */

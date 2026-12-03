@@ -61,6 +61,8 @@ export interface PayrollDetail {
   status: string;
   items: PayrollItem[];
   payslip: { id: string; generatedAt: string; fileUrl: string | null; summaryJson: Record<string, unknown> } | null;
+  /** Nomina electronica del mes (solo en el detalle de la nomina que cierra el mes). */
+  electronicPayroll?: { fullNumber: string; status: string; adjustmentNumber: string | null } | null;
 }
 
 export interface PayrollWithDetails extends PayrollRecord {
@@ -114,6 +116,12 @@ export interface IssueElectronicPayrollResult {
   sent: number;
   failed: number;
   alreadyAccepted: number;
+  deleted: number;
+}
+
+/** Nota de ajuste de eliminacion: anula ante la DIAN la nomina electronica de un empleado. */
+export function deleteElectronicPayroll(payrollDetailId: string, reason: string): Promise<{ payrollNumber: string; adjustmentNumber: string }> {
+  return apiFetch(`/electronic-invoicing/payroll-details/${payrollDetailId}/delete`, { method: "POST", body: { reason } });
 }
 
 /** Emite (o reintenta) la nomina electronica del mes de esta nomina: un documento por empleado. */

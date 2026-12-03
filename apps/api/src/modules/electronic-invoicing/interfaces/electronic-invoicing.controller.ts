@@ -11,6 +11,8 @@ import type { GetElectronicSupportDocumentUseCase } from "../application/use-cas
 import type { ResubmitElectronicSupportDocumentUseCase } from "../application/use-cases/resubmit-electronic-support-document.use-case";
 import type { GetElectronicPayrollUseCase } from "../application/use-cases/get-electronic-payroll.use-case";
 import type { ResubmitElectronicPayrollUseCase } from "../application/use-cases/resubmit-electronic-payroll.use-case";
+import type { DeleteElectronicPayrollUseCase } from "../application/use-cases/delete-electronic-payroll.use-case";
+import { z } from "zod";
 import type { SetElectronicInvoicingProviderUseCase } from "../application/use-cases/set-electronic-invoicing-provider.use-case";
 import type { GetElectronicInvoicingProviderSettingsUseCase } from "../application/use-cases/get-electronic-invoicing-provider-settings.use-case";
 import type { GetElectronicDocumentUsageUseCase } from "../application/use-cases/get-electronic-document-usage.use-case";
@@ -54,7 +56,8 @@ export class ElectronicInvoicingController {
     private readonly getProviderSettingsUseCase: GetElectronicInvoicingProviderSettingsUseCase,
     private readonly getDocumentUsageUseCase: GetElectronicDocumentUsageUseCase,
     private readonly companyReader: ICompanyReader,
-    private readonly numberingResolutionRepo: IInvoiceNumberingResolutionRepository
+    private readonly numberingResolutionRepo: IInvoiceNumberingResolutionRepository,
+    private readonly deletePayrollUseCase: DeleteElectronicPayrollUseCase
   ) {}
 
   getProviderSettings = async (_req: Request, res: Response, next: NextFunction) => {
@@ -257,6 +260,16 @@ export class ElectronicInvoicingController {
     try {
       const doc = await this.getPayrollUseCase.execute(req.params.payrollDetailId);
       res.type("application/xml").send(doc.signedXmlContent ?? doc.xmlContent);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Nota de ajuste de eliminacion: anula ante la DIAN la nomina electronica ya aceptada. */
+  deletePayrollDetail = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { reason } = z.object({ reason: z.string().trim().min(5, "Escriba el motivo de la eliminacion").max(250) }).parse(req.body);
+      res.json(await this.deletePayrollUseCase.execute(req.params.payrollDetailId, reason));
     } catch (err) {
       next(err);
     }

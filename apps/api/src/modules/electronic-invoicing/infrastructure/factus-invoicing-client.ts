@@ -6,6 +6,7 @@ import type {
   ThirdPartyInvoiceInput,
   ThirdPartyInvoiceResult,
   ThirdPartyNoteInput,
+  ThirdPartyPayrollDeletionInput,
   ThirdPartyPayrollInput,
   ThirdPartySupportDocumentInput,
 } from "../domain/third-party-invoicing-client";
@@ -571,6 +572,21 @@ export function isPayrollRange(document: string | undefined): boolean {
   return (document ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() === "nomina";
 }
 
+/** "Nota de Ajuste Nómina", sin importar las tildes. */
+export function isPayrollAdjustmentRange(document: string | undefined): boolean {
+  const d = (document ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return d.includes("ajuste") && d.includes("nomina");
+}
+
+/** Nota de ajuste de eliminacion de nomina. Exportada para las pruebas. */
+export function buildPayrollDeletionPayload(input: ThirdPartyPayrollDeletionInput, numberingRangeId: string | null): Record<string, unknown> {
+  return {
+    payroll_number: input.payrollNumber,
+    reference_code: input.referenceCode,
+    ...(numberingRangeId ? { numbering_range_id: numberingRangeId } : {}),
+  };
+}
+
 export class FactusInvoicingClient implements IThirdPartyInvoicingClient {
   async submitNote(credentialsJson: string, input: ThirdPartyNoteInput): Promise<ThirdPartyDocumentResult> {
     const credentials: FactusCredentials = JSON.parse(credentialsJson);
@@ -608,8 +624,38 @@ export class FactusInvoicingClient implements IThirdPartyInvoicingClient {
     return { ...result, signedXmlContent: await this.downloadXml(accessToken, "payrolls", result.number) };
   }
 
+  /**
+   * Nota de ajuste de eliminacion (POST /v2/adjustment-payrolls, developers.factus.com.co/nota-ajuste-nomina):
+   * solo lleva el numero de la nomina a eliminar. Factus no documenta notas de reemplazo. El rango
+   * "Nota de Ajuste Nomina" es opcional: si no se envia, Factus usa el unico activo.
+   */
+  async submitPayrollDeletion(credentialsJson: string, input: ThirdPartyPayrollDeletionInput): Promise<ThirdPartyDocumentResult> {
+    const credentials: FactusCredentials = JSON.parse(credentialsJson);
+    const accessToken = await authenticateFactus(credentials);
+    const rangeId = await this.payrollRangeId(accessToken, isPayrollAdjustmentRange).catch(() => null);
+    const res = await fetch(`${env.FACTUS_BASE_URL}/v2/adjustment-payrolls`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(buildPayrollDeletionPayload(input, rangeId)),
+    });
+    const raw = await res.text();
+    if (res.status === 403) {
+      return { status: "REJECTED", number: "", uniqueCode: "", signedXmlContent: "", rejectionReason: `Factus: ${raw.slice(0, 300)}`, rawResponse: raw };
+    }
+    // La respuesta no trae totales: el 0 esperado no se compara.
+    const result = parseDocumentResponse(res.status, raw, 0);
+    if (result.status !== "ACCEPTED") return result;
+    return { ...result, signedXmlContent: await this.downloadXml(accessToken, "adjustment-payrolls", result.number) };
+  }
+
   /** Rangos de nomina: endpoint propio con ids de texto; se usa el primero activo de tipo "Nomina". */
   private async activePayrollRangeId(accessToken: string): Promise<string> {
+    const id = await this.payrollRangeId(accessToken, isPayrollRange);
+    if (!id) throw new Error("La cuenta de Factus no tiene un rango de numeracion activo para nomina. Creelo en el panel de Factus.");
+    return id;
+  }
+
+  private async payrollRangeId(accessToken: string, matches: (document: string | undefined) => boolean): Promise<string | null> {
     const res = await fetch(`${env.FACTUS_BASE_URL}/v2/numbering-ranges/payrolls?filter%5Bis_enabled%5D=true`, {
       headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
     });
@@ -621,9 +667,7 @@ export class FactusInvoicingClient implements IThirdPartyInvoicingClient {
     } catch {
       throw new Error(`Factus devolvio una respuesta no-JSON al consultar los rangos de nomina: ${raw.slice(0, 300)}`);
     }
-    const active = ranges.find((r) => r.id && Boolean(r.is_active) && isPayrollRange(r.document));
-    if (!active?.id) throw new Error("La cuenta de Factus no tiene un rango de numeracion activo para nomina. Creelo en el panel de Factus.");
-    return active.id;
+    return ranges.find((r) => r.id && Boolean(r.is_active) && matches(r.document))?.id ?? null;
   }
 
   /**

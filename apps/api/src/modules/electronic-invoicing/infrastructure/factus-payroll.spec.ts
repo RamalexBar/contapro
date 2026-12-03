@@ -4,7 +4,13 @@ vi.mock("../../../config/env", () => ({ env: { FACTUS_BASE_URL: "" } }));
 
 import type { ThirdPartyPayrollInput } from "../domain/third-party-invoicing-client";
 import { parseProviderRequest, serializeProviderRequest } from "../application/submit-third-party-document";
-import { buildPayrollPayload, isPayrollRange, parseDocumentResponse } from "./factus-invoicing-client";
+import {
+  buildPayrollDeletionPayload,
+  buildPayrollPayload,
+  isPayrollAdjustmentRange,
+  isPayrollRange,
+  parseDocumentResponse,
+} from "./factus-invoicing-client";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
@@ -169,6 +175,21 @@ describe("Factus payroll helpers", () => {
   it("picks payroll ranges, not payroll adjustment note ranges", () => {
     expect(isPayrollRange("Nómina")).toBe(true);
     expect(isPayrollRange("Nota de Ajuste Nómina")).toBe(false);
+    expect(isPayrollAdjustmentRange("Nota de Ajuste Nómina")).toBe(true);
+    expect(isPayrollAdjustmentRange("Nómina")).toBe(false);
+  });
+
+  it("builds the deletion adjustment note with just the payroll number", () => {
+    expect(buildPayrollDeletionPayload({ payrollNumber: "NEF12", referenceCode: "NEF12-ELI-x" }, null)).toEqual({
+      payroll_number: "NEF12",
+      reference_code: "NEF12-ELI-x",
+    });
+    expect(buildPayrollDeletionPayload({ payrollNumber: "NEF12", referenceCode: "r" }, "01abc")).toEqual(expect.objectContaining({ numbering_range_id: "01abc" }));
+  });
+
+  it("accepts a deletion note response, which has no totals", () => {
+    const raw = JSON.stringify({ status: "Created", data: { number: "NIAE3", cune: "cune-nota", is_validated: true } });
+    expect(parseDocumentResponse(201, raw, 0)).toEqual(expect.objectContaining({ status: "ACCEPTED", number: "NIAE3", uniqueCode: "cune-nota" }));
   });
 
   it("reads the CUNE and checks the net balance Factus computed", () => {

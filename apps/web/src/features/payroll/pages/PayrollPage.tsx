@@ -31,6 +31,7 @@ import {
   listPayslipWhatsAppDeliveries,
   payPayroll,
   issueElectronicPayroll,
+  deleteElectronicPayroll,
   resendPayslipWhatsApp,
   type PayrollItem,
 } from "../api/payroll.api";
@@ -164,6 +165,17 @@ export function PayrollPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["payrolls"] }),
   });
   const electronicMutation = useMutation({ mutationFn: (id: string) => issueElectronicPayroll(id) });
+  // Nota de ajuste de eliminacion de la nomina electronica de un empleado.
+  const [deleting, setDeleting] = useState<{ detailId: string; number: string; employee: string } | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const deleteElectronicMutation = useMutation({
+    mutationFn: () => deleteElectronicPayroll(deleting!.detailId, deleteReason),
+    onSuccess: () => {
+      setDeleting(null);
+      setDeleteReason("");
+      queryClient.invalidateQueries({ queryKey: ["payroll"] });
+    },
+  });
 
   const downloadPayslipMutation = useMutation({
     mutationFn: ({ payslipId, fileName }: { payslipId: string; fileName: string }) =>
@@ -456,7 +468,7 @@ export function PayrollPage() {
                     <Alert tone={electronicMutation.data.failed > 0 || !electronicMutation.data.monthComplete ? "warning" : "success"} className="mb-3">
                       {!electronicMutation.data.monthComplete
                         ? "La nómina electrónica es mensual: se emite cuando todas las nóminas del mes (las dos quincenas) estén aprobadas."
-                        : `Nómina electrónica: ${electronicMutation.data.sent} enviada(s), ${electronicMutation.data.alreadyAccepted} ya autorizada(s), ${electronicMutation.data.failed} con error${electronicMutation.data.failed > 0 ? " (el motivo está en Auditoría)" : ""}.`}
+                        : `Nómina electrónica: ${electronicMutation.data.sent} enviada(s), ${electronicMutation.data.alreadyAccepted} ya autorizada(s)${electronicMutation.data.deleted ? `, ${electronicMutation.data.deleted} eliminada(s)` : ""}, ${electronicMutation.data.failed} con error${electronicMutation.data.failed > 0 ? " (el motivo está en Auditoría)" : ""}.`}
                     </Alert>
                   )}
                   <TableRow>
@@ -544,11 +556,77 @@ export function PayrollPage() {
                                     </Button>
                                   )}
                                   {detail.payslip && <PayslipWhatsAppStatus payslipId={detail.payslip.id} />}
+                                  {detail.electronicPayroll && (
+                                    <div className="mt-1 flex items-center justify-end gap-2">
+                                      {detail.electronicPayroll.adjustmentNumber ? (
+                                        <Badge tone="danger">
+                                          {detail.electronicPayroll.fullNumber} eliminada ({detail.electronicPayroll.adjustmentNumber})
+                                        </Badge>
+                                      ) : (
+                                        <>
+                                          <Badge tone={detail.electronicPayroll.status === "ACCEPTED" ? "success" : "warning"}>
+                                            {detail.electronicPayroll.fullNumber}
+                                          </Badge>
+                                          {detail.electronicPayroll.status === "ACCEPTED" && (
+                                            <Button
+                                              size="sm"
+                                              variant="secondary"
+                                              onClick={() => {
+                                                deleteElectronicMutation.reset();
+                                                setDeleting({
+                                                  detailId: detail.id,
+                                                  number: detail.electronicPayroll!.fullNumber,
+                                                  employee: employeeNames.get(detail.employeeId) ?? detail.employeeId,
+                                                });
+                                              }}
+                                            >
+                                              Eliminar ante la DIAN
+                                            </Button>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
                                 </td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
+                        {deleting && expandedPayroll.details.some((d) => d.id === deleting.detailId) && (
+                          <div className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm">
+                            <p className="mb-2 font-medium text-red-800">
+                              Eliminar la nómina electrónica {deleting.number} de {deleting.employee}
+                            </p>
+                            <p className="mb-2 text-xs text-red-700">
+                              Se emite una nota de ajuste de eliminación ante la DIAN. No se puede deshacer, y la nómina de este
+                              empleado para este mes no se vuelve a emitir sola.
+                            </p>
+                            <Input
+                              label="Motivo"
+                              value={deleteReason}
+                              maxLength={250}
+                              onChange={(e) => setDeleteReason(e.target.value)}
+                              placeholder="Ej: se emitió a un empleado que no correspondía"
+                            />
+                            {deleteElectronicMutation.isError && (
+                              <Alert tone="danger" className="mt-2">{(deleteElectronicMutation.error as Error).message}</Alert>
+                            )}
+                            <div className="mt-2 flex gap-2">
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={deleteReason.trim().length < 5}
+                                loading={deleteElectronicMutation.isPending}
+                                onClick={() => deleteElectronicMutation.mutate()}
+                              >
+                                Emitir nota de eliminación
+                              </Button>
+                              <Button size="sm" variant="secondary" onClick={() => setDeleting(null)}>
+                                Cancelar
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                         {expandedPayroll.details.length === 0 && (
                           <p className="py-2 text-xs text-slate-400">Este periodo aun no se ha calculado.</p>
                         )}

@@ -215,6 +215,11 @@ describe("mapPayrollToRideData", () => {
   const doc: ElectronicPayrollWithXml = {
     id: "pr-1",
     providerRequest: null,
+    employeeName: "Empleado",
+    adjustmentNumber: null,
+    adjustmentCune: null,
+    adjustmentReason: null,
+    adjustedAt: null,
     payrollDetailId: "detail-1",
     branchId: "branch-1",
     prefix: null,

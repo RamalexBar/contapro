@@ -57,7 +57,11 @@ export class GenerateElectronicPayrollUseCase {
   ) {}
 
   /** Nomina electronica ya generada de ese empleado en ese mes (no se emite dos veces). */
-  findIssued(employeeId: string, year: number, month: number): Promise<{ payrollDetailId: string; status: string; fullNumber: string } | null> {
+  findIssued(
+    employeeId: string,
+    year: number,
+    month: number
+  ): Promise<{ payrollDetailId: string; status: string; fullNumber: string; adjustedAt: Date | null } | null> {
     return this.payrollRepo.findForEmployeeMonth(employeeId, year, month);
   }
 

@@ -257,6 +257,15 @@ model ElectronicPayroll {
   // Solicitud enviada al proveedor tecnologico (JSON), para reenviarla igual si fallo la conexion.
   providerRequest  String?   @db.Text
 
+  // Nota de ajuste de eliminacion (anula ante la DIAN esta nomina ya aceptada). Con Factus solo existe
+  // la de eliminacion: POST /v2/adjustment-payrolls con el numero de la nomina.
+  adjustmentNumber        String?
+  adjustmentCune          String?
+  adjustmentReferenceCode String?
+  adjustmentReason        String?
+  adjustmentXml           String?   @db.Text
+  adjustedAt              DateTime?
+
   @@unique([companyId, fullNumber])
   @@index([companyId, branchId, createdAt])
   @@index([companyId, status])

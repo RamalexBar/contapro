@@ -15,6 +15,8 @@ export interface IssueElectronicPayrollResult {
   failed: number;
   /** Ya estaban autorizados de antes. */
   alreadyAccepted: number;
+  /** Eliminados ante la DIAN con nota de ajuste: no se vuelven a emitir solos. */
+  deleted: number;
 }
 
 /**
@@ -42,7 +44,7 @@ export class IssueElectronicPayrollUseCase {
   }
 
   async issueMonth(year: number, month: number): Promise<IssueElectronicPayrollResult> {
-    const result: IssueElectronicPayrollResult = { monthComplete: false, sent: 0, failed: 0, alreadyAccepted: 0 };
+    const result: IssueElectronicPayrollResult = { monthComplete: false, sent: 0, failed: 0, alreadyAccepted: 0, deleted: 0 };
     const built = buildMonthlyElectronicPayrolls(year, month, await this.repo.listMonthWithDetails(year, month));
     if (!built) return result;
     // Prima, cesantias e intereses pagados en el mes (hasta el ultimo milisegundo del ultimo dia).
@@ -56,6 +58,10 @@ export class IssueElectronicPayrollUseCase {
     for (const employee of monthly) {
       try {
         const issued = await this.generate.findIssued(employee.employeeId, year, month);
+        if (issued?.adjustedAt) {
+          result.deleted++;
+          continue;
+        }
         if (issued?.status === "ACCEPTED") {
           result.alreadyAccepted++;
           continue;

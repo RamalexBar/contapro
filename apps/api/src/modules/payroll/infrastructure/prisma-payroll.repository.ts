@@ -49,7 +49,11 @@ export class PrismaPayrollRepository implements IPayrollRepository {
   async findWithDetailsOrThrow(id: string): Promise<PayrollWithDetails> {
     const payroll = await prisma.payroll.findFirst({
       where: { id },
-      include: { details: { include: { items: true, payslip: true } } },
+      include: {
+        details: {
+          include: { items: true, payslip: true, electronicPayroll: { select: { fullNumber: true, status: true, adjustmentNumber: true } } },
+        },
+      },
     });
     if (!payroll) throw new NotFoundError("Payroll", id);
     return {
@@ -78,6 +82,7 @@ export class PrismaPayrollRepository implements IPayrollRepository {
               summaryJson: detail.payslip.summaryJson as Record<string, unknown>,
             }
           : null,
+        electronicPayroll: detail.electronicPayroll,
       })),
     };
   }
