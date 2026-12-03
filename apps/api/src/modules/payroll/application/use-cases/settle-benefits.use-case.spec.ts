@@ -45,6 +45,9 @@ class FakeRepo implements IBenefitSettlementRepository {
     this.saved.push(...rows.map((r) => ({ ...r, journalEntryId })));
     return rows.map((r) => ({ id: r.settlement.employeeId, type: r.type }) as unknown as BenefitSettlementRecord);
   }
+  async listPaidBetween() {
+    return [];
+  }
   async list() {
     return [];
   }

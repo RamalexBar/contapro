@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayrollWithDetails } from "../domain/payroll.repository";
-import { buildMonthlyElectronicPayrolls } from "./monthly-electronic-payroll";
+import { addBenefitSettlements, buildMonthlyElectronicPayrolls } from "./monthly-electronic-payroll";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
@@ -64,5 +64,29 @@ describe("buildMonthlyElectronicPayrolls", () => {
     expect(doc!.grossTotal).toBe(2_100_000);
     expect(doc!.items.find((i) => i.conceptCode === "SALARY")).toEqual({ conceptCode: "SALARY", quantity: 30, rate: 1_000_000 / 15, amount: 2_100_000 });
     expect(doc!.items.find((i) => i.conceptCode === "HEALTH_EMPLOYEE")).toEqual({ conceptCode: "HEALTH_EMPLOYEE", quantity: null, rate: 4, amount: 84_000 });
+  });
+});
+
+describe("addBenefitSettlements", () => {
+  it("suma al documento del mes la prima y las cesantias pagadas, con su retencion; ignora a quien no tuvo nomina", () => {
+    const monthly = buildMonthlyElectronicPayrolls(2026, 12, [payroll("p1", "2026-12-01", "2026-12-15", "APPROVED", 1_000_000), payroll("p2", "2026-12-16", "2026-12-31", "APPROVED", 1_000_000)])!;
+    const before = { ...monthly[0]! };
+    addBenefitSettlements(monthly, [
+      { employeeId: "emp-1", withholding: 10_000, lines: [{ concept: "SERVICE_BONUS", days: 180, amount: 1_000_000 }, { concept: "INDEMNITY", days: 0, amount: 500_000 }] },
+      { employeeId: "emp-1", withholding: 0, lines: [{ concept: "SEVERANCE", days: 360, amount: 2_000_000 }, { concept: "SEVERANCE_INTEREST", days: 360, amount: 240_000 }] },
+      { employeeId: "otro", withholding: 0, lines: [{ concept: "SERVICE_BONUS", days: 180, amount: 900_000 }] },
+    ]);
+    const m = monthly[0]!;
+    expect(m.items).toEqual(
+      expect.arrayContaining([
+        { conceptCode: "SERVICE_BONUS_PAYMENT", quantity: 180, rate: null, amount: 1_000_000 },
+        { conceptCode: "SEVERANCE_PAYMENT", quantity: 360, rate: null, amount: 2_000_000 },
+        { conceptCode: "SEVERANCE_INTEREST_PAYMENT", quantity: 360, rate: 12, amount: 240_000 },
+        { conceptCode: "WITHHOLDING_TAX", quantity: null, rate: null, amount: 10_000 },
+      ])
+    );
+    expect(m.grossTotal).toBe(before.grossTotal + 3_240_000);
+    expect(m.netPay).toBe(before.netPay + 3_240_000 - 10_000);
+    expect(monthly).toHaveLength(1);
   });
 });

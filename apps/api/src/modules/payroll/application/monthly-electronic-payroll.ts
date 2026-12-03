@@ -80,3 +80,55 @@ export function buildMonthlyElectronicPayrolls(year: number, month: number, payr
   }
   return [...byEmployee.values()];
 }
+
+/** Liquidacion de prestaciones pagada en el mes (BenefitSettlementRecord, solo lo que hace falta aqui). */
+export interface PaidBenefitSettlement {
+  employeeId: string;
+  withholding: number;
+  lines: Array<{ concept: string; days: number; amount: number }>;
+}
+
+/** Concepto de la liquidacion -> concepto de la nomina electronica (ver buildPayrollPayload). */
+const BENEFIT_ITEM_CODE: Record<string, string> = {
+  SERVICE_BONUS: "SERVICE_BONUS_PAYMENT",
+  SEVERANCE: "SEVERANCE_PAYMENT",
+  SEVERANCE_INTEREST: "SEVERANCE_INTEREST_PAYMENT",
+  VACATION: "VACATION_COMPENSATION",
+};
+
+/**
+ * La nomina mensual solo PROVISIONA prima y cesantias; se pagan aparte (SettleBenefitsUseCase). La DIAN
+ * pide reportarlas en la nomina electronica del mes en que se pagan: se suman al documento del empleado
+ * ese mes. Las cesantias consignadas al fondo tambien se reportan (son devengo del trabajador), por eso el
+ * neto suma el bruto de la liquidacion menos su retencion, no el neto que se le entrego en mano.
+ * La indemnizacion (retiro sin justa causa) todavia no se reporta: ver README del modulo payroll.
+ */
+export function addBenefitSettlements(monthly: MonthlyElectronicPayroll[], settlements: PaidBenefitSettlement[]): MonthlyElectronicPayroll[] {
+  for (const settlement of settlements) {
+    const acc = monthly.find((m) => m.employeeId === settlement.employeeId);
+    if (!acc) continue;
+    let gross = 0;
+    for (const line of settlement.lines) {
+      const code = BENEFIT_ITEM_CODE[line.concept];
+      if (!code || line.amount <= 0) continue;
+      gross = round2(gross + line.amount);
+      const existing = acc.items.find((i) => i.conceptCode === code);
+      if (existing) {
+        existing.amount = round2(existing.amount + line.amount);
+        existing.quantity = round2((existing.quantity ?? 0) + line.days);
+      } else {
+        acc.items.push({ conceptCode: code, quantity: line.days, rate: code === "SEVERANCE_INTEREST_PAYMENT" ? 12 : null, amount: round2(line.amount) });
+      }
+    }
+    if (gross === 0) continue;
+    if (settlement.withholding > 0) {
+      const tax = acc.items.find((i) => i.conceptCode === "WITHHOLDING_TAX");
+      if (tax) tax.amount = round2(tax.amount + settlement.withholding);
+      else acc.items.push({ conceptCode: "WITHHOLDING_TAX", quantity: null, rate: null, amount: round2(settlement.withholding) });
+    }
+    acc.grossTotal = round2(acc.grossTotal + gross);
+    acc.totalDeductions = round2(acc.totalDeductions + settlement.withholding);
+    acc.netPay = round2(acc.netPay + gross - settlement.withholding);
+  }
+  return monthly;
+}

@@ -3,7 +3,8 @@ import type { AuditService } from "../../../audit/application/audit.service";
 import type { GenerateElectronicPayrollUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-payroll.use-case";
 import type { ResubmitElectronicPayrollUseCase } from "../../../electronic-invoicing/application/use-cases/resubmit-electronic-payroll.use-case";
 import type { IPayrollRepository } from "../../domain/payroll.repository";
-import { buildMonthlyElectronicPayrolls } from "../monthly-electronic-payroll";
+import type { IBenefitSettlementRepository } from "../../domain/benefit-settlement.repository";
+import { addBenefitSettlements, buildMonthlyElectronicPayrolls } from "../monthly-electronic-payroll";
 
 export interface IssueElectronicPayrollResult {
   /** false = el mes todavia no esta completo (falta aprobar alguna nomina o la que llega a fin de mes). */
@@ -27,7 +28,8 @@ export class IssueElectronicPayrollUseCase {
     private readonly repo: IPayrollRepository,
     private readonly generate: GenerateElectronicPayrollUseCase,
     private readonly resubmit: ResubmitElectronicPayrollUseCase,
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    private readonly benefitRepo: Pick<IBenefitSettlementRepository, "listPaidBetween">
   ) {}
 
   /** Desde el boton: la nomina tiene que estar aprobada. */
@@ -41,8 +43,14 @@ export class IssueElectronicPayrollUseCase {
 
   async issueMonth(year: number, month: number): Promise<IssueElectronicPayrollResult> {
     const result: IssueElectronicPayrollResult = { monthComplete: false, sent: 0, failed: 0, alreadyAccepted: 0 };
-    const monthly = buildMonthlyElectronicPayrolls(year, month, await this.repo.listMonthWithDetails(year, month));
-    if (!monthly) return result;
+    const built = buildMonthlyElectronicPayrolls(year, month, await this.repo.listMonthWithDetails(year, month));
+    if (!built) return result;
+    // Prima, cesantias e intereses pagados en el mes (hasta el ultimo milisegundo del ultimo dia).
+    const settlements = await this.benefitRepo.listPaidBetween(new Date(Date.UTC(year, month - 1, 1)), new Date(Date.UTC(year, month, 1) - 1));
+    const monthly = addBenefitSettlements(
+      built,
+      settlements.map((s) => ({ employeeId: s.employeeId, withholding: s.withholding, lines: s.detail.lines }))
+    );
     result.monthComplete = true;
 
     for (const employee of monthly) {

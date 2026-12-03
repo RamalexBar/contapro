@@ -40,5 +40,7 @@ export interface IBenefitSettlementRepository {
   exists(employeeId: string, type: BenefitSettlementType, periodStart: Date): Promise<boolean>;
   createMany(rows: CreateBenefitSettlementData[], journalEntryId: string | null): Promise<BenefitSettlementRecord[]>;
   list(filter: { type?: BenefitSettlementType; year?: number }): Promise<BenefitSettlementRecord[]>;
+  /** Liquidaciones registradas (pagadas) entre start y end, inclusive: van en la nomina electronica de ese mes. */
+  listPaidBetween(start: Date, end: Date): Promise<BenefitSettlementRecord[]>;
   findByIdOrThrow(id: string): Promise<BenefitSettlementRecord>;
 }

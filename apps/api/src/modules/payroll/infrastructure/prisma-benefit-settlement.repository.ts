@@ -128,6 +128,11 @@ export class PrismaBenefitSettlementRepository implements IBenefitSettlementRepo
     return rows.map(toRecord);
   }
 
+  async listPaidBetween(start: Date, end: Date): Promise<BenefitSettlementRecord[]> {
+    const rows = await prisma.benefitSettlement.findMany({ where: { createdAt: { gte: start, lte: end } }, orderBy: { createdAt: "asc" } });
+    return rows.map(toRecord);
+  }
+
   async findByIdOrThrow(id: string): Promise<BenefitSettlementRecord> {
     const row = await prisma.benefitSettlement.findFirst({ where: { id } });
     if (!row) throw new NotFoundError("BenefitSettlement", id);

@@ -55,7 +55,8 @@ export const sendPayslipWhatsAppUseCase = new SendPayslipWhatsAppUseCase(
 export const createPayrollParameterUseCase = new CreatePayrollParameterUseCase(payrollParameterRepo);
 export const listPayrollParametersUseCase = new ListPayrollParametersUseCase(payrollParameterRepo);
 
-const issueElectronicPayrollUseCase = new IssueElectronicPayrollUseCase(payrollRepo, generateElectronicPayrollUseCase, resubmitPayrollUseCase, auditService);
+const benefitSettlementRepo = new PrismaBenefitSettlementRepository();
+const issueElectronicPayrollUseCase = new IssueElectronicPayrollUseCase(payrollRepo, generateElectronicPayrollUseCase, resubmitPayrollUseCase, auditService, benefitSettlementRepo);
 
 export const payrollController = new PayrollController(
   payrollRepo,
@@ -85,7 +86,6 @@ export const payrollController = new PayrollController(
 );
 
 /** Prima de servicios, consolidacion de cesantias y liquidacion del contrato. */
-const benefitSettlementRepo = new PrismaBenefitSettlementRepository();
 export const benefitSettlementController = new BenefitSettlementController(
   new SettleBenefitsUseCase(benefitSettlementRepo, employeeRepo, payrollParameterRepo, postBenefitSettlementJournalEntryUseCase, auditService),
   benefitSettlementRepo,

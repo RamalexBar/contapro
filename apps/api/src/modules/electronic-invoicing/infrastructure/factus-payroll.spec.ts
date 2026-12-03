@@ -57,6 +57,30 @@ function input(overrides: Partial<ThirdPartyPayrollInput> = {}): ThirdPartyPayro
 }
 
 describe("buildPayrollPayload", () => {
+  it("prestaciones pagadas: prima con sus dias, cesantias e intereses al 12 %, vacaciones compensadas; las provisiones no van", () => {
+    const base = input();
+    const p = buildPayrollPayload(
+      {
+        ...base,
+        items: [
+          ...base.items,
+          { conceptCode: "SERVICE_BONUS", quantity: null, rate: 8.33, amount: 99_000 },
+          { conceptCode: "SERVICE_BONUS_PAYMENT", quantity: 180, rate: null, amount: 750_000 },
+          { conceptCode: "SEVERANCE_PAYMENT", quantity: 360, rate: null, amount: 1_500_000 },
+          { conceptCode: "SEVERANCE_INTEREST_PAYMENT", quantity: 360, rate: 12, amount: 180_000 },
+          { conceptCode: "VACATION_COMPENSATION", quantity: 7.5, rate: null, amount: 300_000 },
+        ],
+      },
+      "r1"
+    ) as Record<string, any>;
+    expect(p.accruals.prim).toEqual({ quantity: 180, amount: "750000.00", accrual_type_code: "1" });
+    expect(p.accruals.cesa).toEqual([
+      { amount: "1500000.00", accrual_type_code: "1" },
+      { amount: "180000.00", percentage: "12.00", accrual_type_code: "2" },
+    ]);
+    expect(p.accruals.vaca).toContainEqual({ quantity: 8, amount: "300000.00", accrual_type_code: "2" });
+  });
+
   it("sends non-salary bonuses as boni with Factus type code 2 (Bonificacion no salarial)", () => {
     const base = input();
     const p = buildPayrollPayload({ ...base, items: [...base.items, { conceptCode: "NON_SALARY_BONUS", quantity: 1, rate: 200_000, amount: 200_000 }] }, "r1") as Record<string, any>;

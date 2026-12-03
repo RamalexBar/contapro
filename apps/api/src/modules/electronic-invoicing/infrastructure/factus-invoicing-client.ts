@@ -428,8 +428,26 @@ export function buildPayrollPayload(input: ThirdPartyPayrollInput, numberingRang
   const bonuses = items.filter((i) => i.conceptCode === "NON_SALARY_BONUS" && i.amount > 0);
   if (bonuses.length > 0) accruals.boni = bonuses.map((b) => ({ amount: money(b.amount), accrual_type_code: "2" }));
 
-  const vacation = sumBy(items, ["VACATION_PAY"]);
-  if (vacation.amount > 0) accruals.vaca = [{ quantity: Math.round(vacation.quantity), amount: money(vacation.amount), accrual_type_code: "1" }];
+  // Vacaciones: "1" disfrutadas (nomina), "2" compensadas en dinero (liquidacion del contrato).
+  const vacations = [
+    { total: sumBy(items, ["VACATION_PAY"]), type: "1" },
+    { total: sumBy(items, ["VACATION_COMPENSATION"]), type: "2" },
+  ]
+    .filter((v) => v.total.amount > 0)
+    .map((v) => ({ quantity: Math.round(v.total.quantity), amount: money(v.total.amount), accrual_type_code: v.type }));
+  if (vacations.length > 0) accruals.vaca = vacations;
+
+  // Prestaciones PAGADAS en el mes (addBenefitSettlements en modules/payroll); las provisiones mensuales
+  // (SERVICE_BONUS, SEVERANCE...) no se reportan. prim: "1" primas, con los dias liquidados. cesa: "1"
+  // cesantias, "2" intereses con su porcentaje.
+  const bonus = sumBy(items, ["SERVICE_BONUS_PAYMENT"]);
+  if (bonus.amount > 0) accruals.prim = { quantity: Math.round(bonus.quantity), amount: money(bonus.amount), accrual_type_code: "1" };
+  const severance = sumBy(items, ["SEVERANCE_PAYMENT"]);
+  const severanceInterest = sumBy(items, ["SEVERANCE_INTEREST_PAYMENT"]);
+  const cesa: Record<string, unknown>[] = [];
+  if (severance.amount > 0) cesa.push({ amount: money(severance.amount), accrual_type_code: "1" });
+  if (severanceInterest.amount > 0) cesa.push({ amount: money(severanceInterest.amount), percentage: (severanceInterest.rate ?? 12).toFixed(2), accrual_type_code: "2" });
+  if (cesa.length > 0) accruals.cesa = cesa;
 
   const incapacities = [
     { total: sumBy(items, ["SICK_LEAVE_EMPLOYER", "SICK_LEAVE_EPS"]), type: "1" }, // comun
