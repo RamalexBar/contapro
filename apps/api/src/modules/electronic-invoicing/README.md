@@ -387,7 +387,17 @@ como unico proveedor tecnologico.
       de tipo "Nomina" (no "Nota de Ajuste Nomina"). Este endpoint si respondio en el sandbox.
     - Reenvio con la misma solicitud guardada (`ElectronicPayroll.providerRequest`), como las notas.
     - Corregido de paso: `DIAN_CONTRACT_TYPE_CODE` tenia fijo e indefinido invertidos (fijo = 1, indefinido = 2).
-    - Pendiente: nota de ajuste de nomina (`POST /v2/adjustment-payrolls`) para corregir un mes ya emitido.
+    - **Prestaciones pagadas (2026-12-03)**: la nomina del mes suma las liquidaciones de Liquidar prestaciones
+      registradas ese mes (`addBenefitSettlements` en modules/payroll): `prim` (con dias), `cesa` 1 cesantias y
+      2 intereses con su %, vacaciones compensadas como `vaca` tipo 2. Las provisiones mensuales no se reportan.
+      La indemnizacion por retiro todavia no se reporta.
+    - **Verificado en el sandbox de nomina de TecniNacional (2026-12-03)**: 20 documentos aceptados (NEF1-NEF20,
+      abril-agosto 2026, 4 empleados): minimo/medio/alto/integral, horas extra diurnas/nocturnas, recargo
+      nocturno y dominical, vacaciones, licencia de paternidad y no remunerada, incapacidad comun y laboral,
+      prima y cesantias con intereses. Factus respondio a veces 500 o "Se encontro una nomina pendiente por
+      enviar a la DIAN"; el boton Emitir nomina electronica los reenvio y quedaron aceptados.
+    - Pendiente: nota de ajuste de nomina (`POST /v2/adjustment-payrolls`) para corregir un mes ya emitido
+      (fase 2 de las pruebas de Factus).
 
 ## Como probar localmente sin credenciales DIAN
 

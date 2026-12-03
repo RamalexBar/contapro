@@ -398,9 +398,9 @@ const HOUR_TYPE_CODE: Record<string, string> = { OVERTIME_DAY: "1", OVERTIME_NIG
  * dos quincenas llegan sumadas y `payment_dates` lleva las dos fechas de pago. Factus calcula los
  * totales; el neto se compara despues con el de Contapro.
  *
- * NO VERIFICADO contra el sandbox (2026-11-24): la cuenta compartida de Factus responde "La empresa
- * no tiene habilitada la creacion de este documento" a cualquier solicitud, antes de validar los
- * campos. Armado siguiendo developers.factus.com.co/nomina/crear-y-validar y descripcion-de-campos.
+ * VERIFICADO en el sandbox de nomina de TecniNacional (2026-12-03): 20 documentos aceptados (NEF1-NEF20) con
+ * salario minimo, medio, alto e integral, horas extra y recargos, vacaciones, licencias, incapacidades,
+ * prima y cesantias con intereses. Factus a veces responde 500 o "nomina pendiente por enviar": se reenvia.
  */
 export function buildPayrollPayload(input: ThirdPartyPayrollInput, numberingRangeId: string): Record<string, unknown> {
   const items = input.items;
