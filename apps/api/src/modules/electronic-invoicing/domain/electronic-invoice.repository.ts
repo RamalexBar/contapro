@@ -41,6 +41,7 @@ export interface SourceBillingInfo {
   payments: { method: string; amount: number }[];
   dueDate: Date | null;
   withholdings: { type: "RETEFUENTE" | "RETEICA" | "RETEIVA"; ratePercent: number }[];
+  observation?: string | null;
 }
 
 export interface ElectronicInvoiceWithXml extends ElectronicInvoiceRecord {
@@ -50,6 +51,8 @@ export interface ElectronicInvoiceWithXml extends ElectronicInvoiceRecord {
   rejectionReason: string | null;
   /** Numero legal asignado por el proveedor tecnologico (Factus), si se emitio por ahi. */
   providerNumber: string | null;
+  /** Solo facturas de «Factura electronica» (findByManualInvoiceId): forma de pago y observaciones para el PDF. */
+  manualBilling?: { paymentForm: "CASH" | "CREDIT"; paymentMethod: string | null; dueDate: Date | null; observation: string | null } | null;
 }
 
 export interface ApplyThirdPartyInvoiceResultInput {

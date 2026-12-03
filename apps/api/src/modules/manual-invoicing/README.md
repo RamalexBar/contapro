@@ -71,3 +71,27 @@ ventas del POS y el concepto 2 (anulación) no existía en la pantalla.
 al consumo (INC) reversa todo el impuesto contra 2408 (IVA), igual que las notas crédito libres. La
 emisión real por Factus del concepto 2 sobre una factura manual se prueba en producción con TecniNacional
 (FE563, 2026-12-02); el sandbox había verificado notas crédito de otros conceptos (2026-11-24).
+
+**Prueba en producción (2026-12-03):** la nota de FE563 quedó en GENERATED (interna CPNC1): la cuenta de
+Factus de TecniNacional no tenía rango de numeración para notas crédito. Se crea en el panel de Factus y se
+reenvía con `POST /electronic-invoicing/credit-notes/:id/resubmit` (no duplica la nota).
+
+## Forma de pago, observaciones y AIU (2026-12-03)
+
+Pedido de TecniNacional (obras de construcción), a partir de sus facturas FE 559/560 hechas en Siigo.
+
+- **Forma de pago** (`paymentForm` CASH | CREDIT, `paymentMethod` CASH | TRANSFER | CARD, columnas nuevas,
+  migración `20261203120000_manual_invoice_payment_observation`). Antes toda factura con cliente era a crédito.
+  Ahora se elige: de contado no hay cuenta por cobrar y se contabiliza contra Caja; a crédito exige cliente.
+  A Factus va como `payment_details` (contado con su medio DIAN 47/10/48, o crédito con vencimiento).
+  Sin `paymentForm` en el cuerpo (API pública) todo sigue como antes: contado genérico (42) hacia Factus.
+  Facturas anteriores sin el dato: CREDIT si tienen cliente, CASH si no (`toRecord`).
+- **Observaciones** (`observation`, hasta 250 caracteres): van a Factus (`observation`), al reenvío
+  (`findSourceBillingInfo`) y al PDF junto con la forma de pago (`manualBilling` en `findByManualInvoiceId`).
+  La pantalla precarga la observación de la última factura que la tuvo. El envío directo (XML propio) no la lleva.
+- **AIU** (solo pantalla): «Agregar AIU» pone sin IVA las líneas de obra y agrega «Administración -
+  Imprevistos x%» (sin IVA) y «Utilidad y%» (IVA 19 %) sobre el costo directo, redondeadas al peso. Da los
+  mismos valores que la FE 559 de Siigo (verificado en el spec y en vivo local). Las líneas sin IVA van a la
+  DIAN como excluidas, igual que el resto de líneas al 0 %.
+
+**Limitación:** de contado por transferencia se contabiliza contra Caja (no se elige cuenta bancaria).

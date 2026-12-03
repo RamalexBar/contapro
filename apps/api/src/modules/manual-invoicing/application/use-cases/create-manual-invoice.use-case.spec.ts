@@ -54,6 +54,9 @@ class FakeManualInvoiceRepository implements IManualInvoiceRepository {
       createdAt: new Date(),
       dueDate: data.dueDate ?? null,
       journalEntryId: null,
+      paymentForm: data.paymentForm,
+      paymentMethod: data.paymentMethod ?? null,
+      observation: data.observation ?? null,
       items: data.items.map((item, i) => ({ id: `item-${i}`, ...item })),
     };
   }
@@ -234,5 +237,67 @@ describe("CreateManualInvoiceUseCase", () => {
     );
     expect(fakes.journal).toHaveLength(0);
     expect(fakes.receivables).toHaveLength(0);
+  });
+
+  function setupWithFakes() {
+    const fakes = accountingFakes();
+    const repo = new FakeManualInvoiceRepository();
+    const generate = { execute: vi.fn().mockResolvedValue({}) } as unknown as GenerateElectronicInvoiceUseCase;
+    const useCase = new CreateManualInvoiceUseCase(
+      repo,
+      new FakeCompanyProfileRepository(COMPLETE_PROFILE) as unknown as ICompanyProfileRepository,
+      generate,
+      new AuditService(new FakeAuditLogRepository()),
+      ...fakes.deps
+    );
+    return { fakes, repo, generate, useCase };
+  }
+
+  it("contado con cliente (AIU de TecniNacional): sin cuenta por cobrar, contra Caja, y a la DIAN como transferencia con la observacion", async () => {
+    const { fakes, repo, generate, useCase } = setupWithFakes();
+    await withTenantContext(() =>
+      useCase.execute({
+        branchId: "branch-1",
+        customerId: "customer-1",
+        paymentForm: "CASH",
+        paymentMethod: "TRANSFER",
+        observation: "  Favor no aplicar retencion de ICA  ",
+        items: [
+          { description: "Cerramiento", quantity: 104, unitPrice: 227193, taxPercent: 0 },
+          { description: "Administracion - Imprevistos 5%", quantity: 1, unitPrice: 1181404, taxPercent: 0 },
+          { description: "Utilidad 5%", quantity: 1, unitPrice: 1181404, taxPercent: 19 },
+        ],
+      })
+    );
+
+    // Mismos valores que la FE 559 emitida en Siigo.
+    expect(repo.created[0]).toMatchObject({ subtotal: 25990880, taxTotal: 224466.76, total: 26215346.76, paymentForm: "CASH", paymentMethod: "TRANSFER", observation: "Favor no aplicar retencion de ICA", dueDate: null });
+    expect(fakes.journal[0]).toMatchObject({ onCredit: false });
+    expect(fakes.receivables).toHaveLength(0);
+    expect(generate.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ payments: [{ method: "TRANSFER", amount: 26215346.76 }], dueDate: null, observation: "Favor no aplicar retencion de ICA" })
+    );
+  });
+
+  it("credito explicito: cuenta por cobrar y a la DIAN como credito con vencimiento; sin cliente se rechaza", async () => {
+    const { fakes, generate, useCase } = setupWithFakes();
+    const due = new Date("2027-01-15T00:00:00Z");
+    await withTenantContext(() =>
+      useCase.execute({ branchId: "branch-1", customerId: "customer-1", paymentForm: "CREDIT", dueDate: due, items: [{ description: "x", quantity: 1, unitPrice: 1000, taxPercent: 19 }] })
+    );
+    expect(fakes.receivables).toHaveLength(1);
+    expect(generate.execute).toHaveBeenCalledWith(expect.objectContaining({ payments: [{ method: "CREDIT", amount: 1190 }], dueDate: due }));
+
+    await expect(
+      withTenantContext(() => useCase.execute({ branchId: "branch-1", paymentForm: "CREDIT", items: [{ description: "x", quantity: 1, unitPrice: 1000, taxPercent: 19 }] }))
+    ).rejects.toThrow(ValidationError);
+  });
+
+  it("sin forma de pago elegida (API publica) no informa pagos: Factus recibe el contado de siempre", async () => {
+    const { generate, useCase } = setupWithFakes();
+    await withTenantContext(() =>
+      useCase.execute({ branchId: "branch-1", customerId: "customer-1", items: [{ description: "x", quantity: 1, unitPrice: 1000, taxPercent: 19 }] })
+    );
+    expect(generate.execute).toHaveBeenCalledWith(expect.objectContaining({ payments: undefined }));
   });
 });

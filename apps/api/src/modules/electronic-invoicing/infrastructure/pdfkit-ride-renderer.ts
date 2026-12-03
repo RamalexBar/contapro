@@ -168,6 +168,19 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
   if (data.taxTotal !== undefined) doc.text(`Impuestos: ${formatMoney(data.taxTotal)}`, totalsX, doc.y, { width: pageWidth * 0.4 });
   doc.font("Helvetica-Bold").text(`Total: ${formatMoney(data.total)}`, totalsX, doc.y, { width: pageWidth * 0.4 });
 
+  if (data.paymentLabel || data.observation) {
+    doc.moveDown(1);
+    doc.fontSize(9);
+    if (data.paymentLabel) {
+      doc.font("Helvetica-Bold").text("Forma de pago: ", PAGE_MARGIN, doc.y, { continued: true, width: pageWidth });
+      doc.font("Helvetica").text(data.paymentLabel);
+    }
+    if (data.observation) {
+      doc.font("Helvetica-Bold").text("Observaciones: ", PAGE_MARGIN, doc.y, { continued: true, width: pageWidth });
+      doc.font("Helvetica").text(data.observation);
+    }
+  }
+
   doc.moveDown(2);
   doc.fontSize(7).font("Helvetica").fillColor("#666666");
   doc.text(data.footerNote ?? DEFAULT_FOOTER, PAGE_MARGIN, doc.y, { width: pageWidth });
@@ -207,7 +220,9 @@ function estimateThermalHeight(data: RideDocumentData): number {
       textLines([issuer.address, issuer.municipality].filter(Boolean).join(", ")) +
       textLines(contactLine(issuer)) +
       textLines(issuer.receiptHeader) +
-      textLines(issuer.receiptFooter));
+      textLines(issuer.receiptFooter) +
+      textLines(data.paymentLabel ? `Forma de pago: ${data.paymentLabel}` : undefined) +
+      textLines(data.observation ? `Observaciones: ${data.observation}` : undefined));
   // +15% de colchon: mejor que sobre un poco de papel en blanco a que el contenido se corte o
   // pdfkit agregue una segunda pagina (ver test "single-page" en pdfkit-ride-renderer.spec.ts).
   const raw = headerHeight + businessHeight + data.lines.length * perLineHeight + totalsHeight + qrBlockHeight + footerHeight + habilitacionBanner;
@@ -291,6 +306,10 @@ export async function renderThermalReceiptPdf(data: RideDocumentData): Promise<B
   if (data.taxTotal !== undefined) twoCol("Impuestos", formatMoney(data.taxTotal));
   twoCol("TOTAL", formatMoney(data.total), { bold: true, size: 9 });
   doc.moveDown(0.4);
+
+  if (data.paymentLabel) doc.fontSize(7).font("Helvetica").text(`Forma de pago: ${data.paymentLabel}`, { width: pageWidth });
+  if (data.observation) doc.fontSize(7).font("Helvetica").text(`Observaciones: ${data.observation}`, { width: pageWidth });
+  if (data.paymentLabel || data.observation) doc.moveDown(0.4);
 
   if (qrPngBuffer) {
     const qrX = THERMAL_MARGIN + (pageWidth - THERMAL_QR_SIZE) / 2;

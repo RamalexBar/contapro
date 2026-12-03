@@ -21,6 +21,9 @@ const INVOICE: ManualInvoiceRecord = {
   createdAt: new Date("2026-12-02"),
   dueDate: null,
   journalEntryId: "je1",
+  paymentForm: "CASH",
+  paymentMethod: null,
+  observation: null,
   items: [{ id: "i1", description: "Prueba", quantity: 1, unitPrice: 1000, taxPercent: 19, taxType: "IVA", taxAmount: 190, total: 1190 }],
 };
 
@@ -75,14 +78,14 @@ describe("VoidManualInvoiceUseCase", () => {
   });
 
   it("con cliente: cancela la cuenta por cobrar y reversa contra Clientes", async () => {
-    const { useCase, cancelled, journals } = setup({ invoice: { customerId: "c1" }, receivable: { amount: 1190, balance: 1190, status: "PENDING" } });
+    const { useCase, cancelled, journals } = setup({ invoice: { customerId: "c1", paymentForm: "CREDIT" }, receivable: { amount: 1190, balance: 1190, status: "PENDING" } });
     await useCase.execute({ manualInvoiceId: "mi1", reason: "Error en el cliente" });
     expect(cancelled).toEqual(["ar1"]);
     expect(journals[0]).toMatchObject({ settlement: "CREDIT_TO_ACCOUNT" });
   });
 
   it("rechaza sin emitir nada: factura no aceptada, ya anulada o con abonos", async () => {
-    for (const opts of [{ einvStatus: "REJECTED" }, { einvStatus: null }, { credited: 1190 }, { invoice: { customerId: "c1" }, receivable: { amount: 1190, balance: 500, status: "PARTIAL" } }]) {
+    for (const opts of [{ einvStatus: "REJECTED" }, { einvStatus: null }, { credited: 1190 }, { invoice: { customerId: "c1", paymentForm: "CREDIT" as const }, receivable: { amount: 1190, balance: 500, status: "PARTIAL" } }]) {
       const { useCase, created, cancelled } = setup(opts);
       await expect(useCase.execute({ manualInvoiceId: "mi1", reason: "x anular" })).rejects.toThrow();
       expect(created).toHaveLength(0);

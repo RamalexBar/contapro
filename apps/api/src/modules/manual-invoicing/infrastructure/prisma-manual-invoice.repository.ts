@@ -4,6 +4,7 @@ import { NotFoundError } from "../../../shared/errors/app-error";
 import type {
   CreateManualInvoiceData,
   IManualInvoiceRepository,
+  ManualInvoicePaymentMethod,
   ManualInvoiceRecord,
 } from "../domain/manual-invoice.repository";
 
@@ -23,6 +24,9 @@ export class PrismaManualInvoiceRepository implements IManualInvoiceRepository {
         taxTotal: data.taxTotal,
         total: data.total,
         dueDate: data.dueDate ?? null,
+        paymentForm: data.paymentForm,
+        paymentMethod: data.paymentMethod ?? null,
+        observation: data.observation ?? null,
         items: { create: data.items },
       },
       include: { items: true },
@@ -78,6 +82,9 @@ function toRecord(row: {
   createdAt: Date;
   dueDate: Date | null;
   journalEntryId: string | null;
+  paymentForm: string | null;
+  paymentMethod: string | null;
+  observation: string | null;
   items: Array<{
     id: string;
     description: string;
@@ -103,6 +110,9 @@ function toRecord(row: {
     createdAt: row.createdAt,
     dueDate: row.dueDate,
     journalEntryId: row.journalEntryId,
+    paymentForm: row.paymentForm === "CASH" || row.paymentForm === "CREDIT" ? row.paymentForm : row.customerId ? "CREDIT" : "CASH",
+    paymentMethod: (row.paymentMethod as ManualInvoicePaymentMethod | null) ?? null,
+    observation: row.observation,
     items: row.items.map((item) => ({
       id: item.id,
       description: item.description,

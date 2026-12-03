@@ -1,3 +1,7 @@
+export type ManualInvoicePaymentForm = "CASH" | "CREDIT";
+/** Medio de pago de contado (codigos de SalePayment.method, ver buildPaymentDetails en factus-invoicing-client.ts). */
+export type ManualInvoicePaymentMethod = "CASH" | "TRANSFER" | "CARD";
+
 export interface ManualInvoiceItemInput {
   description: string;
   quantity: number;
@@ -23,6 +27,9 @@ export interface CreateManualInvoiceData {
   total: number;
   /** Vencimiento de la cuenta por cobrar (con cliente). */
   dueDate?: Date | null;
+  paymentForm: ManualInvoicePaymentForm;
+  paymentMethod?: ManualInvoicePaymentMethod | null;
+  observation?: string | null;
   items: ManualInvoiceItemInput[];
 }
 
@@ -40,6 +47,10 @@ export interface ManualInvoiceRecord {
   createdAt: Date;
   dueDate: Date | null;
   journalEntryId: string | null;
+  /** CASH = contado, CREDIT = con cuenta por cobrar (facturas anteriores sin el dato: CREDIT si tienen cliente). */
+  paymentForm: ManualInvoicePaymentForm;
+  paymentMethod: ManualInvoicePaymentMethod | null;
+  observation: string | null;
   /** Solo en list(): numero y estado DIAN de la factura. */
   electronic?: { fullNumber: string; status: string } | null;
   /** Solo en list(): nota credito de anulacion (concepto 2), si la factura fue anulada. */

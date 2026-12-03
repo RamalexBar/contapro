@@ -100,6 +100,7 @@ export class ResubmitElectronicInvoiceUseCase {
         payments: source.payments,
         dueDate: source.dueDate,
         withholdings: source.withholdings,
+        observation: source.observation,
       });
       await this.invoiceRepo.applyThirdPartySubmissionResult(invoice.id, result);
       return;

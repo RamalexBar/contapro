@@ -161,15 +161,33 @@ export class PrismaElectronicInvoiceRepository implements IElectronicInvoiceRepo
       };
     }
     if (invoice.manualInvoiceId) {
-      const manual = await prisma.manualInvoice.findFirst({ where: { id: invoice.manualInvoiceId }, select: { customerId: true } });
-      return { customerId: manual?.customerId ?? null, payments: [], dueDate: null, withholdings: [] };
+      const manual = await prisma.manualInvoice.findFirst({
+        where: { id: invoice.manualInvoiceId },
+        select: { customerId: true, total: true, dueDate: true, paymentForm: true, paymentMethod: true, observation: true },
+      });
+      // Mismo criterio que CreateManualInvoiceUseCase: sin forma de pago guardada (facturas anteriores) no se informan pagos.
+      const total = Number(manual?.total ?? 0);
+      const payments =
+        manual?.paymentForm === "CREDIT"
+          ? [{ method: "CREDIT", amount: total }]
+          : manual?.paymentForm === "CASH" && manual.paymentMethod
+            ? [{ method: manual.paymentMethod, amount: total }]
+            : [];
+      return { customerId: manual?.customerId ?? null, payments, dueDate: manual?.dueDate ?? null, withholdings: [], observation: manual?.observation ?? null };
     }
     return { customerId: null, payments: [], dueDate: null, withholdings: [] };
   }
 
   async findByManualInvoiceId(manualInvoiceId: string): Promise<ElectronicInvoiceWithXml | null> {
-    const row = await prisma.electronicInvoice.findFirst({ where: { manualInvoiceId }, include: { numberingResolution: true } });
+    const row = await prisma.electronicInvoice.findFirst({
+      where: { manualInvoiceId },
+      include: {
+        numberingResolution: true,
+        manualInvoice: { select: { customerId: true, paymentForm: true, paymentMethod: true, dueDate: true, observation: true } },
+      },
+    });
     if (!row) return null;
+    const manual = row.manualInvoice;
     return {
       ...toRecord(row, row.numberingResolution.resolutionNumber),
       xmlContent: row.xmlContent,
@@ -177,6 +195,14 @@ export class PrismaElectronicInvoiceRepository implements IElectronicInvoiceRepo
       dianTrackingId: row.dianTrackingId,
       rejectionReason: row.rejectionReason,
       providerNumber: providerDocumentNumber(row.dianResponseXml),
+      manualBilling: manual
+        ? {
+            paymentForm: manual.paymentForm === "CASH" || manual.paymentForm === "CREDIT" ? manual.paymentForm : manual.customerId ? "CREDIT" : "CASH",
+            paymentMethod: manual.paymentMethod,
+            dueDate: manual.dueDate,
+            observation: manual.observation,
+          }
+        : null,
     };
   }
 

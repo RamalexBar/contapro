@@ -36,6 +36,13 @@ describe("buildBillPayload -- impuesto por renglon", () => {
     expect(payload.items[2].taxes).toEqual([{ is_excluded: true }]);
   });
 
+  it("observaciones: se envian recortadas a 250 caracteres, y sin ellas no va el campo", () => {
+    const line = { description: "x", code: "ITEM-1", quantity: 1, unitPrice: 1000, taxPercent: 19, taxType: "IVA", taxAmount: 190, lineTotal: 1190 };
+    const withObs = buildBillPayload({ ...input([line]), observation: ` ${"a".repeat(300)} ` }, 1) as { observation?: string };
+    expect(withObs.observation).toHaveLength(250);
+    expect(buildBillPayload(input([line]), 1)).not.toHaveProperty("observation");
+  });
+
   it("exento sale como IVA al 0 %", () => {
     const payload = buildBillPayload(
       input([{ description: "Cuaderno", code: "ITEM-1", quantity: 1, unitPrice: 5000, taxPercent: 0, taxType: "EXEMPT", taxAmount: 0, lineTotal: 5000 }]),

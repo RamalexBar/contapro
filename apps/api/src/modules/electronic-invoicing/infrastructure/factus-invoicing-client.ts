@@ -234,6 +234,8 @@ export function buildBillPayload(input: ThirdPartyInvoiceInput, numberingRangeId
     // envia la factura por correo, solo por WhatsApp.
     send_email: Boolean(customer.email),
     cash_rounding_amount: "0.00",
+    // Hasta 250 caracteres segun la documentacion de Factus.
+    ...(input.observation?.trim() ? { observation: input.observation.trim().slice(0, 250) } : {}),
     payment_details: buildPaymentDetails(input, referenceCode),
     customer: buildCustomer(customer),
     items: input.lines.map((line) => {

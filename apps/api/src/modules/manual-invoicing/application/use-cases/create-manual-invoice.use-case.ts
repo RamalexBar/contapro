@@ -5,7 +5,12 @@ import type { AuditService } from "../../../audit/application/audit.service";
 import type { ICompanyProfileRepository } from "../../../company/domain/company-profile.repository";
 import { isCompanyProfileComplete } from "../../../company/application/is-company-profile-complete";
 import type { GenerateElectronicInvoiceUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-invoice.use-case";
-import type { IManualInvoiceRepository, ManualInvoiceRecord } from "../../domain/manual-invoice.repository";
+import type {
+  IManualInvoiceRepository,
+  ManualInvoicePaymentForm,
+  ManualInvoicePaymentMethod,
+  ManualInvoiceRecord,
+} from "../../domain/manual-invoice.repository";
 import type { PostManualInvoiceJournalEntryUseCase } from "../../../accounting/application/use-cases/post-manual-invoice-journal-entry.use-case";
 import type { IAccountReceivableRepository } from "../../../collections/domain/account-receivable.repository";
 
@@ -25,8 +30,14 @@ export interface CreateManualInvoiceInput {
   branchId: string;
   customerId?: string | null;
   items: CreateManualInvoiceItemInput[];
-  /** Vencimiento de la cuenta por cobrar (por defecto 30 dias). */
+  /** Vencimiento de la cuenta por cobrar (por defecto 30 dias). Solo a credito. */
   dueDate?: Date | null;
+  /** Por defecto: CREDIT con cliente, CASH sin cliente (el comportamiento de antes). CREDIT exige cliente. */
+  paymentForm?: ManualInvoicePaymentForm;
+  /** Medio de pago de contado. Sin el, Factus recibe el codigo generico de antes (42, consignacion). */
+  paymentMethod?: ManualInvoicePaymentMethod;
+  /** Observaciones de la factura (Factus `observation`, PDF). */
+  observation?: string | null;
   /**
    * false = no contabiliza ni crea cuenta por cobrar. Lo usa la API publica: las facturas de un POS
    * externo ya se contabilizan con su cierre de turno, y hacerlo aqui duplicaria el ingreso.
@@ -67,6 +78,12 @@ export class CreateManualInvoiceUseCase {
     if (input.items.length === 0) {
       throw new ValidationError("La factura debe tener al menos una linea");
     }
+    const paymentForm: ManualInvoicePaymentForm = input.paymentForm ?? (input.customerId ? "CREDIT" : "CASH");
+    if (paymentForm === "CREDIT" && !input.customerId) {
+      throw new ValidationError("Una factura a credito necesita un cliente (queda en Cuentas por cobrar a su nombre)");
+    }
+    const paymentMethod = paymentForm === "CASH" ? (input.paymentMethod ?? null) : null;
+    const observation = input.observation?.trim() || null;
 
     let subtotal = 0;
     let taxTotal = 0;
@@ -98,7 +115,10 @@ export class CreateManualInvoiceUseCase {
       subtotal,
       taxTotal,
       total,
-      dueDate: input.customerId ? (input.dueDate ?? new Date(issueDate.getTime() + DEFAULT_CREDIT_DAYS * 86_400_000)) : null,
+      dueDate: paymentForm === "CREDIT" ? (input.dueDate ?? new Date(issueDate.getTime() + DEFAULT_CREDIT_DAYS * 86_400_000)) : null,
+      paymentForm,
+      paymentMethod,
+      observation,
       items,
     });
 
@@ -131,6 +151,17 @@ export class CreateManualInvoiceUseCase {
           total: item.total,
         })),
         withholdingTaxes: [],
+        // Forma y medio de pago que van a la DIAN: a credito con su vencimiento, o contado por el medio
+        // elegido. Solo si el llamador eligio la forma (la web siempre; la API publica no, y sigue igual).
+        payments: !input.paymentForm
+          ? undefined
+          : paymentForm === "CREDIT"
+            ? [{ method: "CREDIT", amount: total }]
+            : paymentMethod
+              ? [{ method: paymentMethod, amount: total }]
+              : undefined,
+        dueDate: invoice.dueDate,
+        observation: observation ?? undefined,
       });
     } catch (err) {
       // No bloquea (mismo criterio que CreateSaleUseCase): la factura manual queda creada sin
@@ -162,21 +193,21 @@ export class CreateManualInvoiceUseCase {
         subtotal: invoice.subtotal,
         ivaTotal: round2(invoice.taxTotal - incTotal),
         incTotal,
-        onCredit: Boolean(invoice.customerId),
+        onCredit: invoice.paymentForm === "CREDIT",
         description: `Factura manual ${invoice.id.slice(0, 8)}`,
       });
       if (entry) {
         await this.manualInvoiceRepo.setJournalEntryId(invoice.id, entry.id);
         invoice.journalEntryId = entry.id;
       }
-      if (invoice.customerId && invoice.dueDate) {
+      if (invoice.paymentForm === "CREDIT" && invoice.customerId && invoice.dueDate) {
         await this.accountReceivableRepo.create({ customerId: invoice.customerId, manualInvoiceId: invoice.id, amount: invoice.total, dueDate: invoice.dueDate });
       }
       await this.audit.record({
         action: "MANUAL_INVOICE_POSTED",
         entityType: "ManualInvoice",
         entityId: invoice.id,
-        description: `Factura manual contabilizada${entry ? ` (comprobante #${entry.number})` : ""}${invoice.customerId ? ", con cuenta por cobrar" : ", de contado"}`,
+        description: `Factura manual contabilizada${entry ? ` (comprobante #${entry.number})` : ""}${invoice.paymentForm === "CREDIT" ? ", con cuenta por cobrar" : ", de contado"}`,
       });
     } catch (err) {
       await this.audit.record({

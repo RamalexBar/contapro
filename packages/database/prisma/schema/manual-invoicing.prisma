@@ -22,9 +22,16 @@ model ManualInvoice {
   invoiceXmlUrl   String?
   createdAt       DateTime @default(now())
 
-  // Contabilidad y cartera (2026-11-24): toda factura manual es a credito hasta que se abona en Cobranza.
+  // Contabilidad y cartera (2026-11-24): con cliente, a credito hasta que se abona en Cobranza (salvo paymentForm CASH).
   dueDate           DateTime?
   journalEntryId    String?
+
+  // Forma de pago (2026-12-03): CASH = contado (paymentMethod CASH | TRANSFER | CARD), CREDIT = a credito
+  // con cuenta por cobrar. Null en facturas anteriores: con cliente eran a credito, sin cliente de contado.
+  paymentForm       String?
+  paymentMethod     String?
+  // Observaciones impresas en la factura y enviadas a Factus (ej. «no aplicar retencion de ICA»).
+  observation       String?
 
   items             ManualInvoiceItem[]
   electronicInvoice ElectronicInvoice?

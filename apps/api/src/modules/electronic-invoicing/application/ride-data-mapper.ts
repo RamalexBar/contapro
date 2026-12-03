@@ -36,6 +36,20 @@ export interface RideDocumentData {
   resolution: RideResolutionInfo | null;
   /** Texto del pie en vez del aviso de representacion grafica (comprobante sin factura electronica). */
   footerNote?: string;
+  /** «Contado - Transferencia», «Crédito - vence 2026-12-31» (facturas de «Factura electronica»). */
+  paymentLabel?: string;
+  observation?: string;
+}
+
+const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", TRANSFER: "Transferencia", CARD: "Tarjeta" };
+
+/** Forma de pago impresa en el PDF de una factura de «Factura electronica». */
+export function manualPaymentLabel(billing: NonNullable<ElectronicInvoiceWithXml["manualBilling"]>): string {
+  if (billing.paymentForm === "CREDIT") {
+    return billing.dueDate ? `Crédito - vence ${billing.dueDate.toISOString().slice(0, 10)}` : "Crédito";
+  }
+  const method = billing.paymentMethod ? PAYMENT_METHOD_LABEL[billing.paymentMethod] : undefined;
+  return method ? `Contado - ${method}` : "Contado";
 }
 
 /** nit/legalName siguen viniendo del XML ya firmado (identidad legal del documento, no cambia
@@ -242,6 +256,9 @@ export function mapInvoiceToRideData(doc: ElectronicInvoiceWithXml, company: Rid
     total,
     qrPayload: parsed.qrCode ?? buildQrPayload(fullNumber, doc.issueDate, parsed.supplier.documentNumber, total, doc.cufe),
     resolution: parsed.resolution ?? resolution,
+    ...(doc.manualBilling
+      ? { paymentLabel: manualPaymentLabel(doc.manualBilling), ...(doc.manualBilling.observation ? { observation: doc.manualBilling.observation } : {}) }
+      : {}),
   };
 }
 

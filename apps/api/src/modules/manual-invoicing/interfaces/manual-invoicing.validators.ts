@@ -5,6 +5,12 @@ export const createManualInvoiceSchema = z.object({
   customerId: z.string().uuid().optional(),
   /** Vencimiento de la cuenta por cobrar (con cliente; por defecto 30 dias). */
   dueDate: z.coerce.date().optional(),
+  /** CASH = contado, CREDIT = a credito (exige cliente). Por defecto: CREDIT con cliente, CASH sin el. */
+  paymentForm: z.enum(["CASH", "CREDIT"]).optional(),
+  /** Medio de pago de contado. */
+  paymentMethod: z.enum(["CASH", "TRANSFER", "CARD"]).optional(),
+  /** Observaciones (Factus acepta hasta 250 caracteres). */
+  observation: z.string().trim().max(250).optional(),
   items: z
     .array(
       z.object({

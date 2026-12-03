@@ -50,6 +50,8 @@ export interface GenerateElectronicInvoiceInput {
   payments?: { method: string; amount: number }[];
   /** Vencimiento de la parte a credito (AccountReceivable.dueDate). */
   dueDate?: Date | null;
+  /** Observaciones (solo Factus por ahora; el XML del envio directo no las lleva). */
+  observation?: string;
 }
 
 export class GenerateElectronicInvoiceUseCase {
@@ -229,6 +231,7 @@ export class GenerateElectronicInvoiceUseCase {
         payments: input.payments,
         dueDate: input.dueDate,
         withholdings: input.withholdingTaxes.map((w) => ({ type: w.type, ratePercent: w.ratePercent })),
+        observation: input.observation,
       });
 
       await this.invoiceRepo.applyThirdPartySubmissionResult(invoice.id, result);

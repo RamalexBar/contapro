@@ -109,7 +109,7 @@ export class VoidManualInvoiceUseCase {
       });
     }
 
-    // Sin cliente la factura se registro de contado (Caja); con cliente, contra Clientes (1305).
+    // De contado la factura se registro contra Caja; a credito, contra Clientes (1305).
     if (invoice.journalEntryId) {
       try {
         await this.postNoteJournal.execute({
@@ -120,7 +120,7 @@ export class VoidManualInvoiceUseCase {
           base: round2(invoice.subtotal),
           tax: round2(invoice.taxTotal),
           conceptCode: "2",
-          settlement: invoice.customerId ? "CREDIT_TO_ACCOUNT" : "CASH",
+          settlement: invoice.paymentForm === "CREDIT" ? "CREDIT_TO_ACCOUNT" : "CASH",
           description: `Anulacion factura ${electronic.fullNumber}: ${reason}`,
         });
       } catch (err) {

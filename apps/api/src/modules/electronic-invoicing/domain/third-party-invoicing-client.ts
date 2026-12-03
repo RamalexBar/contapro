@@ -57,6 +57,8 @@ export interface ThirdPartyInvoiceInput {
   /** Vencimiento de la parte a credito. */
   dueDate?: Date | null;
   withholdings?: ThirdPartyWithholdingInput[];
+  /** Observaciones de la factura (Factus `observation`). */
+  observation?: string | null;
 }
 
 export interface ThirdPartyInvoiceResult {

@@ -22,6 +22,9 @@ export interface ManualInvoiceRecord {
   cufe: string | null;
   invoiceXmlUrl: string | null;
   createdAt: string;
+  paymentForm: "CASH" | "CREDIT";
+  paymentMethod: "CASH" | "TRANSFER" | "CARD" | null;
+  observation: string | null;
   items: ManualInvoiceItem[];
 }
 
@@ -30,6 +33,10 @@ export interface CreateManualInvoiceInput {
   customerId?: string;
   /** Vencimiento de la cuenta por cobrar (YYYY-MM-DD). */
   dueDate?: string;
+  /** CASH = contado, CREDIT = a credito (exige cliente). */
+  paymentForm: "CASH" | "CREDIT";
+  paymentMethod?: "CASH" | "TRANSFER" | "CARD";
+  observation?: string;
   items: Array<{ description: string; quantity: number; unitPrice: number; taxPercent: number }>;
 }
 
