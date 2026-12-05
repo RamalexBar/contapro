@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 // Mismo import "zod/v4" que claude-invoice-extraction.service.ts (lo exige zodOutputFormat).
 import { z } from "zod/v4";
 import { env } from "../../../config/env";
@@ -39,11 +39,13 @@ export class ClaudeQuoteExtractionService implements IQuoteExtractionService {
     }
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-    const response = await client.messages
-      .parse({
-        model: "claude-opus-5",
+    const response = await client.beta.messages.parse({
+        model: "claude-opus-5-5",
+        // Si el modelo declina por sus filtros de seguridad, la API reintenta sola con otro modelo.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
         max_tokens: 16000,
-        output_config: { effort: "medium", format: zodOutputFormat(extractionSchema) },
+        output_config: { effort: "medium", format: betaZodOutputFormat(extractionSchema) },
         messages: [{ role: "user", content: [toDocumentContentBlock(file) as never, { type: "text", text: EXTRACTION_PROMPT }] }],
       })
       .catch((err: unknown) => {

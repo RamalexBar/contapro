@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 // El helper de salida estructurada del SDK de Anthropic tipa contra "zod/v4" (subpath que
 // zod>=3.25 expone para compatibilidad), no contra el namespace clasico "zod" que usa el resto
 // de este proyecto (validators.ts, etc.) -- mismo paquete instalado, import distinto solo para
@@ -40,7 +40,7 @@ const EXTRACTION_PROMPT = `Estas leyendo la foto o el PDF de una factura de comp
 
 /**
  * Lectura automatica de facturas via Claude API (vision + salida estructurada validada con Zod,
- * `client.messages.parse` + `zodOutputFormat`). NO PROBADO contra facturas reales variadas en
+ * `client.beta.messages.parse` + `betaZodOutputFormat`). NO PROBADO contra facturas reales variadas en
  * este entorno -- mismo aviso que dian-soap-client.ts/whatsapp-cloud-api-sender.ts: el formato
  * sigue la documentacion de la API al momento de escribir esto. Es de solo lectura: nunca crea ni
  * modifica nada, solo devuelve el borrador que ExtractPurchaseInvoiceUseCase le entrega al
@@ -54,12 +54,14 @@ export class ClaudeInvoiceExtractionService implements IInvoiceExtractionService
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
-    const response = await client.messages
-      .parse({
-        model: "claude-opus-5",
+    const response = await client.beta.messages.parse({
+        model: "claude-opus-5-5",
+        // Si el modelo declina por sus filtros de seguridad, la API reintenta sola con otro modelo.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
         // Una factura con muchos renglones devuelve bastante JSON.
         max_tokens: 16000,
-        output_config: { effort: "medium", format: zodOutputFormat(extractionSchema) },
+        output_config: { effort: "medium", format: betaZodOutputFormat(extractionSchema) },
         messages: [
           {
             role: "user",

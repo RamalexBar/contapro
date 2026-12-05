@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 // Mismo motivo que claude-invoice-extraction.service.ts (modulo suppliers): el helper de salida
 // estructurada del SDK tipa contra "zod/v4", no contra el "zod" clasico que usa el resto del
 // proyecto -- mismo paquete instalado, solo el import cambia para que el schema calce con
@@ -46,7 +46,7 @@ function toContentBlock(file: StatementFileInput): FileContentBlock {
 
 /**
  * Lectura automatica de extractos bancarios via Claude API (vision + salida estructurada validada
- * con Zod, `client.messages.parse` + `zodOutputFormat`) -- mismo patron que
+ * con Zod, `client.beta.messages.parse` + `betaZodOutputFormat`) -- mismo patron que
  * claude-invoice-extraction.service.ts (modulo suppliers). NO PROBADO todavia contra un extracto
  * real en este entorno: el formato sigue la documentacion de la API al momento de escribir esto,
  * igual que el resto de integraciones de IA del proyecto (ver aviso equivalente en
@@ -62,11 +62,13 @@ export class ClaudeStatementExtractionService implements IStatementExtractionSer
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
-    const response = await client.messages
-      .parse({
-        model: "claude-opus-5",
+    const response = await client.beta.messages.parse({
+        model: "claude-opus-5-5",
+        // Si el modelo declina por sus filtros de seguridad, la API reintenta sola con otro modelo.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
         max_tokens: 8192,
-        output_config: { effort: "medium", format: zodOutputFormat(extractionSchema) },
+        output_config: { effort: "medium", format: betaZodOutputFormat(extractionSchema) },
         messages: [
           {
             role: "user",
