@@ -256,3 +256,15 @@ y el documento soporte. `Supplier.incomeTaxDeclarant` cambia la tarifa de retenc
 
 `GET /supplier-payments?from=&to=&supplierId=` (permiso `suppliers.read`), en Proveedores → Cuentas por pagar →
 Historial de pagos a proveedores, con boton para reimprimir. El PDF muestra el NIT del proveedor y la factura abonada.
+
+## Calidad tributaria del proveedor (2026-12-05)
+
+Pedido de la contadora de TecniNacional. `Supplier.simpleTaxRegime`, `selfWithholder` y `largeTaxpayer`
+(migracion `20261204190000_supplier_tax_status`, default false), casillas en Proveedores y columna
+"Calidad tributaria". Si alguna esta marcada, `resolvePurchaseWithholding` no practica los conceptos
+RETEFUENTE (la compra lo informa en `skippedWithholdings`); ReteIVA y ReteICA no cambian. La web muestra
+lo mismo en la vista previa (`previewPurchaseWithholding`).
+
+Registrar compra: el boton decia solo "Total: $..." y quedaba arriba de las retenciones, asi que no
+parecia un boton de guardar. Ahora dice "Registrar compra", va al final (despues de las retenciones) y
+explica por que esta deshabilitado (TRM, producto incompleto o productos que no suman el subtotal).

@@ -69,6 +69,16 @@ function todayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** Régimen simple / autorretenedor / gran contribuyente, o "Ordinario". */
+function taxStatusLabel(s: Pick<SupplierRecord, "simpleTaxRegime" | "selfWithholder" | "largeTaxpayer">): string {
+  const labels = [
+    s.simpleTaxRegime ? "Régimen simple" : null,
+    s.selfWithholder ? "Autorretenedor" : null,
+    s.largeTaxpayer ? "Gran contribuyente" : null,
+  ].filter(Boolean);
+  return labels.length > 0 ? labels.join(", ") : "Ordinario";
+}
+
 function SuppliersSection() {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["suppliers"], queryFn: () => listSuppliers() });
@@ -81,6 +91,9 @@ function SuppliersSection() {
     address: "",
     isObligatedToInvoice: true,
     incomeTaxDeclarant: true,
+    simpleTaxRegime: false,
+    selfWithholder: false,
+    largeTaxpayer: false,
     documentType: "NIT",
     municipalityCode: "",
   };
@@ -119,6 +132,9 @@ function SuppliersSection() {
       address: s.address ?? "",
       isObligatedToInvoice: s.isObligatedToInvoice,
       incomeTaxDeclarant: s.incomeTaxDeclarant,
+      simpleTaxRegime: s.simpleTaxRegime,
+      selfWithholder: s.selfWithholder,
+      largeTaxpayer: s.largeTaxpayer,
       documentType: s.documentType,
       municipalityCode: s.municipalityCode ?? "",
     });
@@ -162,6 +178,26 @@ function SuppliersSection() {
             />
             Declarante de renta
           </label>
+          {(
+            [
+              ["simpleTaxRegime", "Régimen simple"],
+              ["selfWithholder", "Autorretenedor"],
+              ["largeTaxpayer", "Gran contribuyente"],
+            ] as const
+          ).map(([key, label]) => (
+            <label
+              key={key}
+              className="flex items-center gap-2 text-sm text-slate-700"
+              title="No se le practica retención en la fuente en las compras; la ReteIVA sí"
+            >
+              <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
+              {label}
+            </label>
+          ))}
+          <p className="col-span-2 text-xs text-slate-500 sm:col-span-4">
+            Régimen simple, autorretenedor o gran contribuyente: a este proveedor no se le practica retención en la fuente en las
+            compras, pero sí ReteIVA.
+          </p>
           <div className="flex gap-2">
             <Button type="submit" loading={createMutation.isPending}>
               {editingId ? "Guardar cambios" : "Crear"}
@@ -199,6 +235,7 @@ function SuppliersSection() {
                 <Th>Contacto</Th>
                 <Th>Obligado a facturar</Th>
                 <Th>Declarante</Th>
+                <Th>Calidad tributaria</Th>
                 <Th>Municipio (DANE)</Th>
                 <Th />
               </tr>
@@ -211,6 +248,7 @@ function SuppliersSection() {
                   <Td>{s.contactName ?? "-"}</Td>
                   <Td>{s.isObligatedToInvoice ? "Si" : "No"}</Td>
                   <Td>{s.incomeTaxDeclarant ? "Si" : "No"}</Td>
+                  <Td>{taxStatusLabel(s)}</Td>
                   <Td>
                     {s.municipalityCode ?? <Badge tone="warning">Sin asignar</Badge>}
                   </Td>
@@ -311,14 +349,23 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   // Misma regla que el servidor: base minima en UVT y tarifa de no declarante.
   const withholdingPreview = withholdings.map((w) => {
     const concept = activeConcepts.find((c) => c.id === w.withholdingConceptId);
-    if (!concept) return { applies: false, ratePercent: 0, minimum: 0, amount: 0 };
-    const p = previewPurchaseWithholding(concept, w.base, Number(form.subtotal) || 0, selectedSupplier?.incomeTaxDeclarant ?? true, uvt);
+    if (!concept) return { applies: false, ratePercent: 0, minimum: 0, exemption: null, amount: 0 };
+    const p = previewPurchaseWithholding(concept, w.base, Number(form.subtotal) || 0, selectedSupplier?.incomeTaxDeclarant ?? true, uvt, selectedSupplier);
     return { ...p, amount: p.applies ? calculateTax(w.base, p.ratePercent) : 0 };
   });
   const retentionTotal = round2(withholdingPreview.reduce((sum, p) => sum + p.amount, 0));
   const netTotal = round2(total - retentionTotal);
   const linesIncomplete = lines.some((l) => lineProblem(l) !== null);
   const linesOff = lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
+  // Por que el boton de registrar esta deshabilitado (antes solo se veia gris, sin explicacion).
+  const submitBlockReason =
+    form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
+      ? "Falta la TRM de la moneda."
+      : linesIncomplete
+        ? "Hay un producto incompleto en «Productos que entran al inventario»: complételo o quítelo."
+        : linesOff
+          ? "Los productos no suman el subtotal de la factura: corrija cantidades o costos, o quite los productos."
+          : null;
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -411,6 +458,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
 
       <Card title="Registrar compra">
         <form
+          id="purchase-form"
           className="grid grid-cols-2 gap-3 sm:grid-cols-6"
           onSubmit={(e) => {
             e.preventDefault();
@@ -461,7 +509,14 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
               setForm({ ...form, taxTotal: e.target.value });
             }}
           />
-          <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} required />
+          <Input
+            type="date"
+            title="Fecha de vencimiento de la factura"
+            aria-label="Fecha de vencimiento de la factura"
+            value={form.dueDate}
+            onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            required
+          />
           <Select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
             <option value="COP">COP</option>
             <option value="USD">USD</option>
@@ -493,13 +548,6 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
             Subtotal: {formatCOP(Number(form.subtotal) || 0)} · IVA: {formatCOP(Number(form.taxTotal) || 0)} ·{" "}
             <span className="font-semibold text-slate-700">Total: {formatCOP(total)}</span>
           </p>
-          <Button
-            type="submit"
-            disabled={(form.currency !== "COP" && !(Number(form.exchangeRate) > 0)) || linesIncomplete || linesOff}
-            loading={createMutation.isPending}
-          >
-            {retentionTotal > 0 ? `Neto a pagar: ${formatCOP(netTotal)}` : `Total: ${formatCOP(total)}`}
-          </Button>
         </form>
         {form.currency !== "COP" && Number(form.exchangeRate) > 0 && (
           <p className="mt-2 text-sm text-slate-500">
@@ -552,7 +600,9 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
                 <span className={`w-48 text-xs ${withholdingPreview[i]?.applies ? "text-slate-600" : "text-warning-600"}`}>
                   {withholdingPreview[i]?.applies
                     ? `${withholdingPreview[i]!.ratePercent}% = ${formatCOP(withholdingPreview[i]!.amount)}`
-                    : `No aplica: base minima ${formatCOP(withholdingPreview[i]?.minimum ?? 0)}`}
+                    : withholdingPreview[i]?.exemption
+                      ? `No aplica: proveedor ${withholdingPreview[i]!.exemption}`
+                      : `No aplica: base minima ${formatCOP(withholdingPreview[i]?.minimum ?? 0)}`}
                 </span>
                 <button
                   type="button"
@@ -574,6 +624,17 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
             )}
           </div>
         )}
+        {/* Al final, despues de las retenciones: el boton envia el formulario de arriba (form="purchase-form"). */}
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-3">
+          {submitBlockReason && <p className="flex-1 text-sm text-warning-600">{submitBlockReason}</p>}
+          <span className="text-sm text-slate-600">
+            {retentionTotal > 0 ? "Neto a pagar al proveedor: " : "Total: "}
+            <span className="font-semibold text-slate-900">{formatCOP(retentionTotal > 0 ? netTotal : total)}</span>
+          </span>
+          <Button type="submit" form="purchase-form" disabled={submitBlockReason !== null} loading={createMutation.isPending}>
+            Registrar compra
+          </Button>
+        </div>
         {createMutation.isError && (
           <Alert tone="danger" className="mt-2">
             {(createMutation.error as Error).message}

@@ -10,6 +10,27 @@ export interface WithholdingDecision {
 
 const formatCop = (value: number) => `$${Math.round(value).toLocaleString("es-CO")}`;
 
+/** Calidad tributaria del proveedor que lo exime de retencion en la fuente. */
+export interface SupplierTaxStatus {
+  simpleTaxRegime: boolean;
+  selfWithholder: boolean;
+  largeTaxpayer: boolean;
+}
+
+/**
+ * Por que no se le practica retencion en la fuente al proveedor, o null si se le practica: regimen
+ * simple (art. 911 E.T.), autorretenedor y gran contribuyente. La ReteIVA y la ReteICA no cambian.
+ */
+export function retefuenteExemption(status: SupplierTaxStatus | undefined): string | null {
+  if (!status) return null;
+  const labels = [
+    status.simpleTaxRegime ? "regimen simple" : null,
+    status.selfWithholder ? "autorretenedor" : null,
+    status.largeTaxpayer ? "gran contribuyente" : null,
+  ].filter((l): l is string => l !== null);
+  return labels.length > 0 ? labels.join(", ") : null;
+}
+
 /**
  * Si la empresa (compradora) le practica una retencion a su proveedor y con que tarifa:
  *
@@ -30,8 +51,18 @@ export function resolvePurchaseWithholding(params: {
   purchaseSubtotal: number;
   supplierDeclarant: boolean;
   uvt: number | null;
+  /** Regimen simple, autorretenedor o gran contribuyente: sin retencion en la fuente. */
+  supplierTaxStatus?: SupplierTaxStatus;
 }): WithholdingDecision {
   const { concept, uvt } = params;
+  const exemption = concept.type === "RETEFUENTE" ? retefuenteExemption(params.supplierTaxStatus) : null;
+  if (exemption) {
+    return {
+      applies: false,
+      ratePercent: concept.ratePercent,
+      reason: `${concept.code}: el proveedor es ${exemption}, no se le practica retencion en la fuente`,
+    };
+  }
   const ratePercent =
     concept.type === "RETEFUENTE" && !params.supplierDeclarant && concept.nonDeclarantRatePercent !== null
       ? concept.nonDeclarantRatePercent

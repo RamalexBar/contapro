@@ -14,6 +14,10 @@ export interface SupplierRecord {
   municipalityCode: string | null;
   /** Declarante de renta: cambia la tarifa de retencion (servicios 4 % vs 6 %...). */
   incomeTaxDeclarant: boolean;
+  /** Regimen simple, autorretenedor, gran contribuyente: sin retencion en la fuente (ReteIVA si). */
+  simpleTaxRegime: boolean;
+  selfWithholder: boolean;
+  largeTaxpayer: boolean;
 }
 
 export interface CreateSupplierInput {
@@ -27,6 +31,9 @@ export interface CreateSupplierInput {
   documentType?: string;
   municipalityCode?: string;
   incomeTaxDeclarant?: boolean;
+  simpleTaxRegime?: boolean;
+  selfWithholder?: boolean;
+  largeTaxpayer?: boolean;
 }
 
 export interface PurchaseRecord {

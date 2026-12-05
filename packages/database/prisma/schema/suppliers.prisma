@@ -28,6 +28,12 @@ model Supplier {
   // mismo campo/criterio que Company.municipalityCode (nomina electronica). Nullable: opcional,
   // terceros existentes no lo tienen.
   municipalityCode String?
+  // Calidad tributaria del proveedor: a los del regimen simple (art. 911 E.T.), autorretenedores y
+  // grandes contribuyentes no se les practica retencion en la fuente; la ReteIVA si
+  // (ver resolve-purchase-withholding.ts).
+  simpleTaxRegime Boolean @default(false)
+  selfWithholder  Boolean @default(false)
+  largeTaxpayer   Boolean @default(false)
 
   @@unique([companyId, nit])
   @@index([companyId])

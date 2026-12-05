@@ -13,6 +13,10 @@ export interface CreateSupplierData {
   municipalityCode?: string;
   /** Declarante de renta (cambia la tarifa de retencion de algunos conceptos). Default true. */
   incomeTaxDeclarant?: boolean;
+  /** Regimen simple, autorretenedor, gran contribuyente: sin retencion en la fuente (ReteIVA si). */
+  simpleTaxRegime?: boolean;
+  selfWithholder?: boolean;
+  largeTaxpayer?: boolean;
 }
 
 /** Edicion de un proveedor: solo los campos que llegan. */
@@ -31,6 +35,9 @@ export interface SupplierRecord {
   documentType: string;
   municipalityCode: string | null;
   incomeTaxDeclarant: boolean;
+  simpleTaxRegime: boolean;
+  selfWithholder: boolean;
+  largeTaxpayer: boolean;
 }
 
 export interface ISupplierRepository {

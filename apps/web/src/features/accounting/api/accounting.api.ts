@@ -276,13 +276,24 @@ export function previewPurchaseWithholding(
   base: number,
   purchaseSubtotal: number,
   supplierDeclarant: boolean,
-  uvt: number | null
-): { applies: boolean; ratePercent: number; minimum: number } {
+  uvt: number | null,
+  supplierTaxStatus?: { simpleTaxRegime: boolean; selfWithholder: boolean; largeTaxpayer: boolean }
+): { applies: boolean; ratePercent: number; minimum: number; exemption: string | null } {
+  // Mismo criterio que retefuenteExemption en el servidor (resolve-purchase-withholding.ts).
+  const exemptionLabels = supplierTaxStatus
+    ? [
+        supplierTaxStatus.simpleTaxRegime ? "régimen simple" : null,
+        supplierTaxStatus.selfWithholder ? "autorretenedor" : null,
+        supplierTaxStatus.largeTaxpayer ? "gran contribuyente" : null,
+      ].filter((l): l is string => l !== null)
+    : [];
+  const exemption = concept.type === "RETEFUENTE" && exemptionLabels.length > 0 ? exemptionLabels.join(", ") : null;
+  if (exemption) return { applies: false, ratePercent: concept.ratePercent, minimum: 0, exemption };
   const ratePercent =
     concept.type === "RETEFUENTE" && !supplierDeclarant && concept.nonDeclarantRatePercent !== null ? concept.nonDeclarantRatePercent : concept.ratePercent;
   const minimum = uvt ? concept.minBaseUvt * uvt : 0;
   const measured = concept.type === "RETEIVA" ? purchaseSubtotal : base;
-  return { applies: !(minimum > 0 && measured < minimum), ratePercent, minimum };
+  return { applies: !(minimum > 0 && measured < minimum), ratePercent, minimum, exemption: null };
 }
 
 export function listWithholdingConcepts(): Promise<{ data: WithholdingConceptRecord[]; uvt: number | null }> {

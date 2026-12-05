@@ -129,6 +129,7 @@ export class CreatePurchaseUseCase {
         purchaseSubtotal: data.subtotal,
         supplierDeclarant: supplier.incomeTaxDeclarant,
         uvt,
+        supplierTaxStatus: supplier,
       });
       if (!decision.applies) {
         skippedWithholdings.push(decision.reason ?? concept.code);

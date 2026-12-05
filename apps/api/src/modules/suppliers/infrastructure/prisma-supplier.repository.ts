@@ -17,6 +17,9 @@ function toRecord(row: {
   documentType: string;
   municipalityCode: string | null;
   incomeTaxDeclarant: boolean;
+  simpleTaxRegime: boolean;
+  selfWithholder: boolean;
+  largeTaxpayer: boolean;
 }): SupplierRecord {
   return {
     id: row.id,
@@ -31,6 +34,9 @@ function toRecord(row: {
     documentType: row.documentType,
     municipalityCode: row.municipalityCode,
     incomeTaxDeclarant: row.incomeTaxDeclarant,
+    simpleTaxRegime: row.simpleTaxRegime,
+    selfWithholder: row.selfWithholder,
+    largeTaxpayer: row.largeTaxpayer,
   };
 }
 
@@ -50,6 +56,9 @@ export class PrismaSupplierRepository implements ISupplierRepository {
           documentType: data.documentType,
           municipalityCode: data.municipalityCode,
           incomeTaxDeclarant: data.incomeTaxDeclarant ?? true,
+          simpleTaxRegime: data.simpleTaxRegime ?? false,
+          selfWithholder: data.selfWithholder ?? false,
+          largeTaxpayer: data.largeTaxpayer ?? false,
         },
       });
       return toRecord(row);
@@ -86,6 +95,9 @@ export class PrismaSupplierRepository implements ISupplierRepository {
           documentType: data.documentType,
           municipalityCode: data.municipalityCode,
           incomeTaxDeclarant: data.incomeTaxDeclarant,
+          simpleTaxRegime: data.simpleTaxRegime,
+          selfWithholder: data.selfWithholder,
+          largeTaxpayer: data.largeTaxpayer,
         },
       });
       return toRecord(row);

@@ -24,6 +24,9 @@ export const createSupplierSchema = z.object({
   documentType: z.enum(["NIT", "CC", "CE"]).optional(),
   municipalityCode: z.string().optional(),
   incomeTaxDeclarant: z.boolean().optional(),
+  simpleTaxRegime: z.boolean().optional(),
+  selfWithholder: z.boolean().optional(),
+  largeTaxpayer: z.boolean().optional(),
 });
 
 export const updateSupplierSchema = createSupplierSchema.partial();

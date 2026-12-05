@@ -19,6 +19,9 @@ const SUPPLIER: SupplierRecord = {
   isActive: true,
   isObligatedToInvoice: true,
   incomeTaxDeclarant: true,
+  simpleTaxRegime: false,
+  selfWithholder: false,
+  largeTaxpayer: false,
   documentType: "NIT",
   municipalityCode: "11001",
 };

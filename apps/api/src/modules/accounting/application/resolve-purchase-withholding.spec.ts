@@ -32,4 +32,27 @@ describe("resolvePurchaseWithholding (Decreto 572 de 2025)", () => {
   it("applies without checking the minimum when the year's UVT is missing", () => {
     expect(resolvePurchaseWithholding({ concept: PURCHASES, base: 1_000, purchaseSubtotal: 1_000, supplierDeclarant: true, uvt: null }).applies).toBe(true);
   });
+
+  const NORMAL = { simpleTaxRegime: false, selfWithholder: false, largeTaxpayer: false };
+
+  it.each([
+    [{ ...NORMAL, simpleTaxRegime: true }, "regimen simple"],
+    [{ ...NORMAL, selfWithholder: true }, "autorretenedor"],
+    [{ ...NORMAL, largeTaxpayer: true }, "gran contribuyente"],
+  ])("skips retencion en la fuente for a supplier that is %o", (status, label) => {
+    const d = resolvePurchaseWithholding({ concept: PURCHASES, base: 2_000_000, purchaseSubtotal: 2_000_000, supplierDeclarant: true, uvt: UVT_2026, supplierTaxStatus: status });
+    expect(d.applies).toBe(false);
+    expect(d.reason).toContain(label);
+  });
+
+  it("still applies ReteIVA to those suppliers", () => {
+    const status = { simpleTaxRegime: true, selfWithholder: true, largeTaxpayer: true };
+    const d = resolvePurchaseWithholding({ concept: RETEIVA, base: 380_000, purchaseSubtotal: 2_000_000, supplierDeclarant: true, uvt: UVT_2026, supplierTaxStatus: status });
+    expect(d).toEqual({ applies: true, ratePercent: 15 });
+  });
+
+  it("applies retencion en la fuente to an ordinary supplier", () => {
+    const d = resolvePurchaseWithholding({ concept: PURCHASES, base: 2_000_000, purchaseSubtotal: 2_000_000, supplierDeclarant: true, uvt: UVT_2026, supplierTaxStatus: NORMAL });
+    expect(d).toEqual({ applies: true, ratePercent: 2.5 });
+  });
 });

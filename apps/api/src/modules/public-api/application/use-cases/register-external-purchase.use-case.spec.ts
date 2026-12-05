@@ -31,6 +31,9 @@ class FakeSupplierRepository implements Partial<ISupplierRepository> {
       isActive: true,
       isObligatedToInvoice: data.isObligatedToInvoice ?? true,
       incomeTaxDeclarant: true,
+      simpleTaxRegime: false,
+      selfWithholder: false,
+      largeTaxpayer: false,
       documentType: data.documentType ?? "NIT",
       municipalityCode: null,
     };
