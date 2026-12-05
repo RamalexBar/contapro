@@ -1,7 +1,7 @@
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../audit/application/audit.service";
 import { companyProfileRepo } from "../company/company.container";
-import { electronicInvoiceRepo, generateElectronicCreditNoteUseCase, generateElectronicInvoiceUseCase } from "../electronic-invoicing/electronic-invoicing.container";
+import { electronicInvoiceRepo, generateElectronicCreditNoteUseCase, generateElectronicInvoiceUseCase, numberingResolutionRepo } from "../electronic-invoicing/electronic-invoicing.container";
 import { creditNoteRepo } from "../pos/credit-note/credit-note.container";
 import { postManualInvoiceJournalEntryUseCase, postNoteJournalEntryUseCase } from "../accounting/accounting.container";
 import { accountReceivableRepo } from "../collections/collections.container";
@@ -27,7 +27,8 @@ export const createUseCase = new CreateManualInvoiceUseCase(
   generateElectronicInvoiceUseCase,
   auditService,
   postManualInvoiceJournalEntryUseCase,
-  accountReceivableRepo
+  accountReceivableRepo,
+  numberingResolutionRepo
 );
 export const getUseCase = new GetManualInvoiceUseCase(manualInvoiceRepo);
 const listUseCase = new ListManualInvoicesUseCase(manualInvoiceRepo);

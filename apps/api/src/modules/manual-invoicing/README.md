@@ -120,3 +120,15 @@ pagaduría, contador, etc.
   facturas aceptadas. Si el envío falla la factura ya quedó emitida: botón «Correo» en «Facturas emitidas» para
   reenviar a cualquier dirección. El correo principal del cliente lo sigue enviando Factus al emitir.
   Verificado en vivo local hasta la llamada a Resend (la llave local está vacía); no se envió un correo real.
+
+## Sin resolución DIAN no se guarda; la pantalla dice si salió o no (2026-12-05)
+
+- `CreateManualInvoiceUseCase` recibe (opcional) el repositorio de resoluciones de numeración: si la
+  empresa no tiene una resolución `FACTURA_VENTA` activa y vigente para la sucursal (o para toda la
+  empresa), rechaza con un mensaje claro **antes** de guardar. Antes se guardaba igual, se
+  contabilizaba ingreso + cuenta por cobrar y la pantalla decía «Factura creada» aunque no había
+  documento electrónico ni PDF (y no se podía reenviar, porque no existía registro de factura
+  electrónica). Aplica también al endpoint público `POST /public/v1/electronic-invoices`.
+- La respuesta de crear trae `electronic` (`fullNumber`, `status`) y `electronicError`. La web muestra
+  verde solo si la DIAN la aceptó, amarillo si quedó en otro estado y rojo si no se emitió; las copias
+  por correo solo se envían si quedó `ACCEPTED`. El botón PDF se oculta cuando no hay documento.

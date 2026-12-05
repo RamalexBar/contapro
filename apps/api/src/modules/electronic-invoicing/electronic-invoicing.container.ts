@@ -53,7 +53,7 @@ const electronicCreditNoteRepo = new PrismaElectronicCreditNoteRepository();
 const electronicDebitNoteRepo = new PrismaElectronicDebitNoteRepository();
 const electronicSupportDocumentRepo = new PrismaElectronicSupportDocumentRepository();
 const electronicPayrollRepo = new PrismaElectronicPayrollRepository();
-const numberingResolutionRepo = new PrismaInvoiceNumberingResolutionRepository();
+export const numberingResolutionRepo = new PrismaInvoiceNumberingResolutionRepository();
 const companyReader = new PrismaCompanyReaderRepository();
 // Instancia propia, no importada de suppliers.container.ts: ese container importa
 // generateElectronicSupportDocumentUseCase de aqui, importar en la otra direccion crearia un

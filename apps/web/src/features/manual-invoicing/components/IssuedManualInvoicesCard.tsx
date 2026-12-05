@@ -86,14 +86,16 @@ export function IssuedManualInvoicesCard() {
                     ) : status ? (
                       <Badge tone={status.tone}>{status.label}</Badge>
                     ) : (
-                      <span className="text-xs text-slate-400">Sin documento</span>
+                      <span className="text-xs text-danger-600">No emitida a la DIAN</span>
                     )}
                   </Td>
                   <Td>
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="secondary" onClick={() => pdfMutation.mutate(r.id)}>
-                        PDF
-                      </Button>
+                      {r.electronic && (
+                        <Button size="sm" variant="secondary" onClick={() => pdfMutation.mutate(r.id)}>
+                          PDF
+                        </Button>
+                      )}
                       {r.electronic?.status === "ACCEPTED" && (
                         <Button size="sm" variant="secondary" onClick={() => startEmailing(r)}>
                           Correo

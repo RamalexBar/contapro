@@ -5,6 +5,7 @@ import type { AuditService } from "../../../audit/application/audit.service";
 import type { ICompanyProfileRepository } from "../../../company/domain/company-profile.repository";
 import { isCompanyProfileComplete } from "../../../company/application/is-company-profile-complete";
 import type { GenerateElectronicInvoiceUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-invoice.use-case";
+import type { IInvoiceNumberingResolutionRepository } from "../../../electronic-invoicing/domain/invoice-numbering-resolution.repository";
 import type {
   IManualInvoiceRepository,
   ManualInvoicePaymentForm,
@@ -54,6 +55,13 @@ export interface CreateManualInvoiceInput {
  * generacion de la factura electronica es no bloqueante: si falla, la factura manual queda creada
  * igual y el fallo se audita (mismo criterio "sin crash silencioso" del resto del repo).
  */
+/** Lo que vuelve al crear: la factura y cómo le fue ante la DIAN, para que la pantalla no diga
+ * «creada» cuando el documento electrónico no salió. */
+export interface CreatedManualInvoice extends ManualInvoiceRecord {
+  electronic: { fullNumber: string; status: string } | null;
+  electronicError: string | null;
+}
+
 export class CreateManualInvoiceUseCase {
   constructor(
     private readonly manualInvoiceRepo: IManualInvoiceRepository,
@@ -61,10 +69,12 @@ export class CreateManualInvoiceUseCase {
     private readonly generateElectronicInvoice: GenerateElectronicInvoiceUseCase,
     private readonly audit: AuditService,
     private readonly postJournalEntry: PostManualInvoiceJournalEntryUseCase,
-    private readonly accountReceivableRepo: IAccountReceivableRepository
+    private readonly accountReceivableRepo: IAccountReceivableRepository,
+    /** Opcional (los specs viejos no lo pasan): si viene, se exige una resolucion DIAN vigente antes de guardar. */
+    private readonly numberingResolutionRepo?: IInvoiceNumberingResolutionRepository
   ) {}
 
-  async execute(input: CreateManualInvoiceInput): Promise<ManualInvoiceRecord> {
+  async execute(input: CreateManualInvoiceInput): Promise<CreatedManualInvoice> {
     const ctx = getTenantContext();
 
     const company = await this.companyProfileRepo.findByIdOrThrow(ctx.companyId);
@@ -78,6 +88,9 @@ export class CreateManualInvoiceUseCase {
     if (input.items.length === 0) {
       throw new ValidationError("La factura debe tener al menos una linea");
     }
+    // Sin resolucion de numeracion la factura electronica no puede salir nunca (ni reenviandola), y
+    // guardarla igual dejaria ingreso y cuenta por cobrar contabilizados sin documento legal.
+    if (this.numberingResolutionRepo) await this.assertCanIssue(input.branchId);
     const paymentForm: ManualInvoicePaymentForm = input.paymentForm ?? (input.customerId ? "CREDIT" : "CASH");
     if (paymentForm === "CREDIT" && !input.customerId) {
       throw new ValidationError("Una factura a credito necesita un cliente (queda en Cuentas por cobrar a su nombre)");
@@ -132,8 +145,10 @@ export class CreateManualInvoiceUseCase {
 
     if (input.postAccounting !== false) await this.postAccountingAndReceivable(invoice, items);
 
+    let electronic: CreatedManualInvoice["electronic"] = null;
+    let electronicError: string | null = null;
     try {
-      await this.generateElectronicInvoice.execute({
+      const generated = await this.generateElectronicInvoice.execute({
         source: { type: "manual", manualInvoiceId: invoice.id },
         branchId: invoice.branchId,
         customerId: invoice.customerId,
@@ -163,7 +178,9 @@ export class CreateManualInvoiceUseCase {
         dueDate: invoice.dueDate,
         observation: observation ?? undefined,
       });
+      electronic = { fullNumber: generated.fullNumber, status: generated.status };
     } catch (err) {
+      electronicError = (err as Error).message;
       // No bloquea (mismo criterio que CreateSaleUseCase): la factura manual queda creada sin
       // CUFE, recuperable via reenvio manual despues.
       await this.audit.record({
@@ -175,7 +192,25 @@ export class CreateManualInvoiceUseCase {
       });
     }
 
-    return invoice;
+    return { ...invoice, electronic, electronicError };
+  }
+
+  private async assertCanIssue(branchId: string): Promise<void> {
+    const now = new Date();
+    const resolutions = await this.numberingResolutionRepo!.list();
+    const usable = resolutions.some(
+      (r) =>
+        r.documentType === "FACTURA_VENTA" &&
+        r.isActive &&
+        r.validFrom <= now &&
+        r.validUntil >= now &&
+        (r.branchId === null || r.branchId === branchId)
+    );
+    if (!usable) {
+      throw new ValidationError(
+        "Esta empresa todavía no puede emitir factura electrónica: falta una resolución de numeración DIAN vigente (Configuración > Facturación electrónica). La factura no se guardó."
+      );
+    }
   }
 
   /**

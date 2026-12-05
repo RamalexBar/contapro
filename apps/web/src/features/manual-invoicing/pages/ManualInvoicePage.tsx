@@ -24,7 +24,7 @@ import {
   extractQuote,
   listIssuedManualInvoices,
   openManualInvoicePdf,
-  type ManualInvoiceRecord,
+  type CreatedManualInvoice,
 } from "../api/manual-invoicing.api";
 import { IssuedManualInvoicesCard } from "../components/IssuedManualInvoicesCard";
 
@@ -75,7 +75,7 @@ export function ManualInvoicePage() {
   const [customerId, setCustomerId] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [lines, setLines] = useState<LineItem[]>([{ ...EMPTY_LINE }]);
-  const [invoice, setInvoice] = useState<ManualInvoiceRecord | null>(null);
+  const [invoice, setInvoice] = useState<CreatedManualInvoice | null>(null);
   const [newCustomer, setNewCustomer] = useState({ ...EMPTY_NEW_CUSTOMER });
   const [paymentForm, setPaymentForm] = useState<PaymentForm>("CASH");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("TRANSFER");
@@ -232,7 +232,7 @@ export function ManualInvoicePage() {
       });
       // Las copias se envian despues: si fallan, la factura ya quedo emitida y se puede reenviar desde «Facturas emitidas».
       let outcome: { sentTo: string[] } | { error: string } | null = null;
-      if (copyEmailList.length > 0) {
+      if (copyEmailList.length > 0 && created.electronic?.status === "ACCEPTED") {
         outcome = await emailManualInvoice(created.id, copyEmailList).catch((err: Error) => ({ error: err.message }));
       }
       return { created, outcome };
@@ -589,7 +589,21 @@ export function ManualInvoicePage() {
 
         {invoice && (
           <div className="mt-4">
-            <Alert tone="success">Factura creada por {formatCOP(invoice.total)}.</Alert>
+            {invoice.electronic?.status === "ACCEPTED" ? (
+              <Alert tone="success">
+                Factura {invoice.electronic.fullNumber} por {formatCOP(invoice.total)} aceptada por la DIAN. El cliente la recibe en su correo principal.
+              </Alert>
+            ) : invoice.electronic ? (
+              <Alert tone="warning">
+                Factura {invoice.electronic.fullNumber} por {formatCOP(invoice.total)} creada, pero la DIAN todavía no la acepta (estado: {invoice.electronic.status}).
+                Revise su estado en «Facturas emitidas» antes de enviarla.
+              </Alert>
+            ) : (
+              <Alert tone="danger">
+                La factura por {formatCOP(invoice.total)} quedó guardada, pero NO se emitió a la DIAN ni se le envió al cliente
+                {invoice.electronicError ? `: ${invoice.electronicError}` : "."} Revise la configuración de facturación electrónica.
+              </Alert>
+            )}
             {emailOutcome && "sentTo" in emailOutcome && (
               <Alert tone="success" className="mt-2">
                 Copia enviada a {emailOutcome.sentTo.join(", ")}.
@@ -600,14 +614,16 @@ export function ManualInvoicePage() {
                 La factura quedó emitida, pero no se pudo enviar la copia por correo: {emailOutcome.error}. Puede reenviarla desde «Facturas emitidas».
               </Alert>
             )}
-            <Button
-              variant="secondary"
-              className="mt-2"
-              loading={pdfMutation.isPending}
-              onClick={() => pdfMutation.mutate(invoice.id)}
-            >
-              Ver PDF
-            </Button>
+            {invoice.electronic && (
+              <Button
+                variant="secondary"
+                className="mt-2"
+                loading={pdfMutation.isPending}
+                onClick={() => pdfMutation.mutate(invoice.id)}
+              >
+                Ver PDF
+              </Button>
+            )}
             {pdfMutation.isError && (
               <Alert tone="danger" className="mt-2">
                 {(pdfMutation.error as Error).message}

@@ -44,7 +44,13 @@ export function listManualInvoices(): Promise<{ data: ManualInvoiceRecord[] }> {
   return apiFetch("/manual-invoices");
 }
 
-export function createManualInvoice(input: CreateManualInvoiceInput): Promise<ManualInvoiceRecord> {
+/** Lo que devuelve crear: la factura y como le fue ante la DIAN (electronicError si no salio). */
+export interface CreatedManualInvoice extends ManualInvoiceRecord {
+  electronic: { fullNumber: string; status: string } | null;
+  electronicError: string | null;
+}
+
+export function createManualInvoice(input: CreateManualInvoiceInput): Promise<CreatedManualInvoice> {
   return apiFetch("/manual-invoices", { method: "POST", body: input });
 }
 

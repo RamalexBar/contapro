@@ -7,6 +7,7 @@ import { AuditService } from "../../../audit/application/audit.service";
 import type { AuditLogEntry, CreateAuditLogInput, IAuditLogRepository } from "../../../audit/domain/audit-log.repository";
 import type { CompanyProfileRecord, ICompanyProfileRepository } from "../../../company/domain/company-profile.repository";
 import type { GenerateElectronicInvoiceUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-invoice.use-case";
+import type { IInvoiceNumberingResolutionRepository, NumberingResolutionRecord } from "../../../electronic-invoicing/domain/invoice-numbering-resolution.repository";
 import type { CreateManualInvoiceData, IManualInvoiceRepository, ManualInvoiceRecord } from "../../domain/manual-invoice.repository";
 import { CreateManualInvoiceUseCase } from "./create-manual-invoice.use-case";
 
@@ -299,5 +300,57 @@ describe("CreateManualInvoiceUseCase", () => {
       useCase.execute({ branchId: "branch-1", customerId: "customer-1", items: [{ description: "x", quantity: 1, unitPrice: 1000, taxPercent: 19 }] })
     );
     expect(generate.execute).toHaveBeenCalledWith(expect.objectContaining({ payments: undefined }));
+  });
+
+  function resolutionRepo(resolutions: Partial<NumberingResolutionRecord>[]): IInvoiceNumberingResolutionRepository {
+    const base: NumberingResolutionRecord = {
+      id: "res-1",
+      branchId: null,
+      documentType: "FACTURA_VENTA",
+      resolutionNumber: "18760000001",
+      prefix: "FE",
+      rangeFrom: 1,
+      rangeTo: 1000,
+      currentNumber: 0,
+      validFrom: new Date("2026-01-01"),
+      validUntil: new Date("2099-01-01"),
+      isActive: true,
+    };
+    return { create: vi.fn(), list: async () => resolutions.map((r) => ({ ...base, ...r })) };
+  }
+
+  it("refuses to save when the company has no current DIAN numbering resolution (nothing posted)", async () => {
+    const manualInvoiceRepo = new FakeManualInvoiceRepository();
+    const generate = { execute: vi.fn() } as unknown as GenerateElectronicInvoiceUseCase;
+    const useCase = new CreateManualInvoiceUseCase(
+      manualInvoiceRepo,
+      new FakeCompanyProfileRepository(COMPLETE_PROFILE) as unknown as ICompanyProfileRepository,
+      generate,
+      new AuditService(new FakeAuditLogRepository()),
+      ...accountingFakes().deps,
+      resolutionRepo([{ validUntil: new Date("2025-12-31") }, { documentType: "NOTA_CREDITO" }])
+    );
+    await expect(
+      withTenantContext(() => useCase.execute({ branchId: "branch-1", items: [{ description: "x", quantity: 1, unitPrice: 1000, taxPercent: 19 }] }))
+    ).rejects.toThrow(/no puede emitir factura electr/);
+    expect(manualInvoiceRepo.created).toHaveLength(0);
+    expect(generate.execute).not.toHaveBeenCalled();
+  });
+
+  it("returns the DIAN outcome so the screen can tell when the electronic invoice did not go out", async () => {
+    const generate = { execute: vi.fn().mockRejectedValue(new Error("Factus no responde")) } as unknown as GenerateElectronicInvoiceUseCase;
+    const useCase = new CreateManualInvoiceUseCase(
+      new FakeManualInvoiceRepository(),
+      new FakeCompanyProfileRepository(COMPLETE_PROFILE) as unknown as ICompanyProfileRepository,
+      generate,
+      new AuditService(new FakeAuditLogRepository()),
+      ...accountingFakes().deps,
+      resolutionRepo([{ branchId: "branch-1" }])
+    );
+    const result = await withTenantContext(() =>
+      useCase.execute({ branchId: "branch-1", items: [{ description: "x", quantity: 1, unitPrice: 1000, taxPercent: 19 }] })
+    );
+    expect(result.electronic).toBeNull();
+    expect(result.electronicError).toBe("Factus no responde");
   });
 });
