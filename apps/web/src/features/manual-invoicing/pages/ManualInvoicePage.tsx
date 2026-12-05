@@ -383,8 +383,6 @@ export function ManualInvoicePage() {
                 ))}
               </ul>
             )}
-            <p className="mt-2 text-xs">Si todo está bien, puede crearla de una vez:</p>
-            {createButton("mt-1")}
           </Alert>
         )}
       </Card>
