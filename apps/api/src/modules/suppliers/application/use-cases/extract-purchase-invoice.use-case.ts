@@ -1,3 +1,4 @@
+import { calculateNitCheckDigit } from "@erp/shared-utils";
 import type { ISupplierRepository, SupplierRecord } from "../../domain/supplier.repository";
 import type {
   ExtractedInvoiceLine,
@@ -42,8 +43,16 @@ function normalizeName(value: string): string {
     .trim();
 }
 
-function normalizeNit(value: string): string {
-  return value.replace(/[^0-9]/g, "");
+/**
+ * Formas en que puede aparecer un mismo NIT: con o sin el DV pegado al final. La factura casi siempre
+ * imprime "900.123.456-7" y en Contapro el proveedor se guarda sin DV (o, si es viejo, con DV): solo se
+ * quita el ultimo digito cuando de verdad es el DV del resto, para no confundir NITs distintos.
+ */
+function nitKeys(value: string): string[] {
+  const digits = value.replace(/[^0-9]/g, "");
+  if (!digits) return [];
+  const base = digits.slice(0, -1);
+  return base && calculateNitCheckDigit(base) === Number(digits.slice(-1)) ? [digits, base] : [digits];
 }
 
 /**
@@ -101,10 +110,10 @@ export class ExtractPurchaseInvoiceUseCase {
 
   private async matchSupplier(extracted: ExtractedPurchaseInvoice): Promise<Pick<SupplierRecord, "id" | "name" | "nit"> | null> {
     if (extracted.supplierNit) {
-      const targetNit = normalizeNit(extracted.supplierNit);
-      if (targetNit) {
+      const targetKeys = nitKeys(extracted.supplierNit);
+      if (targetKeys.length > 0) {
         const allSuppliers = await this.supplierRepo.list();
-        const byNit = allSuppliers.find((s) => normalizeNit(s.nit) === targetNit);
+        const byNit = allSuppliers.find((s) => nitKeys(s.nit).some((k) => targetKeys.includes(k)));
         if (byNit) return byNit;
       }
     }

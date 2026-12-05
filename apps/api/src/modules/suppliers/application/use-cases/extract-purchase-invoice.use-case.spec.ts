@@ -117,6 +117,32 @@ describe("ExtractPurchaseInvoiceUseCase", () => {
     expect(result.matchedSupplier).toEqual(expect.objectContaining({ id: "supplier-1" }));
   });
 
+  it("matches when the invoice prints the NIT with its check digit and the supplier was saved without it (and vice versa)", async () => {
+    for (const [printed, saved] of [
+      ["900123456-8", "900123456"],
+      ["9001234568", "900123456"],
+      ["900.123.456", "900123456-8"],
+    ]) {
+      const useCase = new ExtractPurchaseInvoiceUseCase(
+        new FakeExtractionService(makeExtracted({ supplierNit: printed, supplierName: "Otro nombre" })),
+        new FakeSupplierRepo([makeSupplier({ nit: saved })]),
+        fakeProductRepo([])
+      );
+      const result = await useCase.execute({ base64: "x", mediaType: "image/png" });
+      expect(result.matchedSupplier, `${printed} vs ${saved}`).toEqual(expect.objectContaining({ id: "supplier-1" }));
+    }
+  });
+
+  it("does not drop a last digit that is not the check digit", async () => {
+    const useCase = new ExtractPurchaseInvoiceUseCase(
+      new FakeExtractionService(makeExtracted({ supplierNit: "9001234561", supplierName: "Otro nombre" })),
+      new FakeSupplierRepo([makeSupplier({ nit: "900123456" })]),
+      fakeProductRepo([])
+    );
+    const result = await useCase.execute({ base64: "x", mediaType: "image/png" });
+    expect(result.matchedSupplier).toBeNull();
+  });
+
   it("falls back to name match when there is exactly one candidate", async () => {
     const useCase = new ExtractPurchaseInvoiceUseCase(
       new FakeExtractionService(makeExtracted({ supplierNit: null, supplierName: "Acme SAS" })),
