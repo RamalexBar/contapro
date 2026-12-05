@@ -1,3 +1,5 @@
+import { SendInvoiceEmailUseCase } from "./application/use-cases/send-invoice-email.use-case";
+import { ResendInvoiceEmailSender } from "./infrastructure/resend-invoice-email-sender";
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../audit/application/audit.service";
 import { customerRepo } from "../customers/customer.container";
@@ -151,6 +153,15 @@ export const resubmitPayrollUseCase = new ResubmitElectronicPayrollUseCase(
   factusInvoicingClient
 );
 
+/** Copias de la factura por correo (pagaduria, contador...), ver send-invoice-email.use-case.ts. */
+export const sendInvoiceEmailUseCase = new SendInvoiceEmailUseCase(
+  getInvoiceUseCase,
+  companyReader,
+  numberingResolutionRepo,
+  new ResendInvoiceEmailSender(),
+  auditService
+);
+
 export const electronicInvoicingController = new ElectronicInvoicingController(
   createResolutionUseCase,
   listResolutionsUseCase,
@@ -172,7 +183,8 @@ export const electronicInvoicingController = new ElectronicInvoicingController(
   getDocumentUsageUseCase,
   companyReader,
   numberingResolutionRepo,
-  new DeleteElectronicPayrollUseCase(electronicPayrollRepo, companyReader, factusInvoicingClient, auditService)
+  new DeleteElectronicPayrollUseCase(electronicPayrollRepo, companyReader, factusInvoicingClient, auditService),
+  sendInvoiceEmailUseCase
 );
 
 /** Usado por sale.container.ts para generar el CUFE/XML local (y firmar si hay certificado

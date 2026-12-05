@@ -97,3 +97,14 @@ export function resubmitNote(kind: "credit" | "debit", noteId: string): Promise<
 export function printNotePdf(kind: "credit" | "debit", noteId: string): Promise<void> {
   return openPdfInNewTab(`/electronic-invoicing/${kind}-notes/${noteId}/pdf`);
 }
+
+export interface QuoteDetail extends QuoteRecord {
+  customerId: string | null;
+  customerName: string | null;
+  items: Array<{ productId: string; productName: string; taxPercent: number; quantity: number; unitPrice: number; discountPercent: number; total: number }>;
+}
+
+/** Cotizacion completa (cliente y productos con su IVA), para pasarla a factura. */
+export function getQuote(id: string): Promise<QuoteDetail> {
+  return apiFetch(`/quotes/${id}`);
+}

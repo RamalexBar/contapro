@@ -10,6 +10,9 @@ import { CreateManualInvoiceUseCase } from "./application/use-cases/create-manua
 import { GetManualInvoiceUseCase } from "./application/use-cases/get-manual-invoice.use-case";
 import { ListManualInvoicesUseCase } from "./application/use-cases/list-manual-invoices.use-case";
 import { VoidManualInvoiceUseCase } from "./application/use-cases/void-manual-invoice.use-case";
+import { customerRepo } from "../customers/customer.container";
+import { ClaudeQuoteExtractionService } from "./infrastructure/claude-quote-extraction.service";
+import { ExtractQuoteUseCase } from "./application/use-cases/extract-quote.use-case";
 import { ManualInvoicingController } from "./interfaces/manual-invoicing.controller";
 
 const manualInvoiceRepo = new PrismaManualInvoiceRepository();
@@ -38,4 +41,6 @@ const voidUseCase = new VoidManualInvoiceUseCase(
   auditService
 );
 
-export const manualInvoicingController = new ManualInvoicingController(createUseCase, getUseCase, listUseCase, voidUseCase);
+const extractQuoteUseCase = new ExtractQuoteUseCase(new ClaudeQuoteExtractionService(), customerRepo);
+
+export const manualInvoicingController = new ManualInvoicingController(createUseCase, getUseCase, listUseCase, voidUseCase, extractQuoteUseCase);

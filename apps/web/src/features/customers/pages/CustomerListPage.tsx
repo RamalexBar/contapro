@@ -16,6 +16,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { createCustomer, listCustomers, updateCustomerPriceList } from "../api/customer.api";
 import { listPriceLists } from "../../inventory/api/price-list.api";
+import { parseEmailList } from "../../../lib/email-list";
 
 // Responsabilidades fiscales del comprador que van en la factura electronica (RUT, casilla 53).
 const RESPONSIBILITIES = [
@@ -32,6 +33,7 @@ const EMPTY_FORM = {
   documentNumber: "",
   name: "",
   email: "",
+  additionalEmails: "",
   phone: "",
   address: "",
   creditLimit: "",
@@ -57,6 +59,7 @@ export function CustomerListPage() {
         documentNumber: form.documentNumber,
         name: form.name,
         email: form.email || undefined,
+        additionalEmails: parseEmailList(form.additionalEmails).length > 0 ? parseEmailList(form.additionalEmails) : undefined,
         phone: form.phone || undefined,
         address: form.address || undefined,
         creditLimit: form.creditLimit ? Number(form.creditLimit) : undefined,
@@ -111,7 +114,14 @@ export function CustomerListPage() {
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               required
             />
-            <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Input placeholder="Correo principal (le llega la factura)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <div className="col-span-2">
+              <Input
+                placeholder="Otros correos que reciben copia (pagaduría, contador...), separados por comas"
+                value={form.additionalEmails}
+                onChange={(e) => setForm({ ...form, additionalEmails: e.target.value })}
+              />
+            </div>
             <Input placeholder="Telefono" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             <Input
               placeholder="Direccion"
@@ -211,7 +221,12 @@ export function CustomerListPage() {
                   <Td>
                     {c.documentType} {c.documentNumber}
                   </Td>
-                  <Td>{c.name}</Td>
+                  <Td>
+                    {c.name}
+                    {(c.email || c.additionalEmails.length > 0) && (
+                      <span className="block text-xs text-slate-500">{[c.email, ...c.additionalEmails].filter(Boolean).join(", ")}</span>
+                    )}
+                  </Td>
                   <Td>{formatCOP(c.creditLimit)}</Td>
                   <Td>{formatCOP(c.currentBalance)}</Td>
                   <Td>

@@ -78,3 +78,27 @@ export function listIssuedManualInvoices(): Promise<{ data: ManualInvoiceListRow
 export function voidManualInvoice(id: string, reason: string): Promise<{ id: string; electronic: { fullNumber: string; status: string } | null }> {
   return apiFetch(`/manual-invoices/${id}/void`, { method: "POST", body: { reason } });
 }
+
+/** Envia la factura (PDF + XML) a los correos indicados: pagaduria, contador, etc. */
+export function emailManualInvoice(id: string, emails: string[]): Promise<{ sentTo: string[] }> {
+  return apiFetch(`/electronic-invoicing/manual-invoices/${id}/email`, { method: "POST", body: { emails } });
+}
+
+export interface ExtractedQuote {
+  customerName: string | null;
+  customerDocument: string | null;
+  quoteNumber: string | null;
+  items: Array<{ description: string; quantity: number | null; unitPrice: number | null; taxPercent: number | null }>;
+  observation: string | null;
+  warnings: string[];
+}
+
+export interface ExtractQuoteResult {
+  extracted: ExtractedQuote;
+  matchedCustomer: { id: string; name: string; documentNumber: string } | null;
+}
+
+/** Lee con IA una cotizacion hecha fuera de Contapro (PDF o foto) para precargar la factura. */
+export function extractQuote(fileBase64: string, mediaType: string): Promise<ExtractQuoteResult> {
+  return apiFetch("/manual-invoices/extract-quote", { method: "POST", body: { fileBase64, mediaType } });
+}

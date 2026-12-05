@@ -35,6 +35,14 @@ export class QuoteController {
     }
   };
 
+  get = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json(await this.quoteRepo.findByIdOrThrow(String(req.params.id)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   getPdf = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const quote = await this.quoteRepo.findByIdOrThrow(req.params.id);

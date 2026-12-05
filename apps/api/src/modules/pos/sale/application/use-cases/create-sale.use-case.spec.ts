@@ -63,6 +63,7 @@ const CUSTOMER_NO_LIST: CustomerRecord = {
   dianCountryId: null,
   dianCityId: null,
   dianPostalCode: null,
+  additionalEmails: [],
 };
 
 const CUSTOMER_WITH_LIST: CustomerRecord = { ...CUSTOMER_NO_LIST, id: "customer-2", name: "Cliente mayorista", priceListId: "pl-wholesale" };

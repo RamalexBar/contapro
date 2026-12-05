@@ -3,6 +3,8 @@ import type { CreateManualInvoiceUseCase } from "../application/use-cases/create
 import type { GetManualInvoiceUseCase } from "../application/use-cases/get-manual-invoice.use-case";
 import type { ListManualInvoicesUseCase } from "../application/use-cases/list-manual-invoices.use-case";
 import type { VoidManualInvoiceUseCase } from "../application/use-cases/void-manual-invoice.use-case";
+import type { ExtractQuoteUseCase } from "../application/use-cases/extract-quote.use-case";
+import { documentFileSchema } from "../../../shared/ai/document-file";
 import { createManualInvoiceSchema, voidManualInvoiceSchema } from "./manual-invoicing.validators";
 
 export class ManualInvoicingController {
@@ -10,7 +12,8 @@ export class ManualInvoicingController {
     private readonly createUseCase: CreateManualInvoiceUseCase,
     private readonly getUseCase: GetManualInvoiceUseCase,
     private readonly listUseCase: ListManualInvoicesUseCase,
-    private readonly voidUseCase: VoidManualInvoiceUseCase
+    private readonly voidUseCase: VoidManualInvoiceUseCase,
+    private readonly extractQuoteUseCase: ExtractQuoteUseCase
   ) {}
 
   create = async (req: Request, res: Response, next: NextFunction) => {
@@ -33,6 +36,15 @@ export class ManualInvoicingController {
   list = async (_req: Request, res: Response, next: NextFunction) => {
     try {
       res.json({ data: await this.listUseCase.execute() });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  extractQuote = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = documentFileSchema.parse(req.body);
+      res.json(await this.extractQuoteUseCase.execute({ base64: body.fileBase64, mediaType: body.mediaType }));
     } catch (err) {
       next(err);
     }

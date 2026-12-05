@@ -71,6 +71,11 @@ electronicInvoicingRouter.get(
   electronicInvoicingController.getPdfByManualInvoice
 );
 electronicInvoicingRouter.post(
+  "/electronic-invoicing/manual-invoices/:manualInvoiceId/email",
+  requirePermission("sale.create"),
+  electronicInvoicingController.emailManualInvoice
+);
+electronicInvoicingRouter.post(
   "/electronic-invoicing/manual-invoices/:manualInvoiceId/resubmit",
   requirePermission("electronic-invoicing.manage"),
   electronicInvoicingController.resubmitManualInvoice

@@ -8,7 +8,9 @@ import { Alert } from "../../../components/ui/Alert";
 import { Badge } from "../../../components/ui/Badge";
 import { Spinner } from "../../../components/ui/Spinner";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
-import { listIssuedManualInvoices, openManualInvoicePdf, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
+import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
+import { listCustomers } from "../../customers/api/customer.api";
+import { invalidEmails, parseEmailList } from "../../../lib/email-list";
 
 const STATUS_LABEL: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   ACCEPTED: { label: "Aceptada DIAN", tone: "success" },
@@ -34,6 +36,22 @@ export function IssuedManualInvoicesCard() {
       queryClient.invalidateQueries({ queryKey: ["manual-invoices"] });
     },
   });
+
+  // Reenvio por correo: se precarga con el correo principal del cliente y sus copias guardadas.
+  const { data: customers } = useQuery({ queryKey: ["customers"], queryFn: () => listCustomers() });
+  const [emailing, setEmailing] = useState<ManualInvoiceListRow | null>(null);
+  const [emailText, setEmailText] = useState("");
+  const emailList = parseEmailList(emailText);
+  const badEmails = invalidEmails(emailList);
+  const emailMutation = useMutation({ mutationFn: () => emailManualInvoice(emailing!.id, emailList) });
+
+  function startEmailing(row: ManualInvoiceListRow) {
+    const customer = customers?.data.find((c) => c.id === row.customerId);
+    setVoiding(null);
+    setEmailing(row);
+    setEmailText([customer?.email, ...(customer?.additionalEmails ?? [])].filter(Boolean).join(", "));
+    emailMutation.reset();
+  }
 
   const rows = data?.data ?? [];
 
@@ -76,11 +94,17 @@ export function IssuedManualInvoicesCard() {
                       <Button size="sm" variant="secondary" onClick={() => pdfMutation.mutate(r.id)}>
                         PDF
                       </Button>
+                      {r.electronic?.status === "ACCEPTED" && (
+                        <Button size="sm" variant="secondary" onClick={() => startEmailing(r)}>
+                          Correo
+                        </Button>
+                      )}
                       {!r.voidNote && r.electronic?.status === "ACCEPTED" && (
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => {
+                            setEmailing(null);
                             setVoiding(r);
                             setReason("");
                             voidMutation.reset();
@@ -118,6 +142,36 @@ export function IssuedManualInvoicesCard() {
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setVoiding(null)}>
               Cancelar
+            </Button>
+          </div>
+        </form>
+      )}
+      {emailing && (
+        <form
+          className="mt-4 max-w-xl space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (emailList.length > 0 && badEmails.length === 0) emailMutation.mutate();
+          }}
+        >
+          <p className="text-sm text-slate-800">
+            Enviar la factura <strong>{emailing.electronic?.fullNumber}</strong> por {formatCOP(emailing.total)} (PDF y XML).
+          </p>
+          <Input
+            label="Correos (separados por comas)"
+            value={emailText}
+            onChange={(e) => setEmailText(e.target.value)}
+            placeholder="ej. pagaduria@cliente.co, contador@cliente.co"
+          />
+          {badEmails.length > 0 && <p className="text-xs text-danger-600">Revise: {badEmails.join(", ")}</p>}
+          {emailMutation.isError && <Alert tone="danger">{(emailMutation.error as Error).message}</Alert>}
+          {emailMutation.isSuccess && <Alert tone="success">Enviada a {emailMutation.data.sentTo.join(", ")}.</Alert>}
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" loading={emailMutation.isPending} disabled={emailList.length === 0 || badEmails.length > 0}>
+              Enviar
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEmailing(null)}>
+              Cerrar
             </Button>
           </div>
         </form>

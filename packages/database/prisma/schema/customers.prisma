@@ -7,6 +7,8 @@ model Customer {
   documentNumber String
   name           String
   email          String?
+  // Otros correos que reciben copia de la factura (pagaduria, contador...). El principal es `email`.
+  additionalEmails String[] @default([])
   phone          String?
   address        String?
   creditLimit    Decimal  @db.Decimal(14, 2) @default(0)

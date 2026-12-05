@@ -46,6 +46,7 @@ const CUSTOMER_WITH_PHONE: CustomerRecord = {
   dianCountryId: null,
   dianCityId: null,
   dianPostalCode: null,
+  additionalEmails: [],
 };
 const CUSTOMER_NO_PHONE: CustomerRecord = { ...CUSTOMER_WITH_PHONE, id: "customer-2", phone: null };
 

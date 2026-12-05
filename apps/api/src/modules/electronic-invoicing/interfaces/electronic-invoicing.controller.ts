@@ -1,3 +1,4 @@
+import type { SendInvoiceEmailUseCase } from "../application/use-cases/send-invoice-email.use-case";
 import type { NextFunction, Request, Response } from "express";
 import type { CreateNumberingResolutionUseCase } from "../application/use-cases/create-numbering-resolution.use-case";
 import type { ListNumberingResolutionsUseCase } from "../application/use-cases/list-numbering-resolutions.use-case";
@@ -33,7 +34,7 @@ import type { IWhatsAppDeliveryLogRepository } from "../../whatsapp/domain/whats
 import type { ICompanyReader } from "../domain/company-reader.repository";
 import type { DianDocumentType, IInvoiceNumberingResolutionRepository } from "../domain/invoice-numbering-resolution.repository";
 import { getTenantContext } from "../../../shared/context/request-context";
-import { createNumberingResolutionSchema, setElectronicInvoicingProviderSchema } from "./electronic-invoicing.validators";
+import { createNumberingResolutionSchema, sendInvoiceEmailSchema, setElectronicInvoicingProviderSchema } from "./electronic-invoicing.validators";
 
 export class ElectronicInvoicingController {
   constructor(
@@ -57,7 +58,8 @@ export class ElectronicInvoicingController {
     private readonly getDocumentUsageUseCase: GetElectronicDocumentUsageUseCase,
     private readonly companyReader: ICompanyReader,
     private readonly numberingResolutionRepo: IInvoiceNumberingResolutionRepository,
-    private readonly deletePayrollUseCase: DeleteElectronicPayrollUseCase
+    private readonly deletePayrollUseCase: DeleteElectronicPayrollUseCase,
+    private readonly sendInvoiceEmailUseCase: SendInvoiceEmailUseCase
   ) {}
 
   getProviderSettings = async (_req: Request, res: Response, next: NextFunction) => {
@@ -148,6 +150,15 @@ export class ElectronicInvoicingController {
     try {
       const invoice = await this.getInvoiceUseCase.execute({ type: "manual", id: req.params.manualInvoiceId });
       res.type("application/xml").send(invoice.signedXmlContent ?? invoice.xmlContent);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  emailManualInvoice = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = sendInvoiceEmailSchema.parse(req.body);
+      res.json(await this.sendInvoiceEmailUseCase.execute({ invoice: { type: "manual", id: String(req.params.manualInvoiceId) }, emails: body.emails }));
     } catch (err) {
       next(err);
     }

@@ -917,3 +917,7 @@ cuando se implemente, mismo criterio que la lista de arriba:
     Crédito 1435; antes la utilidad del combo salía sin costo y la 1435 solo crecía. La conciliación/regularización de la
     1435 se bloquea para empresas del combo (su inventario vive en Cajapro). Ver `modules/public-api/README.md` y
     `modules/accounting/README.md`.
+59. ~~Factura electrónica: copiar cotización y copias por correo~~ — 2026-12-05. Botón «Facturar» en Cotizaciones y
+    «Copiar de una cotización» en Factura electrónica (de Contapro o leyendo un PDF/foto con IA). Varios correos por
+    cliente (pagaduría, contador...) que reciben PDF + XML de la factura por Resend, con reenvío desde «Facturas
+    emitidas». También el DV del NIT visible y validado en clientes/proveedores. Ver `modules/manual-invoicing/README.md`.

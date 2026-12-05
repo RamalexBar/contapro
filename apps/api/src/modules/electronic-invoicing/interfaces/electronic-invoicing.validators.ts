@@ -27,3 +27,8 @@ export const setElectronicInvoicingProviderSchema = z.object({
     })
     .optional(),
 });
+
+/** Copias de la factura por correo: el formato de cada correo se valida en el caso de uso. */
+export const sendInvoiceEmailSchema = z.object({
+  emails: z.array(z.string().max(254)).min(1).max(10),
+});

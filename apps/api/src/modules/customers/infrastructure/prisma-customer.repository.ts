@@ -9,6 +9,7 @@ function toRecord(row: {
   documentNumber: string;
   name: string;
   email: string | null;
+  additionalEmails: string[];
   phone: string | null;
   address: string | null;
   creditLimit: unknown;
@@ -30,6 +31,7 @@ function toRecord(row: {
     documentNumber: row.documentNumber,
     name: row.name,
     email: row.email,
+    additionalEmails: row.additionalEmails,
     phone: row.phone,
     address: row.address,
     creditLimit: Number(row.creditLimit),
@@ -56,6 +58,7 @@ export class PrismaCustomerRepository implements ICustomerRepository {
         documentNumber: data.documentNumber,
         name: data.name,
         email: data.email,
+        additionalEmails: data.additionalEmails ?? [],
         phone: data.phone,
         address: data.address,
         creditLimit: data.creditLimit ?? 0,
@@ -98,6 +101,12 @@ export class PrismaCustomerRepository implements ICustomerRepository {
     // por tenant.extension.ts, mismo criterio ya aplicado en otros repos de este repo.
     await this.findByIdOrThrow(id);
     const row = await prisma.customer.update({ where: { id }, data: { priceListId } });
+    return toRecord(row);
+  }
+
+  async updateAdditionalEmails(id: string, additionalEmails: string[]): Promise<CustomerRecord> {
+    await this.findByIdOrThrow(id);
+    const row = await prisma.customer.update({ where: { id }, data: { additionalEmails } });
     return toRecord(row);
   }
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -92,6 +93,7 @@ function QuoteSection() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canCreate = useAuthStore((s) => s.hasPermission("quote.create"));
+  const canInvoice = useAuthStore((s) => s.hasPermission("sale.create"));
   const canRead = useAuthStore((s) => s.hasPermission("sale.read"));
 
   const { data: products } = useQuery({ queryKey: ["products"], queryFn: () => listProducts(), enabled: canCreate });
@@ -227,6 +229,15 @@ function QuoteSection() {
                     >
                       Imprimir
                     </Button>
+                    {canInvoice && (
+                      <Link
+                        to={`/manual-invoices?quoteId=${q.id}`}
+                        className="ml-1 inline-flex items-center rounded-md bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-700"
+                        title="Abre Factura electrónica con el cliente y las líneas de esta cotización"
+                      >
+                        Facturar
+                      </Link>
+                    )}
                   </Td>
                 </TableRow>
               ))}

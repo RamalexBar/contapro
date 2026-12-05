@@ -13,3 +13,4 @@ customerRouter.patch(
   requirePermission("customer.manage"),
   customerController.updatePriceList
 );
+customerRouter.patch("/customers/:id/emails", requirePermission("customer.manage"), customerController.updateEmails);

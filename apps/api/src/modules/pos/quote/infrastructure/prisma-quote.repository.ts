@@ -66,9 +66,10 @@ export class PrismaQuoteRepository implements IQuoteRepository {
 
     const [customer, products] = await Promise.all([
       row.customerId ? prisma.customer.findFirst({ where: { id: row.customerId }, select: { name: true } }) : null,
-      prisma.product.findMany({ where: { id: { in: row.items.map((i) => i.productId) } }, select: { id: true, name: true } }),
+      prisma.product.findMany({ where: { id: { in: row.items.map((i) => i.productId) } }, select: { id: true, name: true, taxRate: true } }),
     ]);
     const productName = (productId: string) => products.find((p) => p.id === productId)?.name ?? "(producto no encontrado)";
+    const productTax = (productId: string) => Number(products.find((p) => p.id === productId)?.taxRate ?? 0);
 
     return {
       id: row.id,
@@ -79,9 +80,11 @@ export class PrismaQuoteRepository implements IQuoteRepository {
       createdAt: row.createdAt,
       priceListId: row.priceListId,
       customerName: customer?.name ?? null,
+      customerId: row.customerId,
       items: row.items.map((item) => ({
         productId: item.productId,
         productName: productName(item.productId),
+        taxPercent: productTax(item.productId),
         quantity: Number(item.quantity),
         unitPrice: Number(item.unitPrice),
         discountPercent: Number(item.discountPercent),

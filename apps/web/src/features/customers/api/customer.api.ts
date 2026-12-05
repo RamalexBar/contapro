@@ -5,6 +5,9 @@ export interface CustomerRecord {
   documentType: string;
   documentNumber: string;
   name: string;
+  email: string | null;
+  /** Otros correos que reciben copia de la factura (pagaduria, contador...). */
+  additionalEmails: string[];
   creditLimit: number;
   currentBalance: number;
   isActive: boolean;
@@ -17,6 +20,7 @@ export interface CreateCustomerInput {
   documentNumber: string;
   name: string;
   email?: string;
+  additionalEmails?: string[];
   phone?: string;
   address?: string;
   creditLimit?: number;
@@ -38,4 +42,9 @@ export function createCustomer(input: CreateCustomerInput): Promise<CustomerReco
 
 export function updateCustomerPriceList(id: string, priceListId: string | null): Promise<CustomerRecord> {
   return apiFetch(`/customers/${id}/price-list`, { method: "PATCH", body: { priceListId } });
+}
+
+/** Correos que reciben copia de la factura, ademas del principal. */
+export function updateCustomerEmails(id: string, additionalEmails: string[]): Promise<CustomerRecord> {
+  return apiFetch(`/customers/${id}/emails`, { method: "PATCH", body: { additionalEmails } });
 }

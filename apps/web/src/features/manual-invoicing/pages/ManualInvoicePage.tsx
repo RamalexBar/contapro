@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calculateTax, formatCOP, round2 } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -13,8 +13,19 @@ import { Spinner } from "../../../components/ui/Spinner";
 import { MunicipalitySelect } from "../../../components/ui/MunicipalitySelect";
 import { getCompanyProfile } from "../../company/api/company.api";
 import { listBranches } from "../../inventory/api/branch.api";
-import { createCustomer, listCustomers } from "../../customers/api/customer.api";
-import { createManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, type ManualInvoiceRecord } from "../api/manual-invoicing.api";
+import { createCustomer, listCustomers, updateCustomerEmails } from "../../customers/api/customer.api";
+import { getQuote, listQuotes } from "../../pos/api/notes.api";
+import { useAuthStore } from "../../auth/hooks/useAuthStore";
+import { invalidEmails, parseEmailList } from "../../../lib/email-list";
+import { fileToBase64 } from "../../../lib/file-to-base64";
+import {
+  createManualInvoice,
+  emailManualInvoice,
+  extractQuote,
+  listIssuedManualInvoices,
+  openManualInvoicePdf,
+  type ManualInvoiceRecord,
+} from "../api/manual-invoicing.api";
 import { IssuedManualInvoicesCard } from "../components/IssuedManualInvoicesCard";
 
 interface LineItem {
@@ -73,7 +84,17 @@ export function ManualInvoicePage() {
   const [showAiu, setShowAiu] = useState(false);
   const [aiPercent, setAiPercent] = useState(5);
   const [utilityPercent, setUtilityPercent] = useState(5);
+  // Copias por correo (pagaduria, contador...): el correo principal del cliente la recibe de Factus.
+  const [copyEmails, setCopyEmails] = useState("");
+  const [rememberCopyEmails, setRememberCopyEmails] = useState(true);
+  const [emailOutcome, setEmailOutcome] = useState<{ sentTo: string[] } | { error: string } | null>(null);
+  // Cotizacion copiada: de donde vino y que avisos dejo la lectura con IA.
+  const [quoteSource, setQuoteSource] = useState<{ label: string; warnings: string[] } | null>(null);
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canManageCustomers = useAuthStore((s) => s.hasPermission("customer.manage"));
   const queryClient = useQueryClient();
+  const { data: quotes } = useQuery({ queryKey: ["quotes"], queryFn: listQuotes, enabled: profile?.complete });
   // Mismo query que «Facturas emitidas»: de ahi se toma la observacion de la ultima factura.
   const { data: issued } = useQuery({ queryKey: ["manual-invoices"], queryFn: listIssuedManualInvoices, enabled: profile?.complete });
   const isNewCustomer = customerId === NEW_CUSTOMER;
@@ -92,6 +113,82 @@ export function ManualInvoicePage() {
     const last = issued?.data.find((r) => r.observation);
     if (last?.observation) setObservation(last.observation);
   }, [issued, observationTouched]);
+
+  /** Elige el cliente y precarga sus correos de copia. */
+  function selectCustomer(id: string) {
+    setCustomerId(id);
+    const customer = customers?.data.find((c) => c.id === id);
+    setCopyEmails(customer?.additionalEmails.join(", ") ?? "");
+  }
+
+  /** Reemplaza las lineas de la factura por las de una cotizacion. */
+  function loadLines(items: LineItem[]) {
+    setLines(items.length > 0 ? items : [{ ...EMPTY_LINE }]);
+    setShowAiu(false);
+    setInvoice(null);
+    setEmailOutcome(null);
+  }
+
+  const copyQuoteMutation = useMutation({
+    mutationFn: getQuote,
+    onSuccess: (quote) => {
+      loadLines(
+        quote.items.map((i) => ({
+          description: i.productName,
+          quantity: i.quantity,
+          // El descuento de la cotizacion queda dentro del valor unitario.
+          unitPrice: round2(i.unitPrice * (1 - i.discountPercent / 100)),
+          taxPercent: i.taxPercent,
+        }))
+      );
+      if (quote.customerId) selectCustomer(quote.customerId);
+      setQuoteSource({ label: `Cotización de Contapro del ${quote.createdAt.slice(0, 10)}${quote.customerName ? ` para ${quote.customerName}` : ""}`, warnings: [] });
+    },
+  });
+
+  // «Facturar» desde Cotizaciones llega con ?quoteId=...: se copia una sola vez y se limpia la URL.
+  useEffect(() => {
+    const quoteId = searchParams.get("quoteId");
+    if (!quoteId || !customers) return;
+    setSearchParams({}, { replace: true });
+    copyQuoteMutation.mutate(quoteId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, customers]);
+
+  const extractMutation = useMutation({
+    mutationFn: async (file: File) => extractQuote(await fileToBase64(file), file.type),
+    onSuccess: ({ extracted, matchedCustomer }, file) => {
+      loadLines(
+        extracted.items
+          .filter((i) => i.description.trim())
+          .map((i) => ({ description: i.description, quantity: i.quantity ?? 1, unitPrice: i.unitPrice ?? 0, taxPercent: i.taxPercent ?? 19 }))
+      );
+      const warnings = [...extracted.warnings];
+      if (matchedCustomer) {
+        selectCustomer(matchedCustomer.id);
+      } else if (extracted.customerDocument || extracted.customerName) {
+        // Cliente que no existe en Contapro: se abre «+ Nuevo cliente» con lo que se leyo.
+        setCustomerId(NEW_CUSTOMER);
+        setCopyEmails("");
+        setNewCustomer({
+          ...EMPTY_NEW_CUSTOMER,
+          documentType: extracted.customerDocument && extracted.customerDocument.length >= 9 ? "NIT" : "CC",
+          documentNumber: extracted.customerDocument ?? "",
+          name: extracted.customerName ?? "",
+        });
+        warnings.push("El cliente no está creado en Contapro: complete sus datos en «Nuevo cliente» (municipio y correo).");
+      }
+      if (extracted.observation) {
+        setObservationTouched(true);
+        setObservation(extracted.observation.slice(0, 250));
+      }
+      if (extracted.items.some((i) => i.taxPercent === null)) warnings.push("Algunas líneas no decían el IVA: quedaron en 19 %, revíselas.");
+      setQuoteSource({ label: `Cotización leída de «${file.name}»${extracted.quoteNumber ? ` (N.º ${extracted.quoteNumber})` : ""}`, warnings });
+    },
+  });
+
+  const copyEmailList = parseEmailList(copyEmails);
+  const badCopyEmails = invalidEmails(copyEmailList);
 
   // A credito solo con cliente (queda en Cuentas por cobrar a su nombre).
   useEffect(() => {
@@ -112,12 +209,17 @@ export function ManualInvoicePage() {
           documentNumber: newCustomer.documentNumber.replace(/[.\s]/g, ""),
           name: newCustomer.name.trim(),
           email: newCustomer.email.trim() || undefined,
+          additionalEmails: copyEmailList.length > 0 ? copyEmailList : undefined,
           municipalityCode: newCustomer.municipalityCode,
         });
         queryClient.invalidateQueries({ queryKey: ["customers"] });
         buyerId = created.id;
+      } else if (selectedCustomer && rememberCopyEmails && canManageCustomers && copyEmailList.join(",") !== selectedCustomer.additionalEmails.join(",")) {
+        // Recordar los correos de copia para la proxima factura a este cliente.
+        await updateCustomerEmails(selectedCustomer.id, copyEmailList);
+        queryClient.invalidateQueries({ queryKey: ["customers"] });
       }
-      return createManualInvoice({
+      const created = await createManualInvoice({
         branchId,
         customerId: buyerId,
         paymentForm,
@@ -128,9 +230,18 @@ export function ManualInvoicePage() {
           .filter((l) => l.description.trim())
           .map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, taxPercent: l.taxPercent })),
       });
+      // Las copias se envian despues: si fallan, la factura ya quedo emitida y se puede reenviar desde «Facturas emitidas».
+      let outcome: { sentTo: string[] } | { error: string } | null = null;
+      if (copyEmailList.length > 0) {
+        outcome = await emailManualInvoice(created.id, copyEmailList).catch((err: Error) => ({ error: err.message }));
+      }
+      return { created, outcome };
     },
-    onSuccess: (result) => {
+    onSuccess: ({ created: result, outcome }) => {
       setInvoice(result);
+      setEmailOutcome(outcome);
+      setQuoteSource(null);
+      setCopyEmails("");
       queryClient.invalidateQueries({ queryKey: ["manual-invoices"] });
       setLines([{ ...EMPTY_LINE }]);
       setCustomerId("");
@@ -183,6 +294,69 @@ export function ManualInvoicePage() {
         venta ni el catálogo de inventario.
       </p>
 
+      <Card title="Copiar de una cotización (opcional)" className="mb-4 max-w-3xl">
+        <p className="mb-3 text-sm text-slate-500">
+          Para no volver a escribir todo: traiga las líneas y el cliente de una cotización. Después revise y pulse «Crear factura».
+        </p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Select label="Cotización hecha en Contapro" value={selectedQuoteId} onChange={(e) => setSelectedQuoteId(e.target.value)}>
+              <option value="">Elija una cotización</option>
+              {quotes?.data.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.createdAt.slice(0, 10)} · {formatCOP(q.total)}
+                </option>
+              ))}
+            </Select>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              disabled={!selectedQuoteId}
+              loading={copyQuoteMutation.isPending}
+              onClick={() => copyQuoteMutation.mutate(selectedQuoteId)}
+            >
+              Copiar a la factura
+            </Button>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Cotización en PDF o foto (desde el computador)</span>
+            <input
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              disabled={extractMutation.isPending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) extractMutation.mutate(file);
+                e.target.value = "";
+              }}
+              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
+            />
+            <span className="mt-1 block text-xs text-slate-400">
+              {extractMutation.isPending ? "Leyendo la cotización con IA, puede tardar unos segundos…" : "Contapro lee las líneas con IA. Revise los valores antes de facturar."}
+            </span>
+          </label>
+        </div>
+        {(copyQuoteMutation.isError || extractMutation.isError) && (
+          <Alert tone="danger" className="mt-3">
+            {((copyQuoteMutation.error ?? extractMutation.error) as Error).message}
+          </Alert>
+        )}
+        {quoteSource && (
+          <Alert tone="info" className="mt-3">
+            <p>Copiado: {quoteSource.label}. Revise las líneas abajo.</p>
+            {quoteSource.warnings.length > 0 && (
+              <ul className="mt-1 list-disc pl-5 text-xs">
+                {quoteSource.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </Alert>
+        )}
+      </Card>
+
       <Card title="Nueva factura" className="max-w-3xl">
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Select label="Sucursal" value={branchId} onChange={(e) => setBranchId(e.target.value)} required>
@@ -193,7 +367,7 @@ export function ManualInvoicePage() {
               </option>
             ))}
           </Select>
-          <Select label="Cliente (opcional)" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+          <Select label="Cliente (opcional)" value={customerId} onChange={(e) => selectCustomer(e.target.value)}>
             <option value="">Consumidor final</option>
             <option value={NEW_CUSTOMER}>+ Nuevo cliente</option>
             {customers?.data.map((c) => (
@@ -266,6 +440,31 @@ export function ManualInvoicePage() {
             />
             <span className="mt-1 block text-xs text-slate-400">Se recuerda para la próxima factura. {observation.length}/250</span>
           </label>
+          {customerId && (
+            <div className="sm:col-span-2">
+              <Input
+                label="Enviar copia a otros correos (opcional)"
+                value={copyEmails}
+                onChange={(e) => setCopyEmails(e.target.value)}
+                placeholder="ej. pagaduria@cliente.co, contador@cliente.co"
+              />
+              <span className="mt-1 block text-xs text-slate-500">
+                Separe los correos con comas. Les llega el PDF y el XML de la factura.{" "}
+                {isNewCustomer
+                  ? "El correo de arriba la recibe al emitirla."
+                  : selectedCustomer?.email
+                    ? `El correo principal (${selectedCustomer.email}) la recibe siempre.`
+                    : "Este cliente no tiene correo principal."}
+              </span>
+              {badCopyEmails.length > 0 && <span className="mt-1 block text-xs text-danger-600">Revise: {badCopyEmails.join(", ")}</span>}
+              {selectedCustomer && canManageCustomers && (
+                <label className="mt-1 flex items-center gap-2 text-xs text-slate-600">
+                  <input type="checkbox" className="h-4 w-4 rounded border-slate-300" checked={rememberCopyEmails} onChange={(e) => setRememberCopyEmails(e.target.checked)} />
+                  Recordar estos correos para las próximas facturas de este cliente
+                </label>
+              )}
+            </div>
+          )}
         </div>
         <p className="text-xs text-slate-500">
           La factura se contabiliza (ingreso e IVA). A crédito queda en Cuentas por cobrar hasta que se abone; de contado
@@ -374,6 +573,7 @@ export function ManualInvoicePage() {
             lines.every((l) => !l.description.trim()) ||
             (paymentForm === "CREDIT" && !customerId) ||
             customerMissingMunicipality ||
+            badCopyEmails.length > 0 ||
             (isNewCustomer && (!newCustomer.documentNumber.trim() || !newCustomer.name.trim() || !newCustomer.municipalityCode))
           }
           onClick={() => createMutation.mutate()}
@@ -390,6 +590,16 @@ export function ManualInvoicePage() {
         {invoice && (
           <div className="mt-4">
             <Alert tone="success">Factura creada por {formatCOP(invoice.total)}.</Alert>
+            {emailOutcome && "sentTo" in emailOutcome && (
+              <Alert tone="success" className="mt-2">
+                Copia enviada a {emailOutcome.sentTo.join(", ")}.
+              </Alert>
+            )}
+            {emailOutcome && "error" in emailOutcome && (
+              <Alert tone="warning" className="mt-2">
+                La factura quedó emitida, pero no se pudo enviar la copia por correo: {emailOutcome.error}. Puede reenviarla desde «Facturas emitidas».
+              </Alert>
+            )}
             <Button
               variant="secondary"
               className="mt-2"

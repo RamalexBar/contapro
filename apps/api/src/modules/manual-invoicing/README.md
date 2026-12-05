@@ -95,3 +95,28 @@ Pedido de TecniNacional (obras de construcción), a partir de sus facturas FE 55
   DIAN como excluidas, igual que el resto de líneas al 0 %.
 
 **Limitación:** de contado por transferencia se contabiliza contra Caja (no se elige cuenta bancaria).
+
+## Copiar de una cotización y copias por correo (2026-12-05)
+
+Pedido de TecniNacional: no volver a escribir la cotización en la factura, y que la factura llegue también a
+pagaduría, contador, etc.
+
+- **Cotización de Contapro → factura.** `GET /quotes/:id` ahora trae `customerId` y el IVA de cada producto
+  (`taxPercent`, de `Product.taxRate`). En Cotizaciones, el botón «Facturar» abre Factura electrónica con
+  `?quoteId=`; también se puede elegir la cotización arriba en Factura electrónica («Copiar a la factura»). Las
+  líneas quedan con el nombre del producto, la cantidad, el valor unitario con el descuento ya aplicado y el IVA.
+  Solo copia: la cotización no cambia de estado y se puede facturar más de una vez.
+- **Cotización en PDF o foto → factura.** `POST /manual-invoices/extract-quote` (mismo cuerpo que la lectura de
+  facturas de compra: `fileBase64` + `mediaType`), `ExtractQuoteUseCase` + `ClaudeQuoteExtractionService`. Devuelve
+  las líneas, el cliente (si existe en Contapro con el mismo documento, con o sin DV) y observaciones. Si el
+  cliente no existe se abre «+ Nuevo cliente» con lo leído. Nunca emite: el usuario revisa y pulsa «Crear factura».
+  **No probado con una cotización real**: la llave local de Anthropic no tiene saldo; se verificó que el endpoint
+  responde el error amigable de IA no disponible.
+- **Copias por correo.** `Customer.additionalEmails` (migración `20261205150000_customer_additional_emails`),
+  `PATCH /customers/:id/emails` y el campo «Enviar copia a otros correos» en la factura (se precarga con los del
+  cliente y, si se deja marcado, los recuerda). Tras emitir, la pantalla llama
+  `POST /electronic-invoicing/manual-invoices/:id/email` (`SendInvoiceEmailUseCase`, Resend): PDF (RIDE) + XML
+  firmado, `reply_to` = correo de la empresa, auditado (`ELECTRONIC_INVOICE_EMAILED` / `_EMAIL_FAILED`). Solo
+  facturas aceptadas. Si el envío falla la factura ya quedó emitida: botón «Correo» en «Facturas emitidas» para
+  reenviar a cualquier dirección. El correo principal del cliente lo sigue enviando Factus al emitir.
+  Verificado en vivo local hasta la llamada a Resend (la llave local está vacía); no se envió un correo real.

@@ -52,6 +52,7 @@ class FakeCustomerRepository implements Partial<ICustomerRepository> {
       dianCountryId: null,
       dianCityId: null,
       dianPostalCode: null,
+      additionalEmails: [],
     };
     this.customers.push(record);
     return record;
@@ -109,6 +110,7 @@ describe("RegisterExternalElectronicInvoiceUseCase", () => {
       dianCountryId: null,
       dianCityId: null,
       dianPostalCode: null,
+      additionalEmails: [],
     });
     const createManualInvoice = { execute: vi.fn().mockResolvedValue({ id: "inv-1" }) } as unknown as CreateManualInvoiceUseCase;
     const getElectronicInvoice = {

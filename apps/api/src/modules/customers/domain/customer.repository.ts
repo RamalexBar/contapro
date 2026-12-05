@@ -3,6 +3,8 @@ export interface CreateCustomerData {
   documentNumber: string;
   name: string;
   email?: string;
+  /** Copias de la factura (pagaduria, contador...). */
+  additionalEmails?: string[];
   phone?: string;
   address?: string;
   creditLimit?: number;
@@ -35,6 +37,8 @@ export interface CustomerRecord {
   // ningun caso de uso lo leia -- necesario para el checkout Wompi (customerEmail) y los
   // recordatorios de cobro.
   email: string | null;
+  /** Otros correos que reciben copia de la factura (pagaduria, contador...). */
+  additionalEmails: string[];
   // Item 41 de docs/ALCANCE.md (envio de documentos por WhatsApp): se guarda desde el alta pero
   // hasta este item ningun caso de uso lo leia -- mismo patron que email arriba.
   phone: string | null;
@@ -65,4 +69,6 @@ export interface ICustomerRepository {
   /** Endpoint angosto de un solo campo (`PATCH /customers/:id/price-list`) -- el modulo
    * `customers` no tiene edicion general hoy, mismo criterio que `PATCH /products/:id/price`. */
   updatePriceList(id: string, priceListId: string | null): Promise<CustomerRecord>;
+  /** `PATCH /customers/:id/emails`: correos que reciben copia de la factura. */
+  updateAdditionalEmails(id: string, additionalEmails: string[]): Promise<CustomerRecord>;
 }

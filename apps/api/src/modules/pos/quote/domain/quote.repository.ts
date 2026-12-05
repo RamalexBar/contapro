@@ -28,6 +28,8 @@ export interface QuoteRecord {
 export interface QuoteItemDetail {
   productId: string;
   productName: string;
+  /** IVA % del producto (Product.taxRate), para pasar la cotizacion a factura. */
+  taxPercent: number;
   quantity: number;
   unitPrice: number;
   discountPercent: number;
@@ -35,6 +37,7 @@ export interface QuoteItemDetail {
 }
 
 export interface QuoteDetail extends QuoteRecord {
+  customerId: string | null;
   customerName: string | null;
   items: QuoteItemDetail[];
 }

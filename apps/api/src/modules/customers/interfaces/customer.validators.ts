@@ -5,6 +5,7 @@ export const createCustomerSchema = z.object({
   documentNumber: z.string().min(3),
   name: z.string().min(2),
   email: z.string().email().optional(),
+  additionalEmails: z.array(z.string().trim().email()).max(9).optional(),
   phone: z.string().optional(),
   address: z.string().optional(),
   creditLimit: z.number().nonnegative().optional(),
@@ -24,4 +25,9 @@ export const createCustomerSchema = z.object({
 
 export const updateCustomerPriceListSchema = z.object({
   priceListId: z.string().uuid().nullable(),
+});
+
+/** Correos que reciben copia de la factura (pagaduria, contador...), ademas del principal. */
+export const updateCustomerEmailsSchema = z.object({
+  additionalEmails: z.array(z.string().trim().email()).max(9),
 });

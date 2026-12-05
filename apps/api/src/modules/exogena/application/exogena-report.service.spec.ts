@@ -56,6 +56,7 @@ const CUSTOMER: CustomerRecord = {
   dianCountryId: null,
   dianCityId: null,
   dianPostalCode: null,
+  additionalEmails: [],
 };
 
 class FakeCustomerRepository implements Partial<ICustomerRepository> {
