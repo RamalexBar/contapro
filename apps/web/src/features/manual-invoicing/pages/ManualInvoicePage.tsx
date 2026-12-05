@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -254,6 +254,36 @@ export function ManualInvoicePage() {
 
   const pdfMutation = useMutation({ mutationFn: openManualInvoicePdf });
 
+  // Por qué no se puede crear todavía (antes el botón solo se veía gris, sin explicación).
+  const createBlockReason = !branchId
+    ? "Elija la sucursal."
+    : lines.every((l) => !l.description.trim())
+      ? "Agregue al menos una línea con descripción."
+      : paymentForm === "CREDIT" && !customerId
+        ? "Una factura a crédito necesita un cliente."
+        : customerMissingMunicipality
+          ? "Al cliente le falta el municipio: complételo en Clientes."
+          : badCopyEmails.length > 0
+            ? `Revise los correos de copia: ${badCopyEmails.join(", ")}.`
+            : isNewCustomer && (!newCustomer.documentNumber.trim() || !newCustomer.name.trim() || !newCustomer.municipalityCode)
+              ? "Complete el documento, el nombre y el municipio del cliente nuevo."
+              : null;
+
+  // Tras crear, el resultado queda al final de un formulario largo: se lleva la vista hasta él.
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (invoice || createMutation.isError) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [invoice, createMutation.isError]);
+
+  const createButton = (className: string) => (
+    <>
+      <Button className={className} loading={createMutation.isPending} disabled={createBlockReason !== null} onClick={() => createMutation.mutate()}>
+        Crear factura
+      </Button>
+      {createBlockReason && <p className="mt-1 text-xs text-slate-500">{createBlockReason}</p>}
+    </>
+  );
+
   function updateLine(index: number, patch: Partial<LineItem>) {
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)));
   }
@@ -353,6 +383,8 @@ export function ManualInvoicePage() {
                 ))}
               </ul>
             )}
+            <p className="mt-2 text-xs">Si todo está bien, puede crearla de una vez:</p>
+            {createButton("mt-1")}
           </Alert>
         )}
       </Card>
@@ -565,22 +597,9 @@ export function ManualInvoicePage() {
           <p className="font-semibold">Total: {formatCOP(total)}</p>
         </div>
 
-        <Button
-          className="mt-4"
-          loading={createMutation.isPending}
-          disabled={
-            !branchId ||
-            lines.every((l) => !l.description.trim()) ||
-            (paymentForm === "CREDIT" && !customerId) ||
-            customerMissingMunicipality ||
-            badCopyEmails.length > 0 ||
-            (isNewCustomer && (!newCustomer.documentNumber.trim() || !newCustomer.name.trim() || !newCustomer.municipalityCode))
-          }
-          onClick={() => createMutation.mutate()}
-        >
-          Crear factura
-        </Button>
+        {createButton("mt-4")}
 
+        <div ref={resultRef} />
         {createMutation.isError && (
           <Alert tone="danger" className="mt-2">
             {(createMutation.error as Error).message}
