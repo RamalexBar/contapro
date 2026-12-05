@@ -67,6 +67,8 @@ export const createPurchaseSchema = z
     currency: z.string().length(3).toUpperCase().default("COP"),
     exchangeRate: z.number().positive().default(1),
     items: z.array(purchaseItemSchema).max(500).optional(),
+    // Servicio o gasto (no mercancia): la compra se contabiliza a la cuenta de esta categoria de gasto.
+    expenseCategoryId: z.string().uuid().optional(),
   })
   .refine((v) => v.currency === "COP" || v.exchangeRate !== 1, {
     message: "Debes indicar la tasa de cambio (TRM) cuando la moneda no es COP",

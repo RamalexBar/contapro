@@ -268,3 +268,12 @@ lo mismo en la vista previa (`previewPurchaseWithholding`).
 Registrar compra: el boton decia solo "Total: $..." y quedaba arriba de las retenciones, asi que no
 parecia un boton de guardar. Ahora dice "Registrar compra", va al final (despues de las retenciones) y
 explica por que esta deshabilitado (TRM, producto incompleto o productos que no suman el subtotal).
+
+## Compra de servicios desde la web (2026-12-05)
+
+En «Registrar compra» la casilla «Es un servicio o gasto, no mercancía» manda `expenseCategoryId`
+(categoría de Gastos). El controlador la resuelve a `destinationAccount` (la cuenta PUC de la
+categoría), ya soportado por `CreatePurchaseUseCase`/`PostPurchaseJournalEntryUseCase` desde la API
+pública: débito a la cuenta de gasto en vez de 1435, IVA descontable, crédito a Proveedores y cuenta
+por pagar normal (con retenciones). Sin productos de inventario. Pensado para contratos AIU,
+honorarios, mantenimiento. Verificado en vivo (5195 / 2408 / 2205 + CxP).

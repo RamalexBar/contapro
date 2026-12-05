@@ -22,7 +22,8 @@ import { basePrisma } from "@erp/database";
 import { prisma } from "../../../shared/prisma/prisma-client";
 import { formatCOP } from "@erp/shared-utils";
 import { getTenantContext } from "../../../shared/context/request-context";
-import { NotFoundError } from "../../../shared/errors/app-error";
+import { NotFoundError, ValidationError } from "../../../shared/errors/app-error";
+import type { IExpenseCategoryRepository } from "../../expenses/domain/expense-category.repository";
 import { renderSimpleDocumentPdf } from "../../../shared/pdf/simple-document-renderer";
 import {
   createPurchaseOrderSchema,
@@ -53,7 +54,8 @@ export class SuppliersController {
     private readonly extractPurchaseInvoiceUseCase: ExtractPurchaseInvoiceUseCase,
     private readonly supplierRepo: ISupplierRepository,
     private readonly accountPayableRepo: IAccountPayableRepository,
-    private readonly updateSupplierUseCase: UpdateSupplierUseCase
+    private readonly updateSupplierUseCase: UpdateSupplierUseCase,
+    private readonly expenseCategoryRepo?: IExpenseCategoryRepository
   ) {}
 
   private async getCompanyOrThrow() {
@@ -91,8 +93,16 @@ export class SuppliersController {
 
   createPurchase = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const body = createPurchaseSchema.parse(req.body);
-      res.status(201).json(await this.createPurchaseUseCase.execute(body));
+      const { expenseCategoryId, ...body } = createPurchaseSchema.parse(req.body);
+      // Compra de un servicio (ej. contrato AIU, honorarios): se debita la cuenta de gasto de la
+      // categoria elegida en vez de 1435 Inventarios. El caso de uso rechaza si ademas trae productos.
+      let destinationAccount: { code: string; name: string } | undefined;
+      if (expenseCategoryId) {
+        const category = await this.expenseCategoryRepo!.findByIdOrThrow(expenseCategoryId);
+        if (!category.isActive) throw new ValidationError(`La categoria de gasto ${category.name} esta inactiva`);
+        destinationAccount = { code: category.accountCode, name: category.name };
+      }
+      res.status(201).json(await this.createPurchaseUseCase.execute({ ...body, destinationAccount }));
     } catch (err) {
       next(err);
     }

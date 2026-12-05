@@ -38,6 +38,7 @@ import { CancelPurchaseUseCase } from "./application/use-cases/cancel-purchase.u
 import { ExtractPurchaseInvoiceUseCase } from "./application/use-cases/extract-purchase-invoice.use-case";
 import { ClaudeInvoiceExtractionService } from "./infrastructure/claude-invoice-extraction.service";
 import { SuppliersController } from "./interfaces/suppliers.controller";
+import { expenseCategoryRepo } from "../expenses/expenses.container";
 
 const supplierRepo = new PrismaSupplierRepository();
 const invoiceExtractionService = new ClaudeInvoiceExtractionService();
@@ -100,5 +101,6 @@ export const suppliersController = new SuppliersController(
   new ExtractPurchaseInvoiceUseCase(invoiceExtractionService, supplierRepo, productRepo),
   supplierRepo,
   accountPayableRepo,
-  new UpdateSupplierUseCase(supplierRepo, auditService)
+  new UpdateSupplierUseCase(supplierRepo, auditService),
+  expenseCategoryRepo
 );

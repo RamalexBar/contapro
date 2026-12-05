@@ -73,6 +73,8 @@ export interface CreatePurchaseInput {
   exchangeRate?: number;
   /** Renglones que entran al inventario con la compra -- sin esto, la compra solo se contabiliza. */
   items?: PurchaseItemInput[];
+  /** Servicio o gasto: se contabiliza a la cuenta de esta categoria de gasto, no a Inventarios. */
+  expenseCategoryId?: string;
 }
 
 export interface PurchaseItemInput {

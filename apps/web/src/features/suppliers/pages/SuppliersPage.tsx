@@ -15,6 +15,7 @@ import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
+import { listExpenseCategories } from "../../expenses/api/expense.api";
 import {
   cancelPurchase,
   createPurchase,
@@ -315,6 +316,11 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   // Renglones que entran al inventario con la compra (ver PurchaseItemsEditor) -- vacio = solo contabiliza.
   const [lines, setLines] = useState<PurchaseLine[]>([]);
   const [registeredMessage, setRegisteredMessage] = useState("");
+  // Compra de un servicio (contrato AIU, honorarios, mantenimiento...): va a una cuenta de gasto, sin inventario.
+  const [isService, setIsService] = useState(false);
+  const [expenseCategoryId, setExpenseCategoryId] = useState("");
+  const { data: expenseCategories } = useQuery({ queryKey: ["expense-categories"], queryFn: listExpenseCategories, enabled: isService });
+  const activeExpenseCategories = expenseCategories?.data.filter((c) => c.isActive) ?? [];
 
   const extractMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -364,12 +370,14 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   });
   const retentionTotal = round2(withholdingPreview.reduce((sum, p) => sum + p.amount, 0));
   const netTotal = round2(total - retentionTotal);
-  const linesIncomplete = lines.some((l) => lineProblem(l) !== null);
-  const linesOff = lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
+  const linesIncomplete = !isService && lines.some((l) => lineProblem(l) !== null);
+  const linesOff = !isService && lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
   // Por que el boton de registrar esta deshabilitado (antes solo se veia gris, sin explicacion).
   const submitBlockReason =
     form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
       ? "Falta la TRM de la moneda."
+      : isService && !expenseCategoryId
+        ? "Elija la cuenta de gasto del servicio."
       : linesIncomplete
         ? "Hay un producto incompleto en «Productos que entran al inventario»: complételo o quítelo."
         : linesOff
@@ -388,7 +396,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
         dueDate: form.dueDate,
         withholdings,
         ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
-        ...(lines.length > 0 ? { items: linesToItems(lines) } : {}),
+        ...(isService ? { expenseCategoryId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
       }),
     onSuccess: (purchase) => {
       queryClient.invalidateQueries({ queryKey: ["purchases"] });
@@ -401,13 +409,15 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
       setRegisteredMessage(
         (purchase.goodsReceiptId
           ? `Compra ${purchase.invoiceNumber} registrada y contabilizada. ${lines.length === 1 ? "1 producto entro" : `${lines.length} productos entraron`} al inventario${created > 0 ? ` (${created === 1 ? "1 nuevo" : `${created} nuevos`})` : ""}.`
-          : `Compra ${purchase.invoiceNumber} registrada y contabilizada (sin movimiento de inventario).`) +
+          : `Compra ${purchase.invoiceNumber} registrada y contabilizada${isService ? " como servicio, a la cuenta de gasto elegida" : " (sin movimiento de inventario)"}.`) +
           (purchase.skippedWithholdings.length > 0 ? ` No se practicaron: ${purchase.skippedWithholdings.join("; ")}.` : "")
       );
       setLines([]);
       setForm({ supplierId: "", invoiceNumber: "", subtotal: "", taxTotal: "", dueDate: todayStr(), currency: "COP", exchangeRate: "" });
       setTaxPercentHelper("");
       setWithholdings([]);
+      setIsService(false);
+      setExpenseCategoryId("");
       setExtractResult(null);
     },
   });
@@ -542,17 +552,49 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
               required
             />
           )}
-          <div className="col-span-2 sm:col-span-6">
-            <PurchaseItemsEditor
-              lines={lines}
-              onChange={setLines}
-              subtotal={Number(form.subtotal) || 0}
-              onUseAsSubtotal={(value) => {
-                setTaxPercentHelper("");
-                setForm((prev) => ({ ...prev, subtotal: String(value) }));
-              }}
-            />
+          <div className="col-span-2 rounded-lg border border-slate-200 p-3 sm:col-span-6">
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300"
+                checked={isService}
+                onChange={(e) => {
+                  setIsService(e.target.checked);
+                  if (e.target.checked) setLines([]);
+                }}
+              />
+              Es un servicio o gasto, no mercancía (contrato AIU, honorarios, mantenimiento, arriendo...)
+            </label>
+            {isService && (
+              <div className="mt-2">
+                <Select value={expenseCategoryId} onChange={(e) => setExpenseCategoryId(e.target.value)}>
+                  <option value="">Elija la cuenta de gasto...</option>
+                  {activeExpenseCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.accountCode} · {c.name}
+                    </option>
+                  ))}
+                </Select>
+                <p className="mt-1 text-xs text-slate-500">
+                  No entra nada al inventario: el subtotal va a esta cuenta, el IVA a descontable y el saldo queda en Cuentas por pagar. Si no
+                  aparece la cuenta que necesita, créela en Gastos → Categorías.
+                </p>
+              </div>
+            )}
           </div>
+          {!isService && (
+            <div className="col-span-2 sm:col-span-6">
+              <PurchaseItemsEditor
+                lines={lines}
+                onChange={setLines}
+                subtotal={Number(form.subtotal) || 0}
+                onUseAsSubtotal={(value) => {
+                  setTaxPercentHelper("");
+                  setForm((prev) => ({ ...prev, subtotal: String(value) }));
+                }}
+              />
+            </div>
+          )}
           <p className="col-span-2 text-sm text-slate-500 sm:col-span-4">
             Subtotal: {formatCOP(Number(form.subtotal) || 0)} · IVA: {formatCOP(Number(form.taxTotal) || 0)} ·{" "}
             <span className="font-semibold text-slate-700">Total: {formatCOP(total)}</span>
