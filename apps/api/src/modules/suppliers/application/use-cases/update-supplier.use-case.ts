@@ -1,4 +1,5 @@
 import type { AuditService } from "../../../audit/application/audit.service";
+import { normalizeNitForStorage } from "../../../../shared/normalize-nit";
 import type { ISupplierRepository, SupplierRecord, UpdateSupplierData } from "../../domain/supplier.repository";
 
 /** Corregir los datos de un proveedor (tipo de documento, municipio, declarante...): la exogena y el
@@ -8,6 +9,9 @@ export class UpdateSupplierUseCase {
 
   async execute(id: string, data: UpdateSupplierData): Promise<SupplierRecord> {
     const before = await this.repo.findByIdOrThrow(id);
+    if (data.nit !== undefined) {
+      data = { ...data, nit: normalizeNitForStorage(data.documentType ?? before.documentType, data.nit) };
+    }
     const supplier = await this.repo.update(id, data);
     const changed = (Object.keys(data) as Array<keyof UpdateSupplierData>).filter(
       (key) => data[key] !== undefined && data[key] !== before[key as keyof SupplierRecord]

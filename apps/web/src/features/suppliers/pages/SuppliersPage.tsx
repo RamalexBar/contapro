@@ -1,4 +1,5 @@
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
+import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calculateTax, formatCOP, formatCurrency, round2 } from "@erp/shared-utils";
@@ -156,7 +157,15 @@ function SuppliersSection() {
             <option value="CC">CC</option>
             <option value="CE">CE</option>
           </Select>
-          <Input placeholder="NIT / documento" value={form.nit} onChange={(e) => setForm({ ...form, nit: e.target.value })} required />
+          <div>
+            <Input
+              placeholder={form.documentType === "NIT" ? "NIT (sin dígito de verificación)" : "Número de documento"}
+              value={form.nit}
+              onChange={(e) => setForm({ ...form, nit: e.target.value })}
+              required
+            />
+            <NitCheckDigitHint value={form.nit} documentType={form.documentType} />
+          </div>
           <Input placeholder="Contacto" value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
           <Input placeholder="Telefono" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           <Input placeholder="Correo" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />

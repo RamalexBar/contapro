@@ -20,6 +20,31 @@ export function isValidNit(nitWithDv: string): boolean {
   return calculateNitCheckDigit(nit) === Number(dv);
 }
 
+export interface NitInput {
+  /** Solo los numeros del NIT, sin DV, puntos ni espacios. */
+  base: string;
+  /** DV calculado con el algoritmo DIAN. */
+  checkDigit: number;
+  /** DV que se escribio despues del guion, o null si no se escribio. */
+  writtenCheckDigit: number | null;
+}
+
+/**
+ * Separa lo que se escribio en una casilla de NIT: "900.438.286-5" -> base "900438286", DV calculado 5
+ * y DV escrito 5. Sin guion, writtenCheckDigit es null. Devuelve null si no hay numeros.
+ */
+export function parseNitInput(value: string): NitInput | null {
+  const trimmed = value.trim();
+  const match = /^(.*?)-\s*(\d)\s*$/.exec(trimmed);
+  const base = (match ? match[1]! : trimmed).replace(/\D/g, "");
+  if (!base) return null;
+  return {
+    base,
+    checkDigit: calculateNitCheckDigit(base),
+    writtenCheckDigit: match ? Number(match[2]) : null,
+  };
+}
+
 export function isValidCedula(value: string): boolean {
   const clean = value.replace(/\D/g, "");
   return clean.length >= 6 && clean.length <= 10;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -95,12 +96,15 @@ export function CustomerListPage() {
               <option value="CE">Cédula de extranjería</option>
               <option value="PASSPORT">Pasaporte</option>
             </Select>
-            <Input
-              placeholder={form.documentType === "NIT" ? "NIT (con o sin dígito de verificación)" : "Número de documento"}
-              value={form.documentNumber}
-              onChange={(e) => setForm({ ...form, documentNumber: e.target.value })}
-              required
-            />
+            <div>
+              <Input
+                placeholder={form.documentType === "NIT" ? "NIT (sin dígito de verificación)" : "Número de documento"}
+                value={form.documentNumber}
+                onChange={(e) => setForm({ ...form, documentNumber: e.target.value })}
+                required
+              />
+              <NitCheckDigitHint value={form.documentNumber} documentType={form.documentType} />
+            </div>
             <Input
               placeholder="Nombre"
               value={form.name}

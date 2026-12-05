@@ -1,9 +1,16 @@
 import { basePrisma } from "@erp/database";
+import { parseNitInput } from "@erp/shared-utils";
 import { prisma } from "../../../shared/prisma/prisma-client";
 import { getTenantContext } from "../../../shared/context/request-context";
 import type { ExogenaPayrollData, ExogenaPurchase, ExogenaYearData, IExogenaDataReader, CertificateIssuer } from "../domain/exogena-data.reader";
 
 const n = (value: unknown) => Number(value ?? 0);
+
+/** NIT sin DV ni puntos para la exogena (los guardados antes como "900438286-5" salen "900438286"). */
+function exogenaDocumentNumber(documentType: string, value: string): string {
+  if (documentType !== "NIT") return value.trim();
+  return parseNitInput(value)?.base ?? value.trim();
+}
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** Ventas que cuentan como ingreso (las anuladas no; las devueltas si, y su devolucion resta aparte). */
@@ -138,8 +145,8 @@ export class PrismaExogenaDataReader implements IExogenaDataReader {
         const tax = round2(n(c.amount) * taxShare);
         return { customerId: c.customerId, base: round2(n(c.amount) - tax), tax };
       }),
-      suppliers: suppliers.map((s) => ({ id: s.id, documentType: s.documentType, documentNumber: s.nit, name: s.name, municipalityCode: s.municipalityCode })),
-      customers: customers.map((c) => ({ id: c.id, documentType: c.documentType, documentNumber: c.documentNumber, name: c.name, municipalityCode: c.municipalityCode })),
+      suppliers: suppliers.map((s) => ({ id: s.id, documentType: s.documentType, documentNumber: exogenaDocumentNumber(s.documentType, s.nit), name: s.name, municipalityCode: s.municipalityCode })),
+      customers: customers.map((c) => ({ id: c.id, documentType: c.documentType, documentNumber: exogenaDocumentNumber(c.documentType, c.documentNumber), name: c.name, municipalityCode: c.municipalityCode })),
     };
   }
 

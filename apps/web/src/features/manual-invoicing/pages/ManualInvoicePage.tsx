@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calculateTax, formatCOP, round2 } from "@erp/shared-utils";
@@ -208,7 +209,15 @@ export function ManualInvoicePage() {
                 <option value="NIT">NIT</option>
                 <option value="CE">Cédula de extranjería</option>
               </Select>
-              <Input label="Número de documento" value={newCustomer.documentNumber} onChange={(e) => setNewCustomer({ ...newCustomer, documentNumber: e.target.value })} required />
+              <div>
+                <Input
+                  label={newCustomer.documentType === "NIT" ? "NIT (sin dígito de verificación)" : "Número de documento"}
+                  value={newCustomer.documentNumber}
+                  onChange={(e) => setNewCustomer({ ...newCustomer, documentNumber: e.target.value })}
+                  required
+                />
+                <NitCheckDigitHint value={newCustomer.documentNumber} documentType={newCustomer.documentType} />
+              </div>
               <Input label="Nombre o razón social" value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} required />
               <Input label="Correo (opcional, le llega la factura)" type="email" value={newCustomer.email} onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })} />
               <div className="sm:col-span-2">
