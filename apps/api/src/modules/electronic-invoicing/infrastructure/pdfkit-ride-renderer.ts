@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import type { RideDocumentData } from "../application/ride-data-mapper";
+import { amountInWords } from "../application/amount-in-words";
 
 /**
  * Layout unico de RIDE (representacion grafica en PDF), reusado por los 5 tipos de documento DIAN
@@ -74,171 +75,265 @@ function contactLine(issuer: RideDocumentData["issuer"]): string {
     .join(" -- ");
 }
 
-export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
-  // Sin payload (vista previa) no hay QR: lo asigna la DIAN/Factus al emitir.
-  const qrPngBuffer = data.qrPayload ? await QRCode.toBuffer(data.qrPayload, { margin: 1, width: 140 }) : null;
+/** Colores del documento: gris pizarra sobrio, como las facturas de Siigo/Alegra. */
+const INK = "#0f172a";
+const MUTED = "#475569";
+const BORDER = "#cbd5e1";
+const FILL = "#f1f5f9";
 
-  const doc = new PDFDocument({ size: "A4", margin: PAGE_MARGIN });
+/** Color del estado DIAN en el recuadro del numero. */
+function statusColor(status: string): string {
+  if (status === "ACCEPTED") return "#15803d";
+  if (status === "REJECTED") return "#b91c1c";
+  return "#b45309";
+}
+
+/** Recuadro con borde redondeado suave. */
+function box(doc: PDFKit.PDFDocument, x: number, y: number, w: number, h: number, fill?: string): void {
+  doc.save();
+  doc.lineWidth(0.6).strokeColor(BORDER);
+  if (fill) doc.roundedRect(x, y, w, h, 3).fillAndStroke(fill, BORDER);
+  else doc.roundedRect(x, y, w, h, 3).stroke();
+  doc.restore();
+}
+
+/**
+ * Representacion grafica A4 (factura, notas, documento soporte, nomina). Diseño 2026-12-06 al estilo
+ * de Siigo, a pedido del usuario: encabezado con logo + emisor + QR pequeño + recuadro del numero,
+ * recuadros de adquirente y fechas, tabla con bordes, total en letras y el texto legal al pie.
+ */
+export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
+  const M = 36;
+  // Sin payload (vista previa) no hay QR: lo asigna la DIAN/Factus al emitir.
+  const qrPngBuffer = data.qrPayload ? await QRCode.toBuffer(data.qrPayload, { margin: 0, width: 240 }) : null;
+
+  const doc = new PDFDocument({ size: "A4", margin: M });
   const chunks: Buffer[] = [];
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
   const done = new Promise<Buffer>((resolve) => doc.on("end", () => resolve(Buffer.concat(chunks))));
 
-  const pageWidth = doc.page.width - PAGE_MARGIN * 2;
+  const W = doc.page.width - M * 2;
+  const right = M + W;
+  const bottom = doc.page.height - M;
 
   const watermark = data.watermark ?? (data.environment === "HABILITACION" ? "PRUEBAS - NO VÁLIDO COMO DOCUMENTO FISCAL" : null);
-  if (watermark) {
+  const drawWatermark = () => {
+    if (!watermark) return;
     doc.save();
-    doc.fillColor("#cccccc").fontSize(60).opacity(0.3);
+    doc.fillColor("#cbd5e1").fontSize(54).font("Helvetica-Bold").opacity(0.25);
     doc.rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] });
-    doc.text(watermark, 0, doc.page.height / 2 - 30, {
-      width: doc.page.width,
-      align: "center",
-    });
+    doc.text(watermark, 0, doc.page.height / 2 - 30, { width: doc.page.width, align: "center" });
     doc.restore();
-    doc.opacity(1).fillColor("black");
-    // save/restore no devuelve el cursor: sin esto el encabezado arranca debajo de la marca de agua.
-    doc.x = PAGE_MARGIN;
-    doc.y = PAGE_MARGIN;
+    doc.opacity(1).fillColor(INK);
+  };
+  drawWatermark();
+
+  // ---- Encabezado: logo | emisor | QR | recuadro del documento ----
+  const top = M;
+  const logoW = 120;
+  const docBoxW = 150;
+  const qrSize = 72;
+  const qrX = right - docBoxW - 10 - qrSize;
+  const hasLogo = drawLogo(doc, data.issuer.logo, M, top, [logoW, 70]);
+  const issuerX = hasLogo ? M + logoW + 12 : M;
+  const issuerW = (qrPngBuffer ? qrX : right - docBoxW) - 12 - issuerX;
+
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(11).text(data.issuer.legalName || "(razón social no disponible)", issuerX, top, { width: issuerW });
+  doc.font("Helvetica").fontSize(8).fillColor(MUTED);
+  const issuerLines = [
+    data.issuer.tradeName,
+    `NIT ${data.issuer.nit || "-"}`,
+    [data.issuer.taxRegime, data.issuer.fiscalResponsibilities].filter(Boolean).join(" - "),
+    data.issuer.address,
+    [data.issuer.municipality, data.issuer.department].filter(Boolean).join(" - "),
+    [data.issuer.phone && `Tel. ${data.issuer.phone}`, data.issuer.whatsapp && `WhatsApp ${data.issuer.whatsapp}`].filter(Boolean).join(" · "),
+    data.issuer.email,
+    [data.issuer.website, data.issuer.instagram].filter(Boolean).join(" · "),
+  ].filter((l): l is string => Boolean(l));
+  for (const line of issuerLines) doc.text(line, issuerX, doc.y, { width: issuerW });
+  const issuerBottom = doc.y;
+
+  if (qrPngBuffer) doc.image(qrPngBuffer, qrX, top, { width: qrSize, height: qrSize });
+
+  // Recuadro del documento: tipo, numero y estado DIAN.
+  const docBoxX = right - docBoxW;
+  doc.font("Helvetica").fontSize(8.5);
+  const labelH = doc.heightOfString(data.documentTypeLabel, { width: docBoxW - 16 });
+  const docBoxH = Math.max(qrSize, 26 + labelH + 30);
+  box(doc, docBoxX, top, docBoxW, docBoxH);
+  doc.fillColor(MUTED).text(data.documentTypeLabel, docBoxX + 8, top + 10, { width: docBoxW - 16, align: "center" });
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(14).text(`No. ${data.fullNumber}`, docBoxX + 6, doc.y + 4, { width: docBoxW - 12, align: "center" });
+  doc.font("Helvetica-Bold").fontSize(7.5).fillColor(statusColor(data.status)).text(statusLabel(data.status), docBoxX + 6, doc.y + 4, { width: docBoxW - 12, align: "center" });
+  if (data.environment === "HABILITACION") {
+    doc.font("Helvetica").fillColor(MUTED).text("Ambiente de pruebas", docBoxX + 6, doc.y + 1, { width: docBoxW - 12, align: "center" });
   }
 
-  // Logo arriba a la derecha (el bloque de texto del emisor ocupa el 65% izquierdo).
-  drawLogo(doc, data.issuer.logo, PAGE_MARGIN + pageWidth - 140, PAGE_MARGIN, [140, 60]);
-  doc.x = PAGE_MARGIN;
-  doc.y = PAGE_MARGIN;
+  let y = Math.max(issuerBottom, top + (hasLogo ? 70 : 0), top + docBoxH) + 14;
 
-  doc.fontSize(16).font("Helvetica-Bold").text(data.issuer.legalName || "(razon social no disponible)", { width: pageWidth * 0.65 });
-  if (data.issuer.tradeName) doc.fontSize(10).font("Helvetica").text(data.issuer.tradeName, { width: pageWidth * 0.65 });
-  doc.fontSize(10).font("Helvetica").text(`NIT: ${data.issuer.nit || "-"}`);
-  if (data.issuer.economicActivity) doc.fontSize(9).font("Helvetica").text(`Actividad economica (CIIU): ${data.issuer.economicActivity}`);
-  const addressLine = [data.issuer.address, data.issuer.municipality, data.issuer.department].filter(Boolean).join(", ");
-  if (addressLine) doc.fontSize(9).font("Helvetica").text(addressLine, { width: pageWidth * 0.65 });
-  const regimeLine = [data.issuer.taxRegime, data.issuer.fiscalResponsibilities].filter(Boolean).join(" -- ");
-  if (regimeLine) doc.fontSize(9).font("Helvetica").text(regimeLine, { width: pageWidth * 0.65 });
-  const contact = contactLine(data.issuer);
-  if (contact) doc.fontSize(9).font("Helvetica").text(contact, { width: pageWidth * 0.65 });
-  // Si el logo es mas alto que el bloque de texto, el resto arranca debajo del logo.
-  if (data.issuer.logo) doc.y = Math.max(doc.y, PAGE_MARGIN + 64);
-  doc.moveDown(0.5);
-  doc.fontSize(14).font("Helvetica-Bold").text(data.documentTypeLabel);
-  doc.moveDown(0.5);
+  // ---- Adquirente | fechas ----
+  const datesW = 175;
+  const partyW = W - datesW - 10;
+  const row = (label: string, value: string, x: number, rowY: number, labelW: number, valueW: number): number => {
+    doc.font("Helvetica-Bold").fontSize(8).fillColor(INK).text(label, x, rowY, { width: labelW });
+    doc.font("Helvetica").fontSize(8).fillColor(INK).text(value || "-", x + labelW, rowY, { width: valueW });
+    return Math.max(doc.heightOfString(value || "-", { width: valueW }), 10) + 4;
+  };
+  const partyRows: Array<[string, string]> = [
+    [data.counterpartyLabel, data.counterparty.name],
+    [data.counterparty.documentType ?? "Documento", data.counterparty.documentNumber],
+  ];
+  const dateRows: Array<[string, string]> = [["Emisión", formatIssueDate(data.issueDate)]];
+  if (data.paymentLabel) dateRows.push(["Forma de pago", data.paymentLabel]);
 
-  const infoTop = doc.y;
-  doc.fontSize(10).font("Helvetica");
-  doc.text(`Número: ${data.fullNumber}`);
-  doc.text(`Fecha de emisión: ${formatIssueDate(data.issueDate)}`);
-  if (data.environment === "HABILITACION") doc.text("Ambiente: pruebas (habilitación)");
-  doc.text(`Estado: ${statusLabel(data.status)}`);
-  if (data.uniqueCodeLabel) doc.text(`${data.uniqueCodeLabel}: ${data.uniqueCode}`, { width: pageWidth * 0.65 });
-  if (data.resolution) {
-    const r = data.resolution;
-    doc.fontSize(8).font("Helvetica").fillColor("#444444").text(
-      `Resolución DIAN No. ${r.resolutionNumber}: autoriza del ${r.prefix}${r.rangeFrom} al ${r.prefix}${r.rangeTo}, ` +
-        `vigente del ${formatDate(r.validFrom)} al ${formatDate(r.validUntil)}`,
-      { width: pageWidth * 0.65 }
-    );
-    doc.fillColor("black").fontSize(10);
-  }
+  const measure = (rows: Array<[string, string]>, valueW: number) =>
+    rows.reduce((h, [, v]) => h + Math.max(doc.font("Helvetica").fontSize(8).heightOfString(v || "-", { width: valueW }), 10) + 4, 0);
+  const partyValueW = partyW - 16 - 70;
+  const dateValueW = datesW - 16 - 70;
+  const blockH = Math.max(measure(partyRows, partyValueW), measure(dateRows, dateValueW) + 14) + 14;
 
-  if (qrPngBuffer) doc.image(qrPngBuffer, PAGE_MARGIN + pageWidth - 140, infoTop, { width: 140, height: 140 });
-  doc.moveDown(1);
+  box(doc, M, y, partyW, blockH);
+  let ry = y + 8;
+  for (const [l, v] of partyRows) ry += row(l, v, M + 8, ry, 70, partyValueW);
 
-  doc.fontSize(11).font("Helvetica-Bold").text(`${data.counterpartyLabel}:`);
-  doc.fontSize(10).font("Helvetica");
-  doc.text(data.counterparty.name || "-");
-  doc.text(`${data.counterparty.documentType ?? "Doc."}: ${data.counterparty.documentNumber || "-"}`);
-  doc.moveDown(1);
-  // La tabla siempre arranca debajo del QR (140pt), aunque el bloque de la izquierda sea corto.
-  doc.y = Math.max(doc.y, infoTop + 150);
+  box(doc, M + partyW + 10, y, datesW, blockH);
+  doc.font("Helvetica-Bold").fontSize(8).fillColor(MUTED).text("FECHAS", M + partyW + 18, y + 7, { width: datesW - 16, align: "center" });
+  ry = y + 21;
+  for (const [l, v] of dateRows) ry += row(l, v, M + partyW + 18, ry, 70, dateValueW);
+
+  y += blockH + 14;
+
+  // ---- Renglones ----
+  const cols = [
+    { key: "n", title: "#", w: 22, align: "center" as const },
+    { key: "description", title: "Descripción", w: W - 22 - 52 - 82 - 38 - 92, align: "left" as const },
+    { key: "qty", title: "Cantidad", w: 52, align: "right" as const },
+    { key: "unit", title: "Vr. unitario", w: 82, align: "right" as const },
+    { key: "tax", title: "IVA", w: 38, align: "right" as const },
+    { key: "total", title: "Vr. total", w: 92, align: "right" as const },
+  ];
+  const pad = 4;
+  const descW = cols[1].w - pad * 2;
+
+  const drawTableHeader = () => {
+    box(doc, M, y, W, 16, FILL);
+    let x = M;
+    doc.font("Helvetica-Bold").fontSize(8).fillColor(INK);
+    for (const c of cols) {
+      doc.text(c.title, x + pad, y + 4.5, { width: c.w - pad * 2, align: c.align === "left" ? "left" : c.align });
+      x += c.w;
+    }
+    y += 16;
+  };
 
   if (data.lines.length > 0) {
-    // Cada renglon mide lo que mida su descripcion: con una altura fija, las descripciones largas
-    // (obras, servicios) se montaban sobre el renglon siguiente.
-    const right = PAGE_MARGIN + pageWidth;
-    const cols = {
-      description: { x: PAGE_MARGIN, w: pageWidth * 0.44 },
-      qty: { x: PAGE_MARGIN + pageWidth * 0.46, w: pageWidth * 0.08 },
-      unit: { x: PAGE_MARGIN + pageWidth * 0.55, w: pageWidth * 0.15 },
-      tax: { x: PAGE_MARGIN + pageWidth * 0.71, w: pageWidth * 0.07 },
-      total: { x: PAGE_MARGIN + pageWidth * 0.79, w: pageWidth * 0.21 },
-    };
-    const bottom = doc.page.height - PAGE_MARGIN;
-
-    const drawHeader = () => {
-      doc.font("Helvetica-Bold").fontSize(9).fillColor("black");
-      const headerY = doc.y;
-      doc.rect(PAGE_MARGIN, headerY - 3, pageWidth, 16).fill("#f1f5f9");
-      doc.fillColor("black");
-      doc.text("Descripción", cols.description.x + 2, headerY, { width: cols.description.w });
-      doc.text("Cant.", cols.qty.x, headerY, { width: cols.qty.w, align: "right" });
-      doc.text("Valor unit.", cols.unit.x, headerY, { width: cols.unit.w, align: "right" });
-      doc.text("IVA", cols.tax.x, headerY, { width: cols.tax.w, align: "right" });
-      doc.text("Total", cols.total.x, headerY, { width: cols.total.w - 2, align: "right" });
-      doc.y = headerY + 18;
-      doc.font("Helvetica").fontSize(9);
-    };
-
-    drawHeader();
-    for (const line of data.lines) {
-      const rowHeight = doc.heightOfString(line.description || " ", { width: cols.description.w });
-      if (doc.y + rowHeight > bottom - 20) {
+    drawTableHeader();
+    doc.font("Helvetica").fontSize(8);
+    data.lines.forEach((line, i) => {
+      const h = Math.max(doc.heightOfString(line.description || " ", { width: descW }), 9) + 8;
+      if (y + h > bottom - 40) {
         doc.addPage();
-        doc.y = PAGE_MARGIN;
-        drawHeader();
+        drawWatermark();
+        y = M;
+        drawTableHeader();
+        doc.font("Helvetica").fontSize(8);
       }
-      const rowY = doc.y;
-      doc.text(line.description, cols.description.x + 2, rowY, { width: cols.description.w });
-      doc.text(line.quantity ? formatQuantity(line.quantity) : "", cols.qty.x, rowY, { width: cols.qty.w, align: "right" });
-      doc.text(line.unitPrice ? formatMoney(line.unitPrice) : "", cols.unit.x, rowY, { width: cols.unit.w, align: "right" });
-      doc.text(line.taxPercent !== undefined ? `${Number(line.taxPercent)}%` : "", cols.tax.x, rowY, { width: cols.tax.w, align: "right" });
-      doc.text(formatMoney(line.total), cols.total.x, rowY, { width: cols.total.w - 2, align: "right" });
-      const nextY = rowY + rowHeight + 4;
-      doc.moveTo(PAGE_MARGIN, nextY).lineTo(right, nextY).strokeColor("#e2e8f0").lineWidth(0.5).stroke();
-      doc.y = nextY + 4;
-    }
-    doc.x = PAGE_MARGIN;
-    doc.moveDown(0.5);
+      const values = [
+        String(i + 1),
+        line.description,
+        line.quantity ? formatQuantity(line.quantity) : "",
+        line.unitPrice ? formatMoney(line.unitPrice) : "",
+        line.taxPercent !== undefined && Number(line.taxPercent) > 0 ? `${Number(line.taxPercent)}%` : "",
+        formatMoney(line.total),
+      ];
+      let x = M;
+      doc.fillColor(INK);
+      cols.forEach((c, ci) => {
+        doc.text(values[ci], x + pad, y + 4, { width: c.w - pad * 2, align: c.align });
+        x += c.w;
+      });
+      y += h;
+      doc.save().moveTo(M, y).lineTo(right, y).lineWidth(0.4).strokeColor("#e2e8f0").stroke().restore();
+    });
+    // Borde exterior de la ultima pagina de la tabla no es necesario: las lineas separan cada renglon.
+    y += 12;
   }
 
+  // ---- Totales (derecha) y resumen (izquierda) ----
+  const totalsW = 200;
+  const summaryW = W - totalsW - 14;
+  const totalRows: Array<[string, string, boolean]> = [];
+  if (data.subtotal !== undefined) totalRows.push(["Subtotal", data.subtotal, false]);
+  if (data.taxTotal !== undefined) totalRows.push(["IVA", data.taxTotal, false]);
+  totalRows.push([data.documentTypeLabel.includes("NÓMINA") ? "Total" : "Total a pagar", data.total, true]);
+  const totalsH = totalRows.length * 18 + 6;
 
-  // Totales: etiqueta a la izquierda y valor alineado a la derecha, debajo de la columna Total.
-  const totalsLabelX = PAGE_MARGIN + pageWidth * 0.55;
-  const totalsValueX = PAGE_MARGIN + pageWidth * 0.75;
-  const totalsValueW = pageWidth * 0.25 - 2;
-  if (doc.y > doc.page.height - PAGE_MARGIN - 60) {
+  const summary: Array<[string, string]> = [];
+  if (data.lines.length > 0) summary.push(["Total ítems", String(data.lines.length)]);
+  summary.push(["Valor en letras", amountInWords(Number(data.total))]);
+  if (data.observation) summary.push(["Observaciones", data.observation]);
+  const summaryH = summary.reduce(
+    (h, [, v]) => h + 12 + doc.font("Helvetica").fontSize(8).heightOfString(v, { width: summaryW }) + 6,
+    0
+  );
+  if (y + Math.max(totalsH, summaryH) > bottom - 70) {
     doc.addPage();
-    doc.y = PAGE_MARGIN;
-  }
-  const totalRow = (label: string, value: string, bold = false) => {
-    const y = doc.y;
-    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 11 : 10);
-    doc.text(label, totalsLabelX, y, { width: totalsValueX - totalsLabelX });
-    doc.text(formatMoney(value), totalsValueX, y, { width: totalsValueW, align: "right" });
-    doc.y = y + (bold ? 16 : 14);
-  };
-  if (data.subtotal !== undefined) totalRow("Subtotal", data.subtotal);
-  if (data.taxTotal !== undefined) totalRow("Impuestos (IVA)", data.taxTotal);
-  doc.moveTo(totalsLabelX, doc.y).lineTo(PAGE_MARGIN + pageWidth, doc.y).strokeColor("#94a3b8").lineWidth(0.5).stroke();
-  doc.y += 4;
-  totalRow("Total a pagar", data.total, true);
-  doc.x = PAGE_MARGIN;
-
-
-  if (data.paymentLabel || data.observation) {
-    doc.moveDown(1);
-    doc.fontSize(9);
-    if (data.paymentLabel) {
-      doc.font("Helvetica-Bold").text("Forma de pago: ", PAGE_MARGIN, doc.y, { continued: true, width: pageWidth });
-      doc.font("Helvetica").text(data.paymentLabel);
-    }
-    if (data.observation) {
-      doc.font("Helvetica-Bold").text("Observaciones: ", PAGE_MARGIN, doc.y, { continued: true, width: pageWidth });
-      doc.font("Helvetica").text(data.observation);
-    }
+    drawWatermark();
+    y = M;
   }
 
-  doc.moveDown(2);
-  doc.fontSize(7).font("Helvetica").fillColor("#666666");
-  doc.text(data.footerNote ?? DEFAULT_FOOTER, PAGE_MARGIN, doc.y, { width: pageWidth });
+  const totalsX = right - totalsW;
+  box(doc, totalsX, y, totalsW, totalsH);
+  let ty = y + 3;
+  totalRows.forEach(([label, value, bold], i) => {
+    if (bold) {
+      doc.save().rect(totalsX + 0.5, ty, totalsW - 1, 18).fill(FILL).restore();
+    } else if (i > 0) {
+      doc.save().moveTo(totalsX, ty).lineTo(right, ty).lineWidth(0.4).strokeColor("#e2e8f0").stroke().restore();
+    }
+    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 9.5 : 8.5).fillColor(INK);
+    doc.text(label, totalsX + 8, ty + 5, { width: 90 });
+    doc.text(formatMoney(value), totalsX + 90, ty + 5, { width: totalsW - 98, align: "right" });
+    ty += 18;
+  });
+
+  let sy = y;
+  for (const [label, value] of summary) {
+    doc.font("Helvetica-Bold").fontSize(8.5).fillColor(INK).text(`${label}:`, M, sy, { width: summaryW });
+    doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(value, M, doc.y + 1, { width: summaryW });
+    sy = doc.y + 6;
+  }
+  y = Math.max(sy, y + totalsH) + 10;
+
+  // ---- Pie: resolucion, CUFE y nota legal, pegado al final de la pagina si cabe ----
+  const footer: Array<{ text: string; bold?: boolean }> = [];
+  if (data.resolution) {
+    const r = data.resolution;
+    footer.push({
+      text:
+        `Resolución DIAN No. ${r.resolutionNumber}, prefijo ${r.prefix}, del ${r.prefix}${r.rangeFrom} al ${r.prefix}${r.rangeTo}, ` +
+        `vigente del ${formatDate(r.validFrom)} al ${formatDate(r.validUntil)}.`,
+      bold: true,
+    });
+  }
+  if (data.issuer.economicActivity) footer.push({ text: `Actividad económica (CIIU) ${data.issuer.economicActivity}.` });
+  if (data.uniqueCodeLabel && data.uniqueCode) footer.push({ text: `${data.uniqueCodeLabel}: ${data.uniqueCode}`, bold: true });
+  if (data.issuer.receiptFooter) footer.push({ text: data.issuer.receiptFooter });
+  footer.push({ text: data.footerNote ?? DEFAULT_FOOTER });
+
+  doc.fontSize(7);
+  const footerH = footer.reduce((h, f) => h + doc.font(f.bold ? "Helvetica-Bold" : "Helvetica").heightOfString(f.text, { width: W }) + 2, 0) + 8;
+  if (y + footerH > bottom) {
+    doc.addPage();
+    drawWatermark();
+    y = M;
+  }
+  let fy = Math.max(y, bottom - footerH);
+  doc.save().moveTo(M, fy).lineTo(right, fy).lineWidth(0.4).strokeColor(BORDER).stroke().restore();
+  fy += 6;
+  for (const f of footer) {
+    doc.font(f.bold ? "Helvetica-Bold" : "Helvetica").fontSize(7).fillColor(MUTED).text(f.text, M, fy, { width: W, align: "center" });
+    fy = doc.y + 2;
+  }
 
   doc.end();
   return done;

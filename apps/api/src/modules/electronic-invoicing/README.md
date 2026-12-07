@@ -505,3 +505,12 @@ credenciales de habilitacion reales.
     - `Company.municipalityCode` (codigo DANE del lugar de trabajo) es opcional y no se captura
       hoy en ningun formulario — el XML lo omite si no esta configurado. Ademas se asume una sola
       sede para todos los empleados, sin per-empleado.
+
+## Nuevo diseño del PDF A4 (2026-12-06)
+
+`renderRidePdf` se rediseñó al estilo de Siigo a pedido del usuario (el QR de 140 pt se veía enorme):
+encabezado con logo + emisor + QR de 72 pt + recuadro del número y estado DIAN; recuadros de
+adquirente y fechas/forma de pago; tabla con # de ítem, descripción con alto variable y salto de
+página repitiendo el encabezado; totales en recuadro; total de ítems, **valor en letras**
+(`application/amount-in-words.ts`) y observaciones; pie con resolución, CIIU, CUFE y la nota de
+representación gráfica, pegado al final de la página. La tirilla térmica no cambió.
