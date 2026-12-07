@@ -1,5 +1,6 @@
 import { round2 } from "@erp/shared-utils";
 import { prisma } from "../../../shared/prisma/prisma-client";
+import { providerDocumentNumber } from "../../electronic-invoicing/infrastructure/prisma-electronic-invoice.repository";
 import { getTenantContext } from "../../../shared/context/request-context";
 import { NotFoundError } from "../../../shared/errors/app-error";
 import type { CreatePurchaseData, IPurchaseRepository, PurchaseRecord } from "../domain/purchase.repository";
@@ -123,7 +124,21 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
       take: filters.take ?? 50,
       skip: filters.skip ?? 0,
     });
-    return rows.map(toRecord);
+    // Documento soporte (compras a no obligados a facturar): estado, numero legal y motivo de rechazo.
+    const docs = await prisma.electronicSupportDocument.findMany({
+      where: { purchaseId: { in: rows.map((r) => r.id) } },
+      select: { purchaseId: true, fullNumber: true, status: true, rejectionReason: true, dianResponseXml: true },
+    });
+    const docByPurchase = new Map(docs.map((d) => [d.purchaseId, d]));
+    return rows.map((row) => {
+      const doc = docByPurchase.get(row.id);
+      return {
+        ...toRecord(row),
+        supportDocument: doc
+          ? { fullNumber: providerDocumentNumber(doc.dianResponseXml) ?? doc.fullNumber, status: doc.status, rejectionReason: doc.rejectionReason }
+          : null,
+      };
+    });
   }
 
   async listForYear(year: number): Promise<PurchaseRecord[]> {

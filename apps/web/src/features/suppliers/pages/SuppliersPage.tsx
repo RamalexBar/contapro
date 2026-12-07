@@ -25,10 +25,13 @@ import {
   listAccountsPayable,
   listPurchases,
   listSuppliers,
+  openSupportDocumentPdf,
+  resubmitSupportDocument,
   printSupplierPaymentPdf,
   listSupplierPayments,
   registerSupplierPayment,
   type ExtractPurchaseInvoiceResult,
+  type PurchaseRecord,
   type PurchaseWithholdingInput,
   type SupplierRecord,
 } from "../api/supplier.api";
@@ -282,6 +285,13 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const { data, isLoading } = useQuery({ queryKey: ["purchases"], queryFn: listPurchases });
+  // Documento soporte (proveedor no obligado a facturar): ver su PDF y reenviarlo si fue rechazado.
+  const canManageElectronic = hasPermission("electronic-invoicing.manage");
+  const supportPdfMutation = useMutation({ mutationFn: openSupportDocumentPdf });
+  const supportResubmitMutation = useMutation({
+    mutationFn: resubmitSupportDocument,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["purchases"] }),
+  });
   // Quien registra compras normalmente ya tiene accounting.read (CONTADOR/ADMINISTRADOR) -- a
   // diferencia del POS, no hay un caso de uso tipo CAJERO sin acceso aqui, pero se gatea igual
   // por consistencia con el resto de la app.
@@ -710,6 +720,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
                 <Th>Total</Th>
                 <Th>Neto (retencion)</Th>
                 <Th>Estado</Th>
+                <Th>Doc. soporte</Th>
                 <Th></Th>
               </tr>
             </TableHead>
@@ -728,12 +739,35 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
                   <Td>
                     <Badge tone={p.status === "CANCELLED" ? "danger" : "neutral"}>{PURCHASE_STATUS_LABEL[p.status] ?? p.status}</Badge>
                   </Td>
+                  <Td>
+                    <SupportDocumentCell
+                      purchase={p}
+                      supplierIssuesInvoices={suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true}
+                    />
+                  </Td>
                   <Td className="text-right">
+                    <div className="flex justify-end gap-1">
+                    {p.supportDocument && (
+                      <Button size="sm" variant="secondary" onClick={() => supportPdfMutation.mutate(p.id)}>
+                        PDF
+                      </Button>
+                    )}
+                    {canManageElectronic && p.supportDocument && (p.supportDocument.status === "REJECTED" || p.supportDocument.status === "GENERATED") && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={supportResubmitMutation.isPending && supportResubmitMutation.variables === p.id}
+                        onClick={() => supportResubmitMutation.mutate(p.id)}
+                      >
+                        Reenviar
+                      </Button>
+                    )}
                     {p.status === "REGISTERED" && (
                       <Button size="sm" variant="danger" onClick={() => cancelMutation.mutate(p.id)} loading={cancelMutation.isPending}>
                         Cancelar
                       </Button>
                     )}
+                    </div>
                   </Td>
                 </TableRow>
               ))}
@@ -741,6 +775,11 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           </Table>
         )}
       </Card>
+      {(supportPdfMutation.isError || supportResubmitMutation.isError) && (
+        <Alert tone="danger" className="mt-3">
+          {((supportResubmitMutation.error ?? supportPdfMutation.error) as Error).message}
+        </Alert>
+      )}
     </div>
   );
 }
@@ -884,5 +923,33 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
         </>
       )}
     </AppLayout>
+  );
+}
+
+const SUPPORT_DOCUMENT_STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
+  ACCEPTED: { label: "Aceptado DIAN", tone: "success" },
+  REJECTED: { label: "Rechazado", tone: "danger" },
+};
+
+/** Estado del documento soporte de una compra (solo aplica a proveedores no obligados a facturar). */
+function SupportDocumentCell({ purchase, supplierIssuesInvoices }: { purchase: PurchaseRecord; supplierIssuesInvoices: boolean }) {
+  const doc = purchase.supportDocument;
+  if (!doc) {
+    // Proveedor que no factura y sin documento: no salio (casi siempre falta el rango de documento soporte en Factus).
+    return supplierIssuesInvoices || purchase.status === "CANCELLED" ? (
+      <span className="text-xs text-slate-400">—</span>
+    ) : (
+      <span className="text-xs text-danger-600" title="Revise que la empresa tenga activo en Factus el rango de numeración de documento soporte">
+        No se generó
+      </span>
+    );
+  }
+  const status = SUPPORT_DOCUMENT_STATUS[doc.status] ?? { label: "Pendiente", tone: "warning" as const };
+  return (
+    <div>
+      <span className="mr-1 text-xs font-medium text-slate-700">{doc.fullNumber}</span>
+      <Badge tone={status.tone}>{status.label}</Badge>
+      {doc.status === "REJECTED" && doc.rejectionReason && <p className="mt-1 max-w-xs text-xs text-danger-700">Motivo: {doc.rejectionReason}</p>}
+    </div>
   );
 }

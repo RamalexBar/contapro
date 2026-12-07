@@ -51,6 +51,8 @@ export interface PurchaseRecord {
   currency: string;
   exchangeRate: number;
   foreignTotal: number | null;
+  /** Solo en el listado: documento soporte electronico (compras a no obligados a facturar). */
+  supportDocument?: { fullNumber: string; status: string; rejectionReason: string | null } | null;
 }
 
 export interface IPurchaseRepository {

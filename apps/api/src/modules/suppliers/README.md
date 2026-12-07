@@ -277,3 +277,14 @@ categoría), ya soportado por `CreatePurchaseUseCase`/`PostPurchaseJournalEntryU
 pública: débito a la cuenta de gasto en vez de 1435, IVA descontable, crédito a Proveedores y cuenta
 por pagar normal (con retenciones). Sin productos de inventario. Pensado para contratos AIU,
 honorarios, mantenimiento. Verificado en vivo (5195 / 2408 / 2205 + CxP).
+
+## Documento soporte visible en Compras (2026-12-06)
+
+- `GET /purchases` trae `supportDocument` (`fullNumber` legal de Factus si existe, `status`,
+  `rejectionReason`) para las compras a proveedores no obligados a facturar.
+- Web (Compras): columna «Doc. soporte» con número, estado («Aceptado DIAN» / «Rechazado» con motivo
+  / «Pendiente»), y «No se generó» cuando el proveedor no factura y no hay documento (casi siempre
+  falta el rango de documento soporte en Factus). Botones «PDF» y «Reenviar» (este último con
+  `electronic-invoicing.manage`), usando los endpoints que ya existían
+  (`/electronic-invoicing/purchases/:id/pdf` y `/resubmit`).
+- Pendiente: nota de ajuste al documento soporte (corrección/anulación), como en Siigo.

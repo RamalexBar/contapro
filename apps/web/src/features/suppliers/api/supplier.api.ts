@@ -53,6 +53,8 @@ export interface PurchaseRecord {
   currency: string;
   exchangeRate: number;
   foreignTotal: number | null;
+  /** Documento soporte electronico (compras a proveedores no obligados a facturar). */
+  supportDocument?: { fullNumber: string; status: string; rejectionReason: string | null } | null;
 }
 
 export interface PurchaseWithholdingInput {
@@ -172,6 +174,16 @@ export function registerSupplierPayment(
   input: { amount: number; method: string }
 ): Promise<{ payment: SupplierPaymentRecord; accountPayable: AccountPayableRecord }> {
   return apiFetch(`/accounts-payable/${accountPayableId}/payments`, { method: "POST", body: input });
+}
+
+/** PDF del documento soporte electronico de una compra. */
+export function openSupportDocumentPdf(purchaseId: string): Promise<void> {
+  return openPdfInNewTab(`/electronic-invoicing/purchases/${purchaseId}/pdf`);
+}
+
+/** Reenvia a la DIAN (via Factus) un documento soporte rechazado o que no alcanzo a salir. */
+export function resubmitSupportDocument(purchaseId: string): Promise<void> {
+  return apiFetch(`/electronic-invoicing/purchases/${purchaseId}/resubmit`, { method: "POST" });
 }
 
 export function printSupplierPaymentPdf(paymentId: string): Promise<void> {
