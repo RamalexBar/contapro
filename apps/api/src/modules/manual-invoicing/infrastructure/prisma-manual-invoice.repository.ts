@@ -1,4 +1,5 @@
 import { prisma } from "../../../shared/prisma/prisma-client";
+import { providerDocumentNumber } from "../../electronic-invoicing/infrastructure/prisma-electronic-invoice.repository";
 import { getTenantContext } from "../../../shared/context/request-context";
 import { NotFoundError } from "../../../shared/errors/app-error";
 import type {
@@ -46,7 +47,7 @@ export class PrismaManualInvoiceRepository implements IManualInvoiceRepository {
 
   async list(): Promise<ManualInvoiceRecord[]> {
     const rows = await prisma.manualInvoice.findMany({
-      include: { items: true, electronicInvoice: { select: { fullNumber: true, status: true, rejectionReason: true } } },
+      include: { items: true, electronicInvoice: { select: { fullNumber: true, status: true, rejectionReason: true, dianResponseXml: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
@@ -61,7 +62,15 @@ export class PrismaManualInvoiceRepository implements IManualInvoiceRepository {
       const electronicNote = noteByInvoice.get(row.id) ?? null;
       return {
         ...toRecord(row),
-        electronic: row.electronicInvoice,
+        // Con Factus el numero legal es el que asigna Factus al aceptar (puede no coincidir con el
+        // consecutivo interno si hubo rechazos): se muestra ese cuando existe.
+        electronic: row.electronicInvoice
+          ? {
+              fullNumber: providerDocumentNumber(row.electronicInvoice.dianResponseXml) ?? row.electronicInvoice.fullNumber,
+              status: row.electronicInvoice.status,
+              rejectionReason: row.electronicInvoice.rejectionReason,
+            }
+          : null,
         voidNote: voided ? { fullNumber: electronicNote?.fullNumber ?? null, status: electronicNote?.status ?? null } : null,
       };
     });
