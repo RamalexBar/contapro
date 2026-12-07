@@ -42,3 +42,11 @@ export const previewManualInvoiceSchema = createManualInvoiceSchema.extend({
     .object({ name: z.string().trim().min(1), documentType: z.string().optional(), documentNumber: z.string().trim().min(1) })
     .optional(),
 });
+
+/** Reenvio de una factura manual rechazada, opcionalmente con descripciones corregidas. */
+export const resubmitManualInvoiceSchema = z.object({
+  descriptionFixes: z
+    .array(z.object({ from: z.string().min(1), to: z.string().trim().min(1).max(250, "La descripción no puede pasar de 250 caracteres") }))
+    .max(200)
+    .optional(),
+});

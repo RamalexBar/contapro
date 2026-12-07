@@ -12,6 +12,9 @@ import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, res
 import { listCustomers } from "../../customers/api/customer.api";
 import { invalidEmails, parseEmailList } from "../../../lib/email-list";
 
+/** Factus/DIAN rechazan el nombre de un renglon con mas de 250 caracteres. */
+const MAX_DESCRIPTION = 250;
+
 const STATUS_LABEL: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   ACCEPTED: { label: "Aceptada DIAN", tone: "success" },
   REJECTED: { label: "Rechazada", tone: "danger" },
@@ -28,11 +31,29 @@ export function IssuedManualInvoicesCard() {
   const [reason, setReason] = useState("");
 
   const pdfMutation = useMutation({ mutationFn: openManualInvoicePdf });
-  // Rechazada: se corrige el dato (casi siempre del cliente, en Clientes) y se reenvia desde aqui.
+  // Rechazada: se corrige el dato (del cliente en Clientes, o la descripcion aqui mismo) y se reenvia.
+  const [fixing, setFixing] = useState<ManualInvoiceListRow | null>(null);
+  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
   const resubmitMutation = useMutation({
-    mutationFn: resubmitManualInvoice,
+    mutationFn: ({ id, fixes }: { id: string; fixes: Array<{ from: string; to: string }> }) => resubmitManualInvoice(id, fixes),
+    onSuccess: () => setFixing(null),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["manual-invoices"] }),
   });
+
+  function startFixing(row: ManualInvoiceListRow) {
+    setVoiding(null);
+    setEmailing(null);
+    setFixing(row);
+    setDescriptions(Object.fromEntries(row.items.map((item) => [item.id, item.description])));
+    resubmitMutation.reset();
+  }
+
+  const fixes = fixing
+    ? fixing.items
+        .filter((item) => (descriptions[item.id] ?? item.description).trim() !== item.description.trim())
+        .map((item) => ({ from: item.description, to: (descriptions[item.id] ?? item.description).trim() }))
+    : [];
+  const tooLong = fixing ? fixing.items.some((item) => (descriptions[item.id] ?? item.description).trim().length > MAX_DESCRIPTION) : false;
   const voidMutation = useMutation({
     mutationFn: () => voidManualInvoice(voiding!.id, reason.trim()),
     onSuccess: () => {
@@ -110,8 +131,8 @@ export function IssuedManualInvoicesCard() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          loading={resubmitMutation.isPending && resubmitMutation.variables === r.id}
-                          onClick={() => resubmitMutation.mutate(r.id)}
+                          loading={resubmitMutation.isPending && resubmitMutation.variables?.id === r.id}
+                          onClick={() => (r.electronic?.status === "REJECTED" ? startFixing(r) : resubmitMutation.mutate({ id: r.id, fixes: [] }))}
                         >
                           Reenviar
                         </Button>
@@ -144,6 +165,52 @@ export function IssuedManualInvoicesCard() {
         </Table>
       )}
 
+      {fixing && (
+        <form
+          className="mt-4 space-y-3 rounded-lg border border-warning-200 bg-warning-50 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!tooLong) resubmitMutation.mutate({ id: fixing.id, fixes });
+          }}
+        >
+          <p className="text-sm text-slate-800">
+            Corregir y reenviar la factura <strong>{fixing.electronic?.fullNumber}</strong> por {formatCOP(fixing.total)}.
+            {fixing.electronic?.rejectionReason && <> Motivo del rechazo: <em>{fixing.electronic.rejectionReason}</em></>}
+          </p>
+          <p className="text-xs text-slate-600">
+            Puede cambiar el texto de cada línea (máximo {MAX_DESCRIPTION} caracteres). Cantidades, precios y totales no cambian. Si el problema es
+            del cliente (municipio, documento), corríjalo primero en Clientes y luego reenvíe.
+          </p>
+          {fixing.items.map((item, i) => {
+            const value = descriptions[item.id] ?? item.description;
+            const length = value.trim().length;
+            return (
+              <label key={item.id} className="block">
+                <span className="mb-1 block text-sm font-medium text-slate-700">
+                  Línea {i + 1} · {item.quantity} × {formatCOP(item.unitPrice)}
+                </span>
+                <textarea
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  rows={Math.min(6, Math.max(2, Math.ceil(value.length / 90)))}
+                  value={value}
+                  onChange={(e) => setDescriptions((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                />
+                <span className={`text-xs ${length > MAX_DESCRIPTION ? "font-medium text-danger-600" : "text-slate-500"}`}>
+                  {length} de {MAX_DESCRIPTION} caracteres{length > MAX_DESCRIPTION ? `: sobran ${length - MAX_DESCRIPTION}, acórtela` : ""}
+                </span>
+              </label>
+            );
+          })}
+          <div className="flex gap-2">
+            <Button type="submit" loading={resubmitMutation.isPending} disabled={tooLong}>
+              Reenviar a la DIAN
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setFixing(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      )}
       {resubmitMutation.isError && (
         <Alert tone="danger" className="mt-3">
           No se pudo reenviar: {(resubmitMutation.error as Error).message}

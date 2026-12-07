@@ -35,7 +35,7 @@ import type { IWhatsAppDeliveryLogRepository } from "../../whatsapp/domain/whats
 import type { ICompanyReader } from "../domain/company-reader.repository";
 import type { DianDocumentType, IInvoiceNumberingResolutionRepository } from "../domain/invoice-numbering-resolution.repository";
 import { getTenantContext } from "../../../shared/context/request-context";
-import { createNumberingResolutionSchema, previewManualInvoiceSchema, sendInvoiceEmailSchema, setElectronicInvoicingProviderSchema } from "./electronic-invoicing.validators";
+import { createNumberingResolutionSchema, previewManualInvoiceSchema, resubmitManualInvoiceSchema, sendInvoiceEmailSchema, setElectronicInvoicingProviderSchema } from "./electronic-invoicing.validators";
 
 export class ElectronicInvoicingController {
   constructor(
@@ -167,7 +167,8 @@ export class ElectronicInvoicingController {
 
   resubmitManualInvoice = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.resubmitUseCase.execute({ type: "manual", id: req.params.manualInvoiceId });
+      const { descriptionFixes } = resubmitManualInvoiceSchema.parse(req.body ?? {});
+      await this.resubmitUseCase.execute({ type: "manual", id: req.params.manualInvoiceId }, descriptionFixes);
       res.status(204).send();
     } catch (err) {
       next(err);

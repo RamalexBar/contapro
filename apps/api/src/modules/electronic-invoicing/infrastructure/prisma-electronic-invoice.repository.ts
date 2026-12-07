@@ -242,6 +242,15 @@ export class PrismaElectronicInvoiceRepository implements IElectronicInvoiceRepo
     });
   }
 
+  async renameManualInvoiceItems(manualInvoiceId: string, fixes: Array<{ from: string; to: string }>): Promise<void> {
+    // ManualInvoiceItem no tiene companyId: se confirma primero que la factura es del tenant.
+    const invoice = await prisma.manualInvoice.findFirst({ where: { id: manualInvoiceId }, select: { id: true } });
+    if (!invoice) return;
+    for (const fix of fixes) {
+      await prisma.manualInvoiceItem.updateMany({ where: { manualInvoiceId, description: fix.from }, data: { description: fix.to } });
+    }
+  }
+
   async applyThirdPartySubmissionResult(id: string, result: ApplyThirdPartyInvoiceResultInput): Promise<void> {
     const companyId = getTenantContext().companyId;
     const now = new Date();

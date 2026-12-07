@@ -88,6 +88,7 @@ class FakeInvoiceRepository implements IElectronicInvoiceRepository {
   async findBySaleId(): Promise<ElectronicInvoiceWithXml | null> {
     throw new Error("not implemented");
   }
+  async renameManualInvoiceItems() {}
   async findSourceBillingInfo() {
     return { customerId: null, payments: [], dueDate: null, withholdings: [] };
   }

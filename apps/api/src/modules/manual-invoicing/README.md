@@ -146,3 +146,18 @@ pagaduría, contador, etc.
   después de corregir el dato, casi siempre del cliente (municipio, documento) en Clientes.
 - El PDF ahora imprime la fecha de emisión en hora de Colombia (UTC-5): antes, lo emitido después de
   las 7 p. m. salía con la fecha del día siguiente.
+
+## Descripciones de más de 250 caracteres (2026-12-06)
+
+- Factus rechaza el nombre de un renglón con más de 250 caracteres («El campo nombre no debe contener
+  más de 250 caracteres»; caso real: factura de obra con una descripción de ~390). Ahora:
+  - Crear valida `description` ≤ 250 (zod, mensaje en español) y la web muestra el conteo desde 200
+    caracteres y bloquea «Crear factura» diciendo qué línea acortar.
+  - «Facturas emitidas» → en una rechazada, «Reenviar» abre «Corregir y reenviar»: el texto de cada
+    línea editable con su conteo (cantidades, precios y totales no cambian). `POST
+    /electronic-invoicing/manual-invoices/:id/resubmit` acepta `descriptionFixes: [{ from, to }]`
+    (buscadas por el texto original, los ítems no guardan orden) — solo vía Factus. El XML local no
+    se reescribe: se envía lo corregido y, al aceptarse, el XML firmado de Factus queda como el del
+    documento y se actualizan los `ManualInvoiceItem`. Antes de llamar a Factus se valida el límite
+    (`application/line-description-fixes.ts`) para no gastar un envío que va a ser rechazado.
+- Sin probar en vivo contra Factus: solo specs + typecheck.

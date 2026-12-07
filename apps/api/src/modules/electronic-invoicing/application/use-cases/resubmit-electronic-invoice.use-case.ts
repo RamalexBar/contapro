@@ -11,6 +11,7 @@ import type { IThirdPartyInvoicingClient } from "../../domain/third-party-invoic
 import type { IXmlSigner } from "../../domain/xml-signer";
 import { signAndQueueElectronicDocument } from "../sign-and-queue-electronic-document";
 import { extractUblDocument } from "../xml-document-extractor";
+import { applyLineDescriptionFixes, type LineDescriptionFix } from "../line-description-fixes";
 
 /**
  * Recuperacion manual para una factura que quedo GENERADA-sin-firmar (fallo la firma o la
@@ -37,7 +38,13 @@ export class ResubmitElectronicInvoiceUseCase {
     private readonly customerRepo: ICustomerRepository
   ) {}
 
-  async execute(query: { type: "sale"; id: string } | { type: "manual"; id: string }): Promise<void> {
+  /** `descriptionFixes`: descripciones acortadas/corregidas (p. ej. Factus rechazo por mas de 250
+   * caracteres). Solo para facturas manuales via Factus: el XML local no se reescribe, se envia lo
+   * corregido y, al aceptarse, el XML firmado de Factus queda como el del documento. */
+  async execute(
+    query: { type: "sale"; id: string } | { type: "manual"; id: string },
+    descriptionFixes: LineDescriptionFix[] = []
+  ): Promise<void> {
     const invoice =
       query.type === "sale" ? await this.invoiceRepo.findBySaleId(query.id) : await this.invoiceRepo.findByManualInvoiceId(query.id);
     if (!invoice) throw new NotFoundError("ElectronicInvoice", query.id);
@@ -50,6 +57,9 @@ export class ResubmitElectronicInvoiceUseCase {
     }
 
     const company = await this.companyReader.findByIdOrThrow(getTenantContext().companyId);
+    if (descriptionFixes.length > 0 && (query.type !== "manual" || company.electronicInvoicingProvider !== "FACTUS")) {
+      throw new ValidationError("Corregir descripciones al reenviar solo aplica a facturas de «Factura electrónica» enviadas por Factus");
+    }
 
     if (company.electronicInvoicingProvider === "FACTUS") {
       if (!company.factusCredentialsEncrypted) {
@@ -59,6 +69,7 @@ export class ResubmitElectronicInvoiceUseCase {
       // y municipio del comprador se leen del cliente actual de la venta: si Factus rechazo por un
       // dato del cliente, se corrige el cliente y se reenvia desde aqui.
       const extracted = extractUblDocument(invoice.xmlContent);
+      const lines = applyLineDescriptionFixes(extracted.lines, descriptionFixes);
       const source = await this.invoiceRepo.findSourceBillingInfo(invoice);
       const customer = source.customerId ? await this.customerRepo.findByIdOrThrow(source.customerId) : null;
       const token = decryptCredential(company.factusCredentialsEncrypted, env.CREDENTIALS_ENCRYPTION_KEY);
@@ -85,7 +96,7 @@ export class ResubmitElectronicInvoiceUseCase {
           taxRegimeId: customer?.dianTaxRegimeId ?? null,
           taxLevelId: customer?.dianTaxLevelId ?? null,
         },
-        lines: extracted.lines.map((line) => ({
+        lines: lines.map((line) => ({
           description: line.description,
           code: "ITEM",
           quantity: Number(line.quantity ?? 1),
@@ -103,6 +114,9 @@ export class ResubmitElectronicInvoiceUseCase {
         observation: source.observation,
       });
       await this.invoiceRepo.applyThirdPartySubmissionResult(invoice.id, result);
+      if (result.status === "ACCEPTED" && descriptionFixes.length > 0 && invoice.manualInvoiceId) {
+        await this.invoiceRepo.renameManualInvoiceItems(invoice.manualInvoiceId, descriptionFixes);
+      }
       return;
     }
 

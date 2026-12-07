@@ -62,6 +62,9 @@ const EMPTY_NEW_CUSTOMER = { documentType: "CC", documentNumber: "", name: "", e
 
 const EMPTY_LINE: LineItem = { description: "", quantity: 1, unitPrice: 0, taxPercent: 19 };
 
+/** Factus/DIAN rechazan el nombre de un renglon con mas de 250 caracteres. */
+const MAX_DESCRIPTION = 250;
+
 function lineTotal(line: LineItem): number {
   const subtotal = round2(line.unitPrice * line.quantity);
   return round2(subtotal + calculateTax(subtotal, line.taxPercent));
@@ -271,11 +274,14 @@ export function ManualInvoicePage() {
 
   const pdfMutation = useMutation({ mutationFn: openManualInvoicePdf });
 
+  const tooLongLine = lines.findIndex((l) => l.description.trim().length > MAX_DESCRIPTION);
   // Por qué no se puede crear todavía (antes el botón solo se veía gris, sin explicación).
   const createBlockReason = !branchId
     ? "Elija la sucursal."
     : lines.every((l) => !l.description.trim())
       ? "Agregue al menos una línea con descripción."
+      : tooLongLine >= 0
+        ? `La descripción de la línea ${tooLongLine + 1} pasa de ${MAX_DESCRIPTION} caracteres (límite de la DIAN): acórtela.`
       : paymentForm === "CREDIT" && !customerId
         ? "Una factura a crédito necesita un cliente."
         : customerMissingMunicipality
@@ -539,6 +545,11 @@ export function ManualInvoicePage() {
                   value={line.description}
                   onChange={(e) => updateLine(i, { description: e.target.value })}
                 />
+                {line.description.trim().length > 200 && (
+                  <p className={`mt-1 text-xs ${line.description.trim().length > MAX_DESCRIPTION ? "text-danger-600" : "text-slate-500"}`}>
+                    {line.description.trim().length} de {MAX_DESCRIPTION} caracteres{line.description.trim().length > MAX_DESCRIPTION ? ": la DIAN no acepta más, acórtela" : ""}
+                  </p>
+                )}
               </div>
               <Input
                 label="Cantidad"

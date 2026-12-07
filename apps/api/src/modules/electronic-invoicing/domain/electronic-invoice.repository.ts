@@ -98,4 +98,7 @@ export interface IElectronicInvoiceRepository extends IElectronicDocumentSubmiss
    * factura emitida via proveedor (ver aviso en generate-electronic-invoice.use-case.ts).
    */
   applyThirdPartySubmissionResult(id: string, result: ApplyThirdPartyInvoiceResultInput): Promise<void>;
+
+  /** Corrige la descripcion de renglones de una factura manual (reenvio de una rechazada). */
+  renameManualInvoiceItems(manualInvoiceId: string, fixes: Array<{ from: string; to: string }>): Promise<void>;
 }

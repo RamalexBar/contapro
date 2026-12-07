@@ -14,7 +14,8 @@ export const createManualInvoiceSchema = z.object({
   items: z
     .array(
       z.object({
-        description: z.string().min(1),
+        // Factus/DIAN rechazan el nombre de un renglon con mas de 250 caracteres.
+        description: z.string().trim().min(1).max(250, "La descripción de cada línea puede tener máximo 250 caracteres (límite de la DIAN)"),
         quantity: z.number().positive(),
         unitPrice: z.number().nonnegative(),
         taxPercent: z.number().min(0).max(100),

@@ -84,8 +84,8 @@ export interface ManualInvoiceListRow extends ManualInvoiceRecord {
 }
 
 /** Reenvia a la DIAN una factura rechazada (con los datos actuales del cliente). */
-export function resubmitManualInvoice(manualInvoiceId: string): Promise<void> {
-  return apiFetch(`/electronic-invoicing/manual-invoices/${manualInvoiceId}/resubmit`, { method: "POST" });
+export function resubmitManualInvoice(manualInvoiceId: string, descriptionFixes: Array<{ from: string; to: string }> = []): Promise<void> {
+  return apiFetch(`/electronic-invoicing/manual-invoices/${manualInvoiceId}/resubmit`, { method: "POST", body: { descriptionFixes } });
 }
 
 export function listIssuedManualInvoices(): Promise<{ data: ManualInvoiceListRow[] }> {
