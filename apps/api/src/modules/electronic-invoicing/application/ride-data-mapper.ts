@@ -4,6 +4,7 @@ import type { ElectronicDebitNoteWithXml } from "../domain/electronic-debit-note
 import type { ElectronicSupportDocumentWithXml } from "../domain/electronic-support-document.repository";
 import type { ElectronicPayrollWithXml } from "../domain/electronic-payroll.repository";
 import type { DianDocumentType, NumberingResolutionRecord } from "../domain/invoice-numbering-resolution.repository";
+import { calculateTax, round2 } from "@erp/shared-utils";
 import { extractNoteReason, extractPayrollDocument, extractUblDocument, type ExtractedLine } from "./xml-document-extractor";
 
 /**
@@ -39,6 +40,8 @@ export interface RideDocumentData {
   /** «Contado - Transferencia», «Crédito - vence 2026-12-31» (facturas de «Factura electronica»). */
   paymentLabel?: string;
   observation?: string;
+  /** Marca de agua diagonal (p. ej. vista previa). Sin ella, solo se marca el ambiente de pruebas. */
+  watermark?: string;
 }
 
 const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", TRANSFER: "Transferencia", CARD: "Tarjeta" };
@@ -344,5 +347,74 @@ export function mapPayrollToRideData(doc: ElectronicPayrollWithXml, company: Rid
     total: netPay,
     qrPayload: buildQrPayload(doc.fullNumber, doc.issueDate, parsed.employer.nit, netPay, doc.cune),
     resolution: null,
+  };
+}
+
+/** Lo que el usuario lleva escrito en «Factura electronica», antes de crearla. */
+export interface ManualInvoicePreviewSource {
+  items: Array<{ description: string; quantity: number; unitPrice: number; taxPercent: number }>;
+  customer: { name: string; documentType?: string; documentNumber: string } | null;
+  paymentForm: "CASH" | "CREDIT";
+  paymentMethod?: "CASH" | "TRANSFER" | "CARD";
+  dueDate?: Date;
+  observation?: string;
+}
+
+/**
+ * Vista previa (BORRADOR) de una factura de «Factura electronica» antes de crearla: mismos calculos
+ * que CreateManualInvoiceUseCase y el mismo layout del PDF real, pero sin numero, CUFE ni QR (los
+ * asigna la DIAN/Factus al emitir) y con marca de agua para que nadie la entregue como factura.
+ */
+export function mapManualPreviewToRideData(
+  source: ManualInvoicePreviewSource,
+  issuer: { nit: string; legalName: string },
+  company: RideCompanyInfo,
+  resolution: RideResolutionInfo | null,
+  now: Date = new Date()
+): RideDocumentData {
+  let subtotal = 0;
+  let taxTotal = 0;
+  const lines: ExtractedLine[] = source.items.map((item) => {
+    const lineSubtotal = round2(item.unitPrice * item.quantity);
+    const taxAmount = calculateTax(lineSubtotal, item.taxPercent);
+    subtotal = round2(subtotal + lineSubtotal);
+    taxTotal = round2(taxTotal + taxAmount);
+    return {
+      description: item.description,
+      quantity: String(item.quantity),
+      unitPrice: money(item.unitPrice),
+      taxPercent: money(item.taxPercent),
+      taxAmount: money(taxAmount),
+      total: money(lineSubtotal),
+    };
+  });
+  const paymentLabel = manualPaymentLabel({
+    paymentForm: source.paymentForm,
+    paymentMethod: source.paymentForm === "CASH" ? (source.paymentMethod ?? null) : null,
+    dueDate: source.paymentForm === "CREDIT" ? (source.dueDate ?? null) : null,
+    observation: source.observation ?? null,
+  });
+  return {
+    documentTypeLabel: "FACTURA ELECTRÓNICA DE VENTA",
+    fullNumber: "Se asigna al crearla",
+    uniqueCodeLabel: "",
+    uniqueCode: "",
+    issueDate: now,
+    environment: "PRODUCCION",
+    status: "PREVIEW",
+    signed: false,
+    issuer: withCompanyInfo(issuer, company),
+    counterpartyLabel: "Adquirente",
+    counterparty: source.customer ?? { name: "Consumidor final", documentNumber: "222222222222" },
+    lines,
+    subtotal: money(subtotal),
+    taxTotal: money(taxTotal),
+    total: money(round2(subtotal + taxTotal)),
+    qrPayload: "",
+    resolution,
+    paymentLabel,
+    ...(source.observation ? { observation: source.observation } : {}),
+    watermark: "VISTA PREVIA - SIN VALIDEZ",
+    footerNote: "Vista previa: todavía no es una factura. El número, el CUFE y el código QR se asignan al crearla y enviarla a la DIAN.",
   };
 }

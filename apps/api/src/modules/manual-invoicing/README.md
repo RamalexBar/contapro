@@ -132,3 +132,17 @@ pagaduría, contador, etc.
 - La respuesta de crear trae `electronic` (`fullNumber`, `status`) y `electronicError`. La web muestra
   verde solo si la DIAN la aceptó, amarillo si quedó en otro estado y rojo si no se emitió; las copias
   por correo solo se envían si quedó `ACCEPTED`. El botón PDF se oculta cuando no hay documento.
+
+## Vista previa en PDF y motivo de rechazo con «Reenviar» (2026-12-06)
+
+- Botón «Ver cómo queda (vista previa)» junto a «Crear factura»: `POST
+  /electronic-invoicing/manual-invoices/preview-pdf` (permiso `sale.create`) recibe lo mismo que crear
+  (más `newCustomer` si el cliente todavía no existe) y devuelve el PDF con el mismo layout del real,
+  sin guardar nada: mismos cálculos que `CreateManualInvoiceUseCase`, sin número, CUFE ni QR, con la
+  resolución vigente si existe y marca de agua «VISTA PREVIA - SIN VALIDEZ»
+  (`mapManualPreviewToRideData` en `electronic-invoicing/application/ride-data-mapper.ts`).
+- «Facturas emitidas» muestra el motivo de rechazo de la DIAN/Factus (`rejectionReason`) y un botón
+  «Reenviar» (`POST /electronic-invoicing/manual-invoices/:id/resubmit`, ya existía) para reenviar
+  después de corregir el dato, casi siempre del cliente (municipio, documento) en Clientes.
+- El PDF ahora imprime la fecha de emisión en hora de Colombia (UTC-5): antes, lo emitido después de
+  las 7 p. m. salía con la fecha del día siguiente.

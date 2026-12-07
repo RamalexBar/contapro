@@ -66,14 +66,26 @@ export function getManualInvoiceElectronicStatus(manualInvoiceId: string): Promi
   return apiFetch(`/electronic-invoicing/manual-invoices/${manualInvoiceId}`);
 }
 
+/** PDF BORRADOR de la factura tal como va, sin guardarla (marca de agua «VISTA PREVIA»). */
+export function previewManualInvoicePdf(
+  input: Omit<CreateManualInvoiceInput, "branchId"> & { branchId?: string; newCustomer?: { name: string; documentType: string; documentNumber: string } }
+): Promise<void> {
+  return openPdfInNewTab("/electronic-invoicing/manual-invoices/preview-pdf", input);
+}
+
 export function openManualInvoicePdf(manualInvoiceId: string): Promise<void> {
   return openPdfInNewTab(`/electronic-invoicing/manual-invoices/${manualInvoiceId}/pdf`);
 }
 
 /** Campos que solo trae el listado: numero/estado DIAN y la nota credito de anulacion, si la hay. */
 export interface ManualInvoiceListRow extends ManualInvoiceRecord {
-  electronic: { fullNumber: string; status: string } | null;
+  electronic: { fullNumber: string; status: string; rejectionReason?: string | null } | null;
   voidNote: { fullNumber: string | null; status: string | null } | null;
+}
+
+/** Reenvia a la DIAN una factura rechazada (con los datos actuales del cliente). */
+export function resubmitManualInvoice(manualInvoiceId: string): Promise<void> {
+  return apiFetch(`/electronic-invoicing/manual-invoices/${manualInvoiceId}/resubmit`, { method: "POST" });
 }
 
 export function listIssuedManualInvoices(): Promise<{ data: ManualInvoiceListRow[] }> {

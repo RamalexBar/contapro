@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import QRCode from "qrcode";
 import { buildUblInvoiceXml } from "../application/ubl-invoice-xml-builder";
-import { mapInvoiceToRideData, mapSaleToReceiptData } from "../application/ride-data-mapper";
+import { mapInvoiceToRideData, mapManualPreviewToRideData, mapSaleToReceiptData } from "../application/ride-data-mapper";
 import { renderRidePdf, renderThermalReceiptPdf } from "./pdfkit-ride-renderer";
 import type { ElectronicInvoiceWithXml } from "../domain/electronic-invoice.repository";
 import type { RideCompanyInfo, RideResolutionInfo } from "../application/ride-data-mapper";
@@ -175,5 +175,19 @@ describe("renderThermalReceiptPdf — datos del negocio y logo", () => {
     );
     expect(data.issuer.logo).toBeUndefined();
     expect((await renderThermalReceiptPdf(data)).subarray(0, 5).toString("ascii")).toBe("%PDF-");
+  });
+});
+
+describe("renderRidePdf — vista previa de «Factura electronica»", () => {
+  it("renders the draft without QR (no payload) and with the preview watermark", async () => {
+    const data = mapManualPreviewToRideData(
+      { items: [{ description: "Servicio", quantity: 1, unitPrice: 10_000, taxPercent: 19 }], customer: null, paymentForm: "CASH" },
+      { nit: "10019278", legalName: "Contapro" },
+      testCompany,
+      testResolution
+    );
+    const pdfBuffer = await renderRidePdf(data);
+    expect(pdfBuffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(pdfBuffer.length).toBeGreaterThan(1000);
   });
 });

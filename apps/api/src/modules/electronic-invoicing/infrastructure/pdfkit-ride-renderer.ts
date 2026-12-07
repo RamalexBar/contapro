@@ -25,10 +25,18 @@ function formatDate(date: Date): string {
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
+/** Fecha de emision en hora de Colombia (UTC-5, sin horario de verano): con toISOString a secas, lo
+ * emitido despues de las 7 p. m. salia con la fecha del dia siguiente. Las fechas de la resolucion
+ * son fechas calendario guardadas a medianoche UTC y siguen con formatDate. */
+function formatIssueDate(date: Date): string {
+  return formatDate(new Date(date.getTime() - 5 * 60 * 60 * 1000));
+}
+
 /** Estado del documento en palabras del cliente (no el codigo interno). */
 function statusLabel(status: string): string {
   if (status === "ACCEPTED") return "Validada por la DIAN";
   if (status === "REJECTED") return "Rechazada por la DIAN";
+  if (status === "PREVIEW") return "Borrador (todavía no se ha enviado a la DIAN)";
   return "Pendiente de validacion DIAN";
 }
 
@@ -61,7 +69,8 @@ function contactLine(issuer: RideDocumentData["issuer"]): string {
 }
 
 export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
-  const qrPngBuffer = await QRCode.toBuffer(data.qrPayload, { margin: 1, width: 140 });
+  // Sin payload (vista previa) no hay QR: lo asigna la DIAN/Factus al emitir.
+  const qrPngBuffer = data.qrPayload ? await QRCode.toBuffer(data.qrPayload, { margin: 1, width: 140 }) : null;
 
   const doc = new PDFDocument({ size: "A4", margin: PAGE_MARGIN });
   const chunks: Buffer[] = [];
@@ -70,11 +79,12 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
 
   const pageWidth = doc.page.width - PAGE_MARGIN * 2;
 
-  if (data.environment === "HABILITACION") {
+  const watermark = data.watermark ?? (data.environment === "HABILITACION" ? "PRUEBAS - NO VÁLIDO COMO DOCUMENTO FISCAL" : null);
+  if (watermark) {
     doc.save();
     doc.fillColor("#cccccc").fontSize(60).opacity(0.3);
     doc.rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] });
-    doc.text("PRUEBAS - NO VÁLIDO COMO DOCUMENTO FISCAL", 0, doc.page.height / 2 - 30, {
+    doc.text(watermark, 0, doc.page.height / 2 - 30, {
       width: doc.page.width,
       align: "center",
     });
@@ -109,10 +119,10 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
   const infoTop = doc.y;
   doc.fontSize(10).font("Helvetica");
   doc.text(`Número: ${data.fullNumber}`);
-  doc.text(`Fecha de emisión: ${formatDate(data.issueDate)}`);
+  doc.text(`Fecha de emisión: ${formatIssueDate(data.issueDate)}`);
   if (data.environment === "HABILITACION") doc.text("Ambiente: pruebas (habilitación)");
   doc.text(`Estado: ${statusLabel(data.status)}`);
-  doc.text(`${data.uniqueCodeLabel}: ${data.uniqueCode}`, { width: pageWidth * 0.65 });
+  if (data.uniqueCodeLabel) doc.text(`${data.uniqueCodeLabel}: ${data.uniqueCode}`, { width: pageWidth * 0.65 });
   if (data.resolution) {
     const r = data.resolution;
     doc.fontSize(8).font("Helvetica").fillColor("#444444").text(
@@ -123,7 +133,7 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
     doc.fillColor("black").fontSize(10);
   }
 
-  doc.image(qrPngBuffer, PAGE_MARGIN + pageWidth - 140, infoTop, { width: 140, height: 140 });
+  if (qrPngBuffer) doc.image(qrPngBuffer, PAGE_MARGIN + pageWidth - 140, infoTop, { width: 140, height: 140 });
   doc.moveDown(1);
 
   doc.fontSize(11).font("Helvetica-Bold").text(`${data.counterpartyLabel}:`);
@@ -286,7 +296,7 @@ export async function renderThermalReceiptPdf(data: RideDocumentData): Promise<B
   doc.moveDown(0.4);
 
   doc.fontSize(7).font("Helvetica");
-  doc.text(`Fecha: ${formatDate(data.issueDate)}`, { width: pageWidth });
+  doc.text(`Fecha: ${formatIssueDate(data.issueDate)}`, { width: pageWidth });
   doc.text(`${data.counterpartyLabel}: ${data.counterparty.name || "-"}`, { width: pageWidth });
   doc.text(`${data.counterparty.documentType ?? "Doc."}: ${data.counterparty.documentNumber || "-"}`, { width: pageWidth });
   doc.moveDown(0.3);

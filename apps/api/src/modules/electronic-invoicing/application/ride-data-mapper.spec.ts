@@ -3,7 +3,7 @@ import { buildUblInvoiceXml } from "./ubl-invoice-xml-builder";
 import { buildUblNoteXml } from "./ubl-note-xml-builder";
 import { buildUblSupportDocumentXml } from "./ubl-support-document-xml-builder";
 import { buildDianPayrollXml } from "./dian-payroll-xml-builder";
-import { mapInvoiceToRideData, mapNoteToRideData, mapPayrollToRideData, mapSaleToReceiptData, mapSupportDocumentToRideData } from "./ride-data-mapper";
+import { mapInvoiceToRideData, mapManualPreviewToRideData, mapNoteToRideData, mapPayrollToRideData, mapSaleToReceiptData, mapSupportDocumentToRideData } from "./ride-data-mapper";
 import type { RideCompanyInfo } from "./ride-data-mapper";
 import type { ElectronicInvoiceWithXml } from "../domain/electronic-invoice.repository";
 import type { ElectronicCreditNoteWithXml } from "../domain/electronic-credit-note.repository";
@@ -275,5 +275,49 @@ describe("mapSaleToReceiptData", () => {
     expect(data.counterparty.name).toBe("Consumidor final");
     expect(data).toMatchObject({ subtotal: "9000.00", taxTotal: "1710.00", total: "10710.00" });
     expect(data.lines).toEqual([{ description: "Gaseosa", quantity: "2", unitPrice: "5000.00", total: "10710.00" }]);
+  });
+});
+
+describe("mapManualPreviewToRideData", () => {
+  it("computes the same totals as creating the invoice and marks it as a preview without number, CUFE or QR", () => {
+    const data = mapManualPreviewToRideData(
+      {
+        items: [
+          { description: "Mantenimiento", quantity: 2, unitPrice: 50_000, taxPercent: 19 },
+          { description: "Repuesto", quantity: 1, unitPrice: 30_000, taxPercent: 0 },
+        ],
+        customer: { name: "Cliente SAS", documentType: "NIT", documentNumber: "900123456" },
+        paymentForm: "CREDIT",
+        dueDate: new Date("2026-12-31T00:00:00.000Z"),
+        observation: "Orden 15",
+      },
+      { nit: "10019278", legalName: "Contapro" },
+      emptyCompany,
+      null,
+      issueDate
+    );
+
+    expect(data.subtotal).toBe("130000.00");
+    expect(data.taxTotal).toBe("19000.00");
+    expect(data.total).toBe("149000.00");
+    expect(data.lines[0]).toMatchObject({ description: "Mantenimiento", quantity: "2", taxAmount: "19000.00", total: "100000.00" });
+    expect(data.paymentLabel).toBe("Crédito - vence 2026-12-31");
+    expect(data.observation).toBe("Orden 15");
+    expect(data.counterparty.name).toBe("Cliente SAS");
+    expect(data.watermark).toContain("VISTA PREVIA");
+    expect(data.qrPayload).toBe("");
+    expect(data.uniqueCode).toBe("");
+  });
+
+  it("uses consumidor final when there is no customer", () => {
+    const data = mapManualPreviewToRideData(
+      { items: [{ description: "Servicio", quantity: 1, unitPrice: 10_000, taxPercent: 19 }], customer: null, paymentForm: "CASH", paymentMethod: "TRANSFER" },
+      { nit: "10019278", legalName: "Contapro" },
+      emptyCompany,
+      null,
+      issueDate
+    );
+    expect(data.counterparty).toEqual({ name: "Consumidor final", documentNumber: "222222222222" });
+    expect(data.paymentLabel).toBe("Contado - Transferencia");
   });
 });

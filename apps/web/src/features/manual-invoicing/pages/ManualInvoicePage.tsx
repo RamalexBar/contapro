@@ -24,6 +24,7 @@ import {
   extractQuote,
   listIssuedManualInvoices,
   openManualInvoicePdf,
+  previewManualInvoicePdf,
   type CreatedManualInvoice,
 } from "../api/manual-invoicing.api";
 import { IssuedManualInvoicesCard } from "../components/IssuedManualInvoicesCard";
@@ -199,6 +200,32 @@ export function ManualInvoicePage() {
   const taxTotal = round2(lines.reduce((sum, l) => sum + calculateTax(round2(l.unitPrice * l.quantity), l.taxPercent), 0));
   const total = round2(subtotal + taxTotal);
 
+  // Lo mismo que se envia al crear: la vista previa muestra exactamente lo que va a salir.
+  function invoiceData() {
+    return {
+      paymentForm,
+      paymentMethod: paymentForm === "CASH" ? paymentMethod : undefined,
+      dueDate: paymentForm === "CREDIT" && dueDate ? dueDate : undefined,
+      observation: observation.trim() || undefined,
+      items: lines
+        .filter((l) => l.description.trim())
+        .map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, taxPercent: l.taxPercent })),
+    };
+  }
+
+  const previewMutation = useMutation({
+    mutationFn: () =>
+      previewManualInvoicePdf({
+        ...invoiceData(),
+        branchId: branchId || undefined,
+        customerId: isNewCustomer ? undefined : customerId || undefined,
+        newCustomer:
+          isNewCustomer && newCustomer.name.trim() && newCustomer.documentNumber.trim()
+            ? { name: newCustomer.name.trim(), documentType: newCustomer.documentType, documentNumber: newCustomer.documentNumber.replace(/[.\s]/g, "") }
+            : undefined,
+      }),
+  });
+
   const createMutation = useMutation({
     mutationFn: async () => {
       // Cliente nuevo: se crea primero y la factura sale a su nombre.
@@ -219,17 +246,7 @@ export function ManualInvoicePage() {
         await updateCustomerEmails(selectedCustomer.id, copyEmailList);
         queryClient.invalidateQueries({ queryKey: ["customers"] });
       }
-      const created = await createManualInvoice({
-        branchId,
-        customerId: buyerId,
-        paymentForm,
-        paymentMethod: paymentForm === "CASH" ? paymentMethod : undefined,
-        dueDate: paymentForm === "CREDIT" && dueDate ? dueDate : undefined,
-        observation: observation.trim() || undefined,
-        items: lines
-          .filter((l) => l.description.trim())
-          .map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, taxPercent: l.taxPercent })),
-      });
+      const created = await createManualInvoice({ ...invoiceData(), branchId, customerId: buyerId });
       // Las copias se envian despues: si fallan, la factura ya quedo emitida y se puede reenviar desde «Facturas emitidas».
       let outcome: { sentTo: string[] } | { error: string } | null = null;
       if (copyEmailList.length > 0 && created.electronic?.status === "ACCEPTED") {
@@ -277,9 +294,20 @@ export function ManualInvoicePage() {
 
   const createButton = (className: string) => (
     <>
-      <Button className={className} loading={createMutation.isPending} disabled={createBlockReason !== null} onClick={() => createMutation.mutate()}>
-        Crear factura
-      </Button>
+      <div className={`flex flex-wrap gap-2 ${className}`}>
+        <Button
+          variant="secondary"
+          loading={previewMutation.isPending}
+          disabled={lines.every((l) => !l.description.trim())}
+          onClick={() => previewMutation.mutate()}
+        >
+          Ver cómo queda (vista previa)
+        </Button>
+        <Button loading={createMutation.isPending} disabled={createBlockReason !== null} onClick={() => createMutation.mutate()}>
+          Crear factura
+        </Button>
+      </div>
+      {previewMutation.isError && <p className="mt-1 text-xs text-danger-600">{(previewMutation.error as Error).message}</p>}
       {createBlockReason && <p className="mt-1 text-xs text-slate-500">{createBlockReason}</p>}
     </>
   );

@@ -20,6 +20,7 @@ import type { GetElectronicDocumentUsageUseCase } from "../application/use-cases
 import {
   findResolutionForFullNumber,
   mapInvoiceToRideData,
+  mapManualPreviewToRideData,
   mapNoteToRideData,
   mapPayrollToRideData,
   mapSupportDocumentToRideData,
@@ -34,7 +35,7 @@ import type { IWhatsAppDeliveryLogRepository } from "../../whatsapp/domain/whats
 import type { ICompanyReader } from "../domain/company-reader.repository";
 import type { DianDocumentType, IInvoiceNumberingResolutionRepository } from "../domain/invoice-numbering-resolution.repository";
 import { getTenantContext } from "../../../shared/context/request-context";
-import { createNumberingResolutionSchema, sendInvoiceEmailSchema, setElectronicInvoicingProviderSchema } from "./electronic-invoicing.validators";
+import { createNumberingResolutionSchema, previewManualInvoiceSchema, sendInvoiceEmailSchema, setElectronicInvoicingProviderSchema } from "./electronic-invoicing.validators";
 
 export class ElectronicInvoicingController {
   constructor(
@@ -368,6 +369,47 @@ export class ElectronicInvoicingController {
       const [company, resolution] = await Promise.all([this.getCompanyInfo(), this.findResolutionInfo("FACTURA_VENTA", invoice.fullNumber)]);
       const pdf = await this.renderPdf(mapInvoiceToRideData(invoice, company, resolution), req);
       res.type("application/pdf").send(pdf);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** PDF BORRADOR de lo que el usuario lleva escrito en «Factura electronica», sin guardar nada. */
+  previewManualInvoicePdf = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = previewManualInvoiceSchema.parse(req.body);
+      const company = await this.companyReader.findByIdOrThrow(getTenantContext().companyId);
+      const customer = input.newCustomer
+        ? input.newCustomer
+        : input.customerId
+          ? await prisma.customer.findFirst({ where: { id: input.customerId }, select: { name: true, documentType: true, documentNumber: true } })
+          : null;
+      const now = new Date();
+      const resolution = (await this.numberingResolutionRepo.list()).find(
+        (r) =>
+          r.documentType === "FACTURA_VENTA" &&
+          r.isActive &&
+          r.validFrom <= now &&
+          r.validUntil >= now &&
+          (r.branchId === null || r.branchId === input.branchId)
+      );
+      const data = mapManualPreviewToRideData(
+        {
+          items: input.items,
+          customer,
+          paymentForm: input.paymentForm ?? (input.customerId || input.newCustomer ? "CREDIT" : "CASH"),
+          paymentMethod: input.paymentMethod,
+          dueDate: input.dueDate,
+          observation: input.observation,
+        },
+        { nit: company.nit, legalName: company.legalName },
+        company,
+        resolution
+          ? { resolutionNumber: resolution.resolutionNumber, prefix: resolution.prefix, rangeFrom: resolution.rangeFrom, rangeTo: resolution.rangeTo, validFrom: resolution.validFrom, validUntil: resolution.validUntil }
+          : null,
+        now
+      );
+      res.type("application/pdf").send(await renderRidePdf(data));
     } catch (err) {
       next(err);
     }

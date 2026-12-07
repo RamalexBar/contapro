@@ -65,6 +65,11 @@ electronicInvoicingRouter.get(
   requirePermission("electronic-invoicing.read"),
   electronicInvoicingController.getXmlByManualInvoice
 );
+electronicInvoicingRouter.post(
+  "/electronic-invoicing/manual-invoices/preview-pdf",
+  requirePermission("sale.create"),
+  electronicInvoicingController.previewManualInvoicePdf
+);
 electronicInvoicingRouter.get(
   "/electronic-invoicing/manual-invoices/:manualInvoiceId/pdf",
   requirePermission("electronic-invoicing.read"),

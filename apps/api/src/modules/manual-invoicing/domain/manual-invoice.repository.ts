@@ -52,7 +52,7 @@ export interface ManualInvoiceRecord {
   paymentMethod: ManualInvoicePaymentMethod | null;
   observation: string | null;
   /** Solo en list(): numero y estado DIAN de la factura. */
-  electronic?: { fullNumber: string; status: string } | null;
+  electronic?: { fullNumber: string; status: string; rejectionReason?: string | null } | null;
   /** Solo en list(): nota credito de anulacion (concepto 2), si la factura fue anulada. */
   voidNote?: { fullNumber: string | null; status: string | null } | null;
   items: ManualInvoiceItemRecord[];

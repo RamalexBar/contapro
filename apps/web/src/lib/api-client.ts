@@ -76,13 +76,18 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
  * muestran el icono nativo de "bloqueado" en la barra de direcciones). Sin este chequeo, un
  * bloqueo o un fetch fallido no mostraban ningun error: el boton simplemente no hacia nada visible
  * (bug real reportado en ManualInvoicePage.tsx, 2026-09-21). Se propaga como excepcion para que el
- * caller (via useMutation) pueda mostrarlo en un Alert. */
-export async function openPdfInNewTab(path: string): Promise<void> {
+ * caller (via useMutation) pueda mostrarlo en un Alert. Con `body` va por POST (vista previa de una
+ * factura antes de crearla). */
+export async function openPdfInNewTab(path: string, body?: unknown): Promise<void> {
   const { accessToken } = useAuthStore.getState();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-  });
-  if (!res.ok) throw new Error("No se pudo generar el PDF");
+  const auth: Record<string, string> = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+  const res = await fetch(`${BASE_URL}${path}`,
+    body === undefined ? { headers: auth } : { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) }
+  );
+  if (!res.ok) {
+    const message = await res.json().then((j: { message?: string }) => j.message).catch(() => undefined);
+    throw new Error(message ?? "No se pudo generar el PDF");
+  }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const opened = window.open(url, "_blank");

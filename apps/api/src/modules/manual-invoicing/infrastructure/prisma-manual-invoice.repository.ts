@@ -46,7 +46,7 @@ export class PrismaManualInvoiceRepository implements IManualInvoiceRepository {
 
   async list(): Promise<ManualInvoiceRecord[]> {
     const rows = await prisma.manualInvoice.findMany({
-      include: { items: true, electronicInvoice: { select: { fullNumber: true, status: true } } },
+      include: { items: true, electronicInvoice: { select: { fullNumber: true, status: true, rejectionReason: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });

@@ -8,7 +8,7 @@ import { Alert } from "../../../components/ui/Alert";
 import { Badge } from "../../../components/ui/Badge";
 import { Spinner } from "../../../components/ui/Spinner";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
-import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
+import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, resubmitManualInvoice, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
 import { listCustomers } from "../../customers/api/customer.api";
 import { invalidEmails, parseEmailList } from "../../../lib/email-list";
 
@@ -28,6 +28,11 @@ export function IssuedManualInvoicesCard() {
   const [reason, setReason] = useState("");
 
   const pdfMutation = useMutation({ mutationFn: openManualInvoicePdf });
+  // Rechazada: se corrige el dato (casi siempre del cliente, en Clientes) y se reenvia desde aqui.
+  const resubmitMutation = useMutation({
+    mutationFn: resubmitManualInvoice,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["manual-invoices"] }),
+  });
   const voidMutation = useMutation({
     mutationFn: () => voidManualInvoice(voiding!.id, reason.trim()),
     onSuccess: () => {
@@ -84,7 +89,12 @@ export function IssuedManualInvoicesCard() {
                         Anulada{r.voidNote.fullNumber ? ` (${r.voidNote.fullNumber}${r.voidNote.status && r.voidNote.status !== "ACCEPTED" ? `, ${r.voidNote.status}` : ""})` : ""}
                       </Badge>
                     ) : status ? (
-                      <Badge tone={status.tone}>{status.label}</Badge>
+                      <>
+                        <Badge tone={status.tone}>{status.label}</Badge>
+                        {r.electronic?.status === "REJECTED" && r.electronic.rejectionReason && (
+                          <p className="mt-1 max-w-sm text-xs text-danger-700">Motivo: {r.electronic.rejectionReason}</p>
+                        )}
+                      </>
                     ) : (
                       <span className="text-xs text-danger-600">No emitida a la DIAN</span>
                     )}
@@ -94,6 +104,16 @@ export function IssuedManualInvoicesCard() {
                       {r.electronic && (
                         <Button size="sm" variant="secondary" onClick={() => pdfMutation.mutate(r.id)}>
                           PDF
+                        </Button>
+                      )}
+                      {r.electronic && (r.electronic.status === "REJECTED" || r.electronic.status === "GENERATED") && !r.voidNote && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={resubmitMutation.isPending && resubmitMutation.variables === r.id}
+                          onClick={() => resubmitMutation.mutate(r.id)}
+                        >
+                          Reenviar
                         </Button>
                       )}
                       {r.electronic?.status === "ACCEPTED" && (
@@ -124,6 +144,11 @@ export function IssuedManualInvoicesCard() {
         </Table>
       )}
 
+      {resubmitMutation.isError && (
+        <Alert tone="danger" className="mt-3">
+          No se pudo reenviar: {(resubmitMutation.error as Error).message}
+        </Alert>
+      )}
       {voiding && (
         <form
           className="mt-4 max-w-xl space-y-3 rounded-lg border border-danger-200 bg-danger-50 p-4"

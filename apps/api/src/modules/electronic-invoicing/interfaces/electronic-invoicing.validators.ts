@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createManualInvoiceSchema } from "../../manual-invoicing/interfaces/manual-invoicing.validators";
 
 export const createNumberingResolutionSchema = z.object({
   branchId: z.string().uuid().optional(),
@@ -31,4 +32,13 @@ export const setElectronicInvoicingProviderSchema = z.object({
 /** Copias de la factura por correo: el formato de cada correo se valida en el caso de uso. */
 export const sendInvoiceEmailSchema = z.object({
   emails: z.array(z.string().max(254)).min(1).max(10),
+});
+
+/** Vista previa en PDF de una factura de «Factura electronica» antes de crearla: lo mismo que se
+ * enviaria al crear, mas los datos del cliente nuevo (que todavia no existe en la base). */
+export const previewManualInvoiceSchema = createManualInvoiceSchema.extend({
+  branchId: z.string().uuid().optional(),
+  newCustomer: z
+    .object({ name: z.string().trim().min(1), documentType: z.string().optional(), documentNumber: z.string().trim().min(1) })
+    .optional(),
 });
