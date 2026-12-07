@@ -19,6 +19,12 @@ function formatMoney(value: string | number | undefined): string {
   return `$ ${n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** 4575 -> «4.575», 2.5 -> «2,5». */
+function formatQuantity(value: string): string {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString("es-CO", { maximumFractionDigits: 4 }) : value;
+}
+
 /** dd/mm/aaaa, como se leen las fechas en Colombia. */
 function formatDate(date: Date): string {
   const iso = date.toISOString().slice(0, 10);
@@ -145,38 +151,77 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
   doc.y = Math.max(doc.y, infoTop + 150);
 
   if (data.lines.length > 0) {
-    const colDescription = PAGE_MARGIN;
-    const colQty = PAGE_MARGIN + pageWidth * 0.55;
-    const colUnit = PAGE_MARGIN + pageWidth * 0.7;
-    const colTotal = PAGE_MARGIN + pageWidth * 0.85;
+    // Cada renglon mide lo que mida su descripcion: con una altura fija, las descripciones largas
+    // (obras, servicios) se montaban sobre el renglon siguiente.
+    const right = PAGE_MARGIN + pageWidth;
+    const cols = {
+      description: { x: PAGE_MARGIN, w: pageWidth * 0.44 },
+      qty: { x: PAGE_MARGIN + pageWidth * 0.46, w: pageWidth * 0.08 },
+      unit: { x: PAGE_MARGIN + pageWidth * 0.55, w: pageWidth * 0.15 },
+      tax: { x: PAGE_MARGIN + pageWidth * 0.71, w: pageWidth * 0.07 },
+      total: { x: PAGE_MARGIN + pageWidth * 0.79, w: pageWidth * 0.21 },
+    };
+    const bottom = doc.page.height - PAGE_MARGIN;
 
-    doc.font("Helvetica-Bold").fontSize(9);
-    const headerY = doc.y;
-    doc.text("Descripción", colDescription, headerY, { width: colQty - colDescription });
-    doc.text("Cant.", colQty, headerY, { width: colUnit - colQty });
-    doc.text("Valor unit.", colUnit, headerY, { width: colTotal - colUnit });
-    doc.text("Total", colTotal, headerY, { width: PAGE_MARGIN + pageWidth - colTotal });
-    doc.moveDown(0.3);
-    doc.moveTo(PAGE_MARGIN, doc.y).lineTo(PAGE_MARGIN + pageWidth, doc.y).strokeColor("#cccccc").stroke();
-    doc.moveDown(0.3);
+    const drawHeader = () => {
+      doc.font("Helvetica-Bold").fontSize(9).fillColor("black");
+      const headerY = doc.y;
+      doc.rect(PAGE_MARGIN, headerY - 3, pageWidth, 16).fill("#f1f5f9");
+      doc.fillColor("black");
+      doc.text("Descripción", cols.description.x + 2, headerY, { width: cols.description.w });
+      doc.text("Cant.", cols.qty.x, headerY, { width: cols.qty.w, align: "right" });
+      doc.text("Valor unit.", cols.unit.x, headerY, { width: cols.unit.w, align: "right" });
+      doc.text("IVA", cols.tax.x, headerY, { width: cols.tax.w, align: "right" });
+      doc.text("Total", cols.total.x, headerY, { width: cols.total.w - 2, align: "right" });
+      doc.y = headerY + 18;
+      doc.font("Helvetica").fontSize(9);
+    };
 
-    doc.font("Helvetica").fontSize(9);
+    drawHeader();
     for (const line of data.lines) {
+      const rowHeight = doc.heightOfString(line.description || " ", { width: cols.description.w });
+      if (doc.y + rowHeight > bottom - 20) {
+        doc.addPage();
+        doc.y = PAGE_MARGIN;
+        drawHeader();
+      }
       const rowY = doc.y;
-      doc.text(line.description, colDescription, rowY, { width: colQty - colDescription });
-      doc.text(line.quantity ?? "", colQty, rowY, { width: colUnit - colQty });
-      doc.text(line.unitPrice ? formatMoney(line.unitPrice) : "", colUnit, rowY, { width: colTotal - colUnit });
-      doc.text(formatMoney(line.total), colTotal, rowY, { width: PAGE_MARGIN + pageWidth - colTotal });
-      doc.moveDown(0.4);
+      doc.text(line.description, cols.description.x + 2, rowY, { width: cols.description.w });
+      doc.text(line.quantity ? formatQuantity(line.quantity) : "", cols.qty.x, rowY, { width: cols.qty.w, align: "right" });
+      doc.text(line.unitPrice ? formatMoney(line.unitPrice) : "", cols.unit.x, rowY, { width: cols.unit.w, align: "right" });
+      doc.text(line.taxPercent !== undefined ? `${Number(line.taxPercent)}%` : "", cols.tax.x, rowY, { width: cols.tax.w, align: "right" });
+      doc.text(formatMoney(line.total), cols.total.x, rowY, { width: cols.total.w - 2, align: "right" });
+      const nextY = rowY + rowHeight + 4;
+      doc.moveTo(PAGE_MARGIN, nextY).lineTo(right, nextY).strokeColor("#e2e8f0").lineWidth(0.5).stroke();
+      doc.y = nextY + 4;
     }
+    doc.x = PAGE_MARGIN;
     doc.moveDown(0.5);
   }
 
-  const totalsX = PAGE_MARGIN + pageWidth * 0.6;
-  doc.font("Helvetica").fontSize(10);
-  if (data.subtotal !== undefined) doc.text(`Subtotal: ${formatMoney(data.subtotal)}`, totalsX, doc.y, { width: pageWidth * 0.4 });
-  if (data.taxTotal !== undefined) doc.text(`Impuestos: ${formatMoney(data.taxTotal)}`, totalsX, doc.y, { width: pageWidth * 0.4 });
-  doc.font("Helvetica-Bold").text(`Total: ${formatMoney(data.total)}`, totalsX, doc.y, { width: pageWidth * 0.4 });
+
+  // Totales: etiqueta a la izquierda y valor alineado a la derecha, debajo de la columna Total.
+  const totalsLabelX = PAGE_MARGIN + pageWidth * 0.55;
+  const totalsValueX = PAGE_MARGIN + pageWidth * 0.75;
+  const totalsValueW = pageWidth * 0.25 - 2;
+  if (doc.y > doc.page.height - PAGE_MARGIN - 60) {
+    doc.addPage();
+    doc.y = PAGE_MARGIN;
+  }
+  const totalRow = (label: string, value: string, bold = false) => {
+    const y = doc.y;
+    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 11 : 10);
+    doc.text(label, totalsLabelX, y, { width: totalsValueX - totalsLabelX });
+    doc.text(formatMoney(value), totalsValueX, y, { width: totalsValueW, align: "right" });
+    doc.y = y + (bold ? 16 : 14);
+  };
+  if (data.subtotal !== undefined) totalRow("Subtotal", data.subtotal);
+  if (data.taxTotal !== undefined) totalRow("Impuestos (IVA)", data.taxTotal);
+  doc.moveTo(totalsLabelX, doc.y).lineTo(PAGE_MARGIN + pageWidth, doc.y).strokeColor("#94a3b8").lineWidth(0.5).stroke();
+  doc.y += 4;
+  totalRow("Total a pagar", data.total, true);
+  doc.x = PAGE_MARGIN;
+
 
   if (data.paymentLabel || data.observation) {
     doc.moveDown(1);
