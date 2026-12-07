@@ -21,6 +21,9 @@ type EntryRow = {
   createdByUserId: string;
   postedAt: Date | null;
   costCenterId: string | null;
+  branchId: string | null;
+  correctsEntryId: string | null;
+  correctedByEntryId: string | null;
   lines: { id: string; accountId: string; debit: unknown; credit: unknown; description: string | null }[];
 };
 
@@ -37,6 +40,9 @@ function toRecord(row: EntryRow): JournalEntryRecord {
     createdByUserId: row.createdByUserId,
     postedAt: row.postedAt,
     costCenterId: row.costCenterId,
+    branchId: row.branchId,
+    correctsEntryId: row.correctsEntryId,
+    correctedByEntryId: row.correctedByEntryId,
     lines: row.lines.map((l) => ({
       id: l.id,
       accountId: l.accountId,
@@ -90,34 +96,62 @@ export class PrismaJournalEntryRepository implements IJournalEntryRepository {
     }
   }
 
+  private async insertEntry(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tx: any,
+    companyId: string,
+    data: CreateJournalEntryData,
+    extra: { status?: string; postedAt?: Date; correctsEntryId?: string } = {}
+  ) {
+    const number = await this.getNextEntryNumber(tx, companyId);
+    return tx.journalEntry.create({
+      data: {
+        companyId,
+        branchId: data.branchId,
+        number,
+        date: data.date,
+        description: data.description,
+        type: data.type,
+        sourceType: data.sourceType,
+        sourceId: data.sourceId,
+        createdByUserId: data.createdByUserId,
+        costCenterId: data.costCenterId,
+        ...extra,
+        lines: {
+          create: data.lines.map((l) => ({
+            accountId: l.accountId,
+            debit: l.debit,
+            credit: l.credit,
+            description: l.description,
+          })),
+        },
+      },
+      include: { lines: true },
+    });
+  }
+
   async create(data: CreateJournalEntryData): Promise<JournalEntryRecord> {
     const companyId = getTenantContext().companyId;
+    return prisma.$transaction(async (tx) => toRecord(await this.insertEntry(tx, companyId, data)));
+  }
+
+  async createCorrection(originalId: string, data: CreateJournalEntryData): Promise<JournalEntryRecord> {
+    const companyId = getTenantContext().companyId;
     return prisma.$transaction(async (tx) => {
-      const number = await this.getNextEntryNumber(tx, companyId);
-      const entry = await tx.journalEntry.create({
-        data: {
-          companyId,
-          branchId: data.branchId,
-          number,
-          date: data.date,
-          description: data.description,
-          type: data.type,
-          sourceType: data.sourceType,
-          sourceId: data.sourceId,
-          createdByUserId: data.createdByUserId,
-          costCenterId: data.costCenterId,
-          lines: {
-            create: data.lines.map((l) => ({
-              accountId: l.accountId,
-              debit: l.debit,
-              credit: l.credit,
-              description: l.description,
-            })),
-          },
-        },
-        include: { lines: true },
+      // Pertenencia al tenant + carrera: solo se corrige si sigue POSTED en este instante.
+      const original = await tx.journalEntry.findFirst({ where: { id: originalId, companyId, status: "POSTED" } });
+      if (!original) throw new NotFoundError("JournalEntry", originalId);
+      const created = await this.insertEntry(tx, companyId, data, {
+        status: "POSTED",
+        postedAt: new Date(),
+        correctsEntryId: originalId,
       });
-      return toRecord(entry);
+      const voided = await tx.journalEntry.updateMany({
+        where: { id: originalId, companyId, status: "POSTED" },
+        data: { status: "VOID", correctedByEntryId: created.id },
+      });
+      if (voided.count !== 1) throw new NotFoundError("JournalEntry", originalId);
+      return toRecord(created);
     });
   }
 
@@ -178,10 +212,19 @@ export class PrismaJournalEntryRepository implements IJournalEntryRepository {
 
   async findBySource(sourceType: string, sourceId: string): Promise<JournalEntryRecord | null> {
     const companyId = getTenantContext().companyId;
-    const row = await prisma.journalEntry.findFirst({
-      where: { companyId, sourceType, sourceId },
-      include: { lines: true },
-    });
+    // Tras "Corregir asiento" hay dos comprobantes con el mismo origen (el original VOID y el
+    // corregido): primero el vigente, si no hay, el mas reciente.
+    const row =
+      (await prisma.journalEntry.findFirst({
+        where: { companyId, sourceType, sourceId, status: { not: "VOID" } },
+        include: { lines: true },
+        orderBy: { createdAt: "desc" },
+      })) ??
+      (await prisma.journalEntry.findFirst({
+        where: { companyId, sourceType, sourceId },
+        include: { lines: true },
+        orderBy: { createdAt: "desc" },
+      }));
     return row ? toRecord(row) : null;
   }
 

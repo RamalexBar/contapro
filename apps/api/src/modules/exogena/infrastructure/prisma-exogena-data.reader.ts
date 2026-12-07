@@ -42,10 +42,27 @@ export class PrismaExogenaDataReader implements IExogenaDataReader {
     ]);
 
     // Tipo de compra segun la cuenta que debito su comprobante: 1435 inventario, 15xx activo fijo, resto gasto.
-    const entryIds = purchases.map((p) => p.journalEntryId).filter((id): id is string => Boolean(id));
-    const lines = entryIds.length
+    // Si el contador corrigio el asiento ("Corregir asiento"), la compra sigue apuntando al original
+    // (VOID): se clasifica con las cuentas de la version vigente.
+    const currentOf = new Map<string, string>();
+    let pending = purchases.map((p) => p.journalEntryId).filter((id): id is string => Boolean(id));
+    for (const id of pending) currentOf.set(id, id);
+    for (let i = 0; i < 10 && pending.length; i++) {
+      const corrected = await prisma.journalEntry.findMany({
+        where: { id: { in: pending }, status: "VOID", correctedByEntryId: { not: null } },
+        select: { id: true, correctedByEntryId: true },
+      });
+      const next = new Map(corrected.map((e) => [e.id, e.correctedByEntryId as string]));
+      for (const [origin, current] of currentOf) if (next.has(current)) currentOf.set(origin, next.get(current)!);
+      pending = [...next.values()];
+    }
+    const entryIds = [...new Set(currentOf.values())];
+    const rawLines = entryIds.length
       ? await prisma.journalEntryLine.findMany({ where: { journalEntryId: { in: entryIds }, debit: { gt: 0 } }, select: { journalEntryId: true, accountId: true } })
       : [];
+    const originsOf = new Map<string, string[]>();
+    for (const [origin, current] of currentOf) originsOf.set(current, [...(originsOf.get(current) ?? []), origin]);
+    const lines = rawLines.flatMap((l) => (originsOf.get(l.journalEntryId) ?? []).map((origin) => ({ ...l, journalEntryId: origin })));
     const accounts = lines.length
       ? await prisma.chartOfAccounts.findMany({ where: { id: { in: [...new Set(lines.map((l) => l.accountId))] } }, select: { id: true, code: true } })
       : [];

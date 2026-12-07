@@ -11,6 +11,7 @@ import type { EnableAccountDirectEntriesUseCase } from "../application/use-cases
 import type { CreateJournalEntryUseCase } from "../application/use-cases/create-journal-entry.use-case";
 import type { PostJournalEntryUseCase } from "../application/use-cases/post-journal-entry.use-case";
 import type { VoidJournalEntryUseCase } from "../application/use-cases/void-journal-entry.use-case";
+import type { CorrectJournalEntryUseCase } from "../application/use-cases/correct-journal-entry.use-case";
 import type { CreateBankAccountUseCase } from "../application/use-cases/create-bank-account.use-case";
 import type { ListBankAccountsUseCase } from "../application/use-cases/list-bank-accounts.use-case";
 import type { RegisterBankTransactionUseCase } from "../application/use-cases/register-bank-transaction.use-case";
@@ -45,6 +46,7 @@ import {
   importChartOfAccountsSchema,
   createBankAccountSchema,
   createJournalEntrySchema,
+  correctJournalEntrySchema,
   matchBankReconciliationItemSchema,
   registerBankTransactionSchema,
   startBankReconciliationSchema,
@@ -97,7 +99,8 @@ export class AccountingController {
     private readonly deactivateCostCenterUseCase: DeactivateCostCenterUseCase,
     private readonly listCostCentersUseCase: ListCostCentersUseCase,
     private readonly companyReader: ICompanyReader,
-    private readonly importChartOfAccountsUseCase: ImportChartOfAccountsUseCase
+    private readonly importChartOfAccountsUseCase: ImportChartOfAccountsUseCase,
+    private readonly correctEntryUseCase: CorrectJournalEntryUseCase
   ) {}
 
   listAccounts = async (_req: Request, res: Response, next: NextFunction) => {
@@ -196,7 +199,16 @@ export class AccountingController {
 
   voidEntry = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      res.json(await this.voidEntryUseCase.execute(req.params.id));
+      res.json(await this.voidEntryUseCase.execute(req.params.id, { enforceClosedPeriod: true }));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  correctEntry = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = correctJournalEntrySchema.parse(req.body);
+      res.status(201).json(await this.correctEntryUseCase.execute(req.params.id, body));
     } catch (err) {
       next(err);
     }

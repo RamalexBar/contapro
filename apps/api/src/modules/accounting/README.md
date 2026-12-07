@@ -549,3 +549,30 @@ idempotente: si ya cuadra, no registra nada.
 - **Combo Cajapro (2026-11-10):** la conciliación solo informa el saldo de la 1435 y rechaza regularizar cuando la
   suscripción vigente es un plan `COMBO_CAJAPRO*`: el inventario de esas empresas vive en Cajapro, y Contapro creería
   que vale 0. El script las omite.
+
+## Corregir asiento — 2026-12-07
+
+Pedido del usuario: que el contador pueda modificar un asiento ya contabilizado.
+
+- **Cómo funciona.** `POST /journal-entries/:id/correct` (`accounting.manage`), en `CorrectJournalEntryUseCase`. Un
+  comprobante contabilizado no se sobrescribe: en una sola transacción (`createCorrection` del repo) se crea uno nuevo,
+  ya `POSTED`, con `correctsEntryId` → original, y el original queda `VOID` con `correctedByEntryId` → nuevo. El motivo
+  (obligatorio) queda en la auditoría (`JOURNAL_ENTRY_CORRECTED`). Migración `20261207200000_journal_entry_corrections`.
+- **Reglas.** Solo comprobantes `POSTED`; no en un mes cerrado; tiene que cambiar algo; las mismas validaciones de un
+  comprobante nuevo (`CreateJournalEntryUseCase.validate`, ahora pública). Una cuenta que no acepta movimientos directos
+  solo se permite si el asiento original ya la traía. Si el original ya fue corregido, avisa con qué número.
+- **Asientos automáticos** (venta, compra, nómina...): el nuevo conserva tipo, sucursal, fecha y documento origen
+  (`sourceType`/`sourceId`, así el tercero sigue saliendo). Se pueden cambiar cuentas y descripciones, **no el valor
+  total**: eso se corrige en el documento (nota crédito), si no la contabilidad deja de cuadrar con la factura.
+- **Documentos que guardan `journalEntryId`** (compras, gastos, facturas manuales...) siguen apuntando al original.
+  `VoidJournalEntryUseCase` sigue la cadena (`resolveCurrentEntry`) y anula la versión vigente: cancelar una compra
+  después de corregir su asiento anula el corregido (probado en vivo). `findBySource` devuelve primero el no anulado.
+  La exógena clasifica las compras con las cuentas de la versión vigente.
+- **Hueco cerrado de paso:** anular desde el Libro Diario ya no deja anular un comprobante de un mes cerrado
+  (`enforceClosedPeriod`). Los flujos de otros módulos (cancelar compra/gasto) no se bloquean, para no quedar a medio
+  cancelar.
+- **Web:** Libro Diario → botón «Corregir» en cada comprobante contabilizado (`CorrectEntryCard`): abre el asiento
+  lleno, muestra débitos/créditos y el total fijo si es automático, pide el motivo. En la lista sale «Corrige el #N» /
+  «Corregido con el #N».
+- Spec: `correct-journal-entry.use-case.spec.ts`. Probado en vivo: manual (cambiar cuentas y valores), automático de
+  compra (total bloqueado, fecha conservada, reclasificar 1435 → gasto, cancelar la compra anula el corregido).

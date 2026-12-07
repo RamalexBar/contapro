@@ -74,6 +74,9 @@ class FakeBankTransactionRepo implements IBankTransactionRepository {
 }
 
 class FakeJournalEntryRepo implements IJournalEntryRepository {
+  async createCorrection(): Promise<never> {
+    throw new Error("not used in this spec");
+  }
   constructor(private readonly lines: PostedLineAggregate[]) {}
 
   create(_data: CreateJournalEntryData): Promise<JournalEntryRecord> {

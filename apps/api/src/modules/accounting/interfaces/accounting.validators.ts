@@ -24,3 +24,22 @@ export const extractBankStatementSchema = z.object({
   fileBase64: z.string().min(1).max(MAX_STATEMENT_BASE64_LENGTH),
   mediaType: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]),
 });
+
+/** "Corregir asiento" (POST /journal-entries/:id/correct): mismas lineas que un comprobante nuevo
+ * mas el motivo, que queda en la auditoria. La fecha solo aplica a comprobantes manuales. */
+export const correctJournalEntrySchema = z.object({
+  date: z.coerce.date().optional(),
+  description: z.string().trim().min(1),
+  costCenterId: z.string().uuid().optional(),
+  lines: z
+    .array(
+      z.object({
+        accountId: z.string().uuid(),
+        debit: z.number().min(0),
+        credit: z.number().min(0),
+        description: z.string().optional(),
+      })
+    )
+    .min(2),
+  reason: z.string().trim().min(3, "Escriba el motivo de la correccion").max(500),
+});

@@ -51,6 +51,9 @@ export interface JournalEntryRecord {
   createdByUserId: string;
   postedAt: string | null;
   costCenterId: string | null;
+  /** "Corregir asiento": el nuevo apunta al original y el original (anulado) al nuevo. */
+  correctsEntryId?: string | null;
+  correctedByEntryId?: string | null;
   lines: JournalEntryLine[];
 }
 
@@ -176,6 +179,20 @@ export function postEntry(id: string): Promise<JournalEntryRecord> {
 
 export function voidEntry(id: string): Promise<JournalEntryRecord> {
   return apiFetch(`/journal-entries/${id}/void`, { method: "POST" });
+}
+
+export interface CorrectJournalEntryInput {
+  date?: string;
+  description: string;
+  costCenterId?: string;
+  lines: CreateJournalEntryLineInput[];
+  reason: string;
+}
+
+/** Anula el comprobante y crea uno nuevo, ya contabilizado, con la correccion. En asientos
+ * automaticos (venta, compra...) no deja cambiar el total ni la fecha. */
+export function correctEntry(id: string, input: CorrectJournalEntryInput): Promise<JournalEntryRecord> {
+  return apiFetch(`/journal-entries/${id}/correct`, { method: "POST", body: input });
 }
 
 /** Abre el PDF del comprobante en una pestana nueva (mismo patron que printThermalReceipt en

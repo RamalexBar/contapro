@@ -44,6 +44,9 @@ class FakeCostCenterRepository implements ICostCenterRepository {
 }
 
 class FakeJournalEntryRepository implements IJournalEntryRepository {
+  async createCorrection(): Promise<never> {
+    throw new Error("not used in this spec");
+  }
   entries: JournalEntryRecord[] = [];
 
   async create(data: CreateJournalEntryData): Promise<JournalEntryRecord> {

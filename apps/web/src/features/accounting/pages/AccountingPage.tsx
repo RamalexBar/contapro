@@ -14,6 +14,7 @@ import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { AccountCombobox } from "../components/AccountCombobox";
+import { CorrectEntryCard } from "../components/CorrectEntryCard";
 import { ChartOfAccountsImportCard } from "../components/ChartOfAccountsImportCard";
 import { VatSummaryReport } from "../components/VatSummaryReport";
 import { NiifStatementsReport } from "../components/NiifStatementsReport";
@@ -49,6 +50,7 @@ import {
   updateCostCenter,
   updateWithholdingConcept,
   voidEntry,
+  type JournalEntryRecord,
 } from "../api/accounting.api";
 
 const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
@@ -757,6 +759,9 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["accounting", "entries"] }),
   });
   const printMutation = useMutation({ mutationFn: printJournalEntryPdf });
+  const [correcting, setCorrecting] = useState<JournalEntryRecord | null>(null);
+  const [correctedNotice, setCorrectedNotice] = useState<string | null>(null);
+  const numberById = useMemo(() => new Map((entries?.data ?? []).map((e) => [e.id, e.number])), [entries]);
 
   function updateLine(index: number, field: string, value: string) {
     setLines(lines.map((l, i) => (i === index ? { ...l, [field]: value } : l)));
@@ -845,6 +850,24 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
         </Card>
       )}
 
+      {correcting && (
+        <CorrectEntryCard
+          key={correcting.id}
+          entry={correcting}
+          accounts={accounts?.data ?? []}
+          costCenters={costCenters?.data ?? []}
+          onCancel={() => setCorrecting(null)}
+          onDone={(corrected) => {
+            setCorrectedNotice(`Listo: el comprobante #${correcting.number} quedó anulado y se creó el #${corrected.number} con la corrección.`);
+            setCorrecting(null);
+            queryClient.invalidateQueries({ queryKey: ["accounting"] });
+          }}
+        />
+      )}
+      {correctedNotice && (
+        <Alert tone="success">{correctedNotice}</Alert>
+      )}
+
       <Card noPadding>
         {isLoading ? (
           <Spinner />
@@ -865,7 +888,15 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
                 <TableRow key={entry.id}>
                   <Td className="font-medium text-slate-900">{entry.number}</Td>
                   <Td>{entry.date.slice(0, 10)}</Td>
-                  <Td>{entry.description}</Td>
+                  <Td>
+                    {entry.description}
+                    {entry.correctsEntryId && numberById.has(entry.correctsEntryId) && (
+                      <span className="block text-xs text-slate-500">Corrige el #{numberById.get(entry.correctsEntryId)}</span>
+                    )}
+                    {entry.correctedByEntryId && numberById.has(entry.correctedByEntryId) && (
+                      <span className="block text-xs text-slate-500">Corregido con el #{numberById.get(entry.correctedByEntryId)}</span>
+                    )}
+                  </Td>
                   <Td>{entry.type}</Td>
                   <Td>
                     <Badge tone={entryStatusTone(entry.status)}>{ENTRY_STATUS_LABEL[entry.status] ?? entry.status}</Badge>
@@ -882,6 +913,19 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
                     {canManage && entry.status === "DRAFT" && (
                       <Button size="sm" onClick={() => postMutation.mutate(entry.id)} loading={postMutation.isPending}>
                         Confirmar comprobante
+                      </Button>
+                    )}
+                    {canManage && entry.status === "POSTED" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setCorrectedNotice(null);
+                          setCorrecting(entry);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        Corregir
                       </Button>
                     )}
                     {canManage && entry.status === "POSTED" && (

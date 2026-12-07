@@ -36,6 +36,7 @@ import { EnableAccountDirectEntriesUseCase } from "./application/use-cases/enabl
 import { CreateJournalEntryUseCase } from "./application/use-cases/create-journal-entry.use-case";
 import { PostJournalEntryUseCase } from "./application/use-cases/post-journal-entry.use-case";
 import { VoidJournalEntryUseCase } from "./application/use-cases/void-journal-entry.use-case";
+import { CorrectJournalEntryUseCase } from "./application/use-cases/correct-journal-entry.use-case";
 import { PostPayrollJournalEntryUseCase } from "./application/use-cases/post-payroll-journal-entry.use-case";
 import { PostBenefitSettlementJournalEntryUseCase } from "./application/use-cases/post-benefit-settlement-journal-entry.use-case";
 import { PostSaleJournalEntryUseCase } from "./application/use-cases/post-sale-journal-entry.use-case";
@@ -110,7 +111,7 @@ const postEntryUseCase = new PostJournalEntryUseCase(journalRepo, auditService);
 
 /** Usado tambien por suppliers.container.ts (CancelPurchaseUseCase) para anular el comprobante de
  * una compra cancelada -- operacion generica, no especifica de ningun modulo. */
-export const voidJournalEntryUseCase = new VoidJournalEntryUseCase(journalRepo, auditService);
+export const voidJournalEntryUseCase = new VoidJournalEntryUseCase(journalRepo, auditService, financialPeriodRepo);
 
 export const accountingController = new AccountingController(
   accountRepo,
@@ -146,7 +147,8 @@ export const accountingController = new AccountingController(
   new DeactivateCostCenterUseCase(costCenterRepo, auditService),
   new ListCostCentersUseCase(costCenterRepo),
   companyReader,
-  importChartOfAccountsUseCase
+  importChartOfAccountsUseCase,
+  new CorrectJournalEntryUseCase(journalRepo, financialPeriodRepo, createEntryUseCase, auditService)
 );
 
 /** Usado por sale.container.ts y suppliers.container.ts para resolver los conceptos de retencion

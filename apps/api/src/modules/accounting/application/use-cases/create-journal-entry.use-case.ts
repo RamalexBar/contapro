@@ -24,7 +24,17 @@ export class CreateJournalEntryUseCase {
     private readonly audit: AuditService
   ) {}
 
-  async execute(input: CreateJournalEntryInput): Promise<JournalEntryRecord> {
+  /**
+   * Reglas de un comprobante (periodo abierto, partida doble, cuentas activas, centro de costo).
+   * Publica para que CorrectJournalEntryUseCase valide igual sin duplicar. `enforceDirectEntries`
+   * aplica la regla de cuentas auxiliares tambien a un asiento automatico que el contador corrige,
+   * salvo las cuentas que el asiento original ya traia (`allowGroupAccountIds`).
+   */
+  async validate(
+    input: CreateJournalEntryInput,
+    opts: { enforceDirectEntries?: boolean; allowGroupAccountIds?: Set<string> } = {}
+  ): Promise<void> {
+    const enforceDirectEntries = input.type === "MANUAL" || opts.enforceDirectEntries === true;
     if (input.lines.length < 2) {
       throw new ValidationError("Un comprobante necesita al menos dos movimientos");
     }
@@ -53,7 +63,7 @@ export class CreateJournalEntryUseCase {
       // IChartOfAccountsRepository.resolvePostingAccount, incluido el caso ambiguo (mas de una
       // subcuenta hija) donde ese metodo deliberadamente devuelve una cuenta que ya no acepta
       // movimientos manuales pero que el motor si puede seguir usando.
-      if (input.type === "MANUAL" && !account.acceptsEntries) {
+      if (enforceDirectEntries && !account.acceptsEntries && !opts.allowGroupAccountIds?.has(account.id)) {
         throw new ValidationError(`La cuenta ${account.code} ${account.name} no acepta movimientos directos`);
       }
       if (!account.isActive) {
@@ -70,6 +80,10 @@ export class CreateJournalEntryUseCase {
         throw new ValidationError(`El centro de costo ${costCenter.code} ${costCenter.name} esta inactivo`);
       }
     }
+  }
+
+  async execute(input: CreateJournalEntryInput): Promise<JournalEntryRecord> {
+    await this.validate(input);
 
     const ctx = getTenantContext();
     const entry = await this.journalRepo.create({ ...input, createdByUserId: ctx.userId });

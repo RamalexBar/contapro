@@ -103,6 +103,11 @@ model JournalEntry {
   createdByUserId String
   postedAt        DateTime?
   createdAt       DateTime  @default(now())
+  // "Corregir asiento": el original queda VOID con correctedByEntryId -> el nuevo, y el nuevo con
+  // correctsEntryId -> el original. Los modulos que guardan journalEntryId (compras, gastos...) siguen
+  // apuntando al original; VoidJournalEntryUseCase sigue la cadena hasta la version vigente.
+  correctsEntryId    String?
+  correctedByEntryId String?
 
   lines JournalEntryLine[]
 

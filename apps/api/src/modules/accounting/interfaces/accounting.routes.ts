@@ -60,6 +60,11 @@ accountingRouter.post(
   requirePermission("accounting.manage"),
   accountingController.voidEntry
 );
+accountingRouter.post(
+  "/journal-entries/:id/correct",
+  requirePermission("accounting.manage"),
+  accountingController.correctEntry
+);
 
 accountingRouter.get(
   "/reports/balance-sheet",

@@ -20,6 +20,12 @@ export interface JournalEntryRecord {
   // Item 34 de docs/ALCANCE.md: etiquetado opcional para segmentar reportes (ver
   // AccountingReportsService.getIncomeStatement/getLedger).
   costCenterId: string | null;
+  /** Opcionales para no obligar a los repos fake de los specs; el repo Prisma siempre los llena. */
+  branchId?: string | null;
+  /** "Corregir asiento": el comprobante nuevo apunta al original... */
+  correctsEntryId?: string | null;
+  /** ...y el original (que queda VOID) apunta al nuevo. */
+  correctedByEntryId?: string | null;
   lines: JournalEntryLineRecord[];
 }
 
@@ -73,4 +79,7 @@ export interface IJournalEntryRepository {
    * SupplierPayment especifico), para poder anularlo -- ver sourceType/sourceId en
    * Post*JournalEntryUseCase. null si nunca se genero (ej. contabilizacion en monto cero). */
   findBySource(sourceType: string, sourceId: string): Promise<JournalEntryRecord | null>;
+  /** Corregir asiento, en una sola transaccion: crea el comprobante corregido ya POSTED (con
+   * correctsEntryId) y deja el original VOID con correctedByEntryId. */
+  createCorrection(originalId: string, data: CreateJournalEntryData): Promise<JournalEntryRecord>;
 }

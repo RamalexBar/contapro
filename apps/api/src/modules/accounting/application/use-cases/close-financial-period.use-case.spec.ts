@@ -60,6 +60,9 @@ class FakeCostCenterRepository implements ICostCenterRepository {
 }
 
 class FakeJournalEntryRepository implements IJournalEntryRepository {
+  async createCorrection(): Promise<never> {
+    throw new Error("not used in this spec");
+  }
   entries: JournalEntryRecord[] = [];
   draftMonthsWithEntries = new Set<string>();
 
