@@ -1,3 +1,4 @@
+import { RegisterPaidPayrollUseCase } from "./application/use-cases/register-paid-payroll.use-case";
 import { PrismaPayrollCommissionReader } from "./infrastructure/prisma-payroll-commission.reader";
 import { PrismaPayrollBonusRepository } from "./infrastructure/prisma-payroll-bonus.repository";
 import { CancelPayrollBonusUseCase, CreatePayrollBonusUseCase, ListPayrollBonusesUseCase } from "./application/use-cases/payroll-bonus.use-cases";
@@ -82,7 +83,8 @@ export const payrollController = new PayrollController(
   whatsAppDeliveryLogRepo,
   sendPayslipWhatsAppUseCase,
   new UpdatePayrollSettingsUseCase(companyReader, auditService),
-  issueElectronicPayrollUseCase
+  issueElectronicPayrollUseCase,
+  new RegisterPaidPayrollUseCase(payrollRepo, employeeRepo, postPayrollJournalEntryUseCase, issueElectronicPayrollUseCase, auditService)
 );
 
 /** Prima de servicios, consolidacion de cesantias y liquidacion del contrato. */

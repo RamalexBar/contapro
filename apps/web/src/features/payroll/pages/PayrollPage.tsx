@@ -14,6 +14,7 @@ import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { PayrollParametersCard } from "../components/PayrollParametersCard";
 import { BenefitSettlementsCard } from "../components/BenefitSettlementsCard";
 import { PayrollBonusesCard } from "../components/PayrollBonusesCard";
+import { PaidPayrollCard } from "../components/PaidPayrollCard";
 import { listEmployees } from "../../employees/api/employee.api";
 import {
   approvePayroll,
@@ -247,6 +248,8 @@ export function PayrollPage() {
 
       <PayrollParametersCard queryKey={["payroll-parameters"]} list={listPayrollParameters} />
 
+      {canApprove && <PaidPayrollCard />}
+
       {canCalculate && <BenefitSettlementsCard canSettle={canApprove} />}
 
       {canCreate && (
@@ -475,7 +478,10 @@ export function PayrollPage() {
                     <Td className="font-medium text-slate-900">
                       {payroll.month}/{payroll.year}
                     </Td>
-                    <Td>{payroll.periodType === "MONTHLY" ? "Mensual" : "Quincenal"}</Td>
+                    <Td>
+                      {payroll.periodType === "MONTHLY" ? "Mensual" : "Quincenal"}
+                      {payroll.entryMode === "PAID_ENTRY" && <span className="block text-xs text-slate-500">Ya pagada (digitada)</span>}
+                    </Td>
                     <Td>
                       {payroll.startDate.slice(0, 10)} a {payroll.endDate.slice(0, 10)}
                     </Td>

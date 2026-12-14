@@ -65,6 +65,9 @@ model Payroll {
   createdByUserId String
   calculatedAt    DateTime?
   paidAt          DateTime?
+  // CALCULATED: liquidada por Contapro. PAID_ENTRY: "Nomina ya pagada", valores digitados o importados de
+  // Excel tal como se pagaron (meses atrasados de nomina electronica); no se recalcula.
+  entryMode       String    @default("CALCULATED")
 
   details PayrollDetail[]
 

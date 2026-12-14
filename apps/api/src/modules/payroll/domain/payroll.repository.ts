@@ -11,6 +11,8 @@ export interface PayrollRecord {
   createdByUserId: string;
   calculatedAt: Date | null;
   paidAt: Date | null;
+  /** CALCULATED (liquidada por Contapro) o PAID_ENTRY ("Nomina ya pagada", valores digitados). */
+  entryMode?: string;
 }
 
 export interface PayrollItemRecord {
@@ -56,6 +58,7 @@ export interface CreatePayrollData {
   startDate: Date;
   endDate: Date;
   createdByUserId: string;
+  entryMode?: string;
 }
 
 export interface PayrollItemCalc {

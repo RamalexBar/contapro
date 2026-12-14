@@ -265,3 +265,32 @@ del empleado (`summaryJson.deducciones.adicionales`, ver `payslip-data-mapper.ts
 
 (La integracion contable al aprobar una nomina, item pendiente historicamente en esta lista, ya
 esta implementada — ver `approve-payroll.use-case.ts` y `modules/accounting`.)
+
+## Nomina ya pagada (meses atrasados de nomina electronica) — 2026-12-14
+
+Pedido del usuario para TecniNacional: tenia la nomina electronica sin transmitir desde julio de 2026. Lo que
+se reporta a la DIAN tiene que ser exactamente lo que se pago, asi que no se vuelve a liquidar: se digita.
+
+- **API:** `POST /payrolls/paid-entry` (`payroll.approve`), `RegisterPaidPayrollUseCase`. Recibe mes, año, si se
+  contabiliza y una fila por empleado (`PaidPayrollRow` en `application/paid-payroll-entry.ts`: dias, salario,
+  auxilio, horas extra/recargos con horas y valor, comisiones, bonificacion no salarial, vacaciones, incapacidad,
+  prima, cesantias e intereses pagados, salud, pension, FSP, retencion, libranzas, otros descuentos y, opcional, el
+  neto pagado para cuadrar).
+- `buildPaidPayrollResult` convierte la fila en los mismos items que produce `payroll-calculator.ts`, con el resumen
+  del desprendible. La hora ordinaria (para el % de extras y recargos que pide Factus) sale del salario del empleado y
+  el divisor legal del mes. Valida todo antes de guardar: si una fila esta mal no queda nada a medias.
+- Guarda un periodo `MONTHLY` con `entryMode = PAID_ENTRY` (migracion `20261214150000_payroll_entry_mode`), lo deja
+  `APPROVED` y llama `IssueElectronicPayrollUseCase.issueMonth`: la nomina electronica sale con el flujo de siempre
+  (Factus). No deja registrar un mes que ya tenga nomina en Contapro ni meses futuros.
+- **Contabilidad opcional** (`postAccounting`, por defecto no): si ese mes se contabilizo en otro programa,
+  quedaria doble. Los aportes patronales no se digitan (la nomina electronica no los lleva), asi que el asiento solo
+  tiene la parte del empleado.
+- **Web:** Nomina → "Nomina ya pagada (meses atrasados)" (`PaidPayrollCard`): mes, plantilla de Excel con los
+  empleados de ese mes ya listados (cedula y nombre), subir el Excel lleno (lee por cedula, numeros a la colombiana)
+  o escribir los valores por empleado; muestra devengado/deducciones/neto y avisa si el neto no cuadra; pide
+  confirmar antes de enviar a la DIAN. En la lista de nominas sale "Ya pagada (digitada)".
+- **Limitacion:** una nomina ya pagada no se edita ni se borra. Si la DIAN la rechaza, se corrige el dato del
+  empleado y se usa "Emitir nomina electronica"; si se acepto con un valor errado, va por nota de ajuste.
+- Specs: `paid-payroll-entry.spec.ts` (incluye el payload de Factus que sale de lo digitado) y
+  `register-paid-payroll.use-case.spec.ts`. Probado en vivo contra la base local (demo, envio directo): validaciones,
+  2 empleados, asiento contable y desprendible PDF.

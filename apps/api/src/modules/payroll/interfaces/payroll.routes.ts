@@ -16,6 +16,8 @@ payrollRouter.get("/payroll-settings", requirePermission("payroll.read"), payrol
 payrollRouter.put("/payroll-settings", requirePermission("payroll.parameter.manage"), payrollController.updateSettings);
 
 payrollRouter.post("/payrolls", requirePermission("payroll.create"), payrollController.create);
+// "Nomina ya pagada": crea, aprueba y transmite de una vez, por eso pide payroll.approve.
+payrollRouter.post("/payrolls/paid-entry", requirePermission("payroll.approve"), payrollController.registerPaidEntry);
 payrollRouter.get("/payrolls", requirePermission("payroll.read"), payrollController.list);
 payrollRouter.get("/payrolls/:id", requirePermission("payroll.read"), payrollController.getById);
 payrollRouter.post("/payrolls/:id/calculate", requirePermission("payroll.calculate"), payrollController.calculate);

@@ -1,3 +1,4 @@
+import type { RegisterPaidPayrollUseCase } from "../application/use-cases/register-paid-payroll.use-case";
 import type { NextFunction, Request, Response } from "express";
 import type { ListPayrollParametersUseCase } from "../application/use-cases/list-payroll-parameters.use-case";
 import type { CreatePayrollUseCase } from "../application/use-cases/create-payroll.use-case";
@@ -18,7 +19,7 @@ import type { IEmployeeRepository } from "../../employees/domain/employee.reposi
 import type { ICompanyReader } from "../domain/company-reader.repository";
 import { mapToPayslipPdfData } from "../application/payslip-data-mapper";
 import { renderPayslipPdf } from "../infrastructure/pdfkit-payslip-renderer";
-import { createPayrollDeductionSchema, createPayrollSchema, updatePayrollSettingsSchema } from "./payroll.validators";
+import { createPayrollDeductionSchema, createPayrollSchema, registerPaidPayrollSchema, updatePayrollSettingsSchema } from "./payroll.validators";
 import { getTenantContext } from "../../../shared/context/request-context";
 
 export class PayrollController {
@@ -38,7 +39,8 @@ export class PayrollController {
     private readonly whatsAppDeliveryLogRepo: IWhatsAppDeliveryLogRepository,
     private readonly sendPayslipWhatsAppUseCase: SendPayslipWhatsAppUseCase,
     private readonly payrollSettingsUseCase: UpdatePayrollSettingsUseCase,
-    private readonly issueElectronicPayrollUseCase: IssueElectronicPayrollUseCase
+    private readonly issueElectronicPayrollUseCase: IssueElectronicPayrollUseCase,
+    private readonly registerPaidPayrollUseCase: RegisterPaidPayrollUseCase
   ) {}
 
   getSettings = async (_req: Request, res: Response, next: NextFunction) => {
@@ -119,6 +121,14 @@ export class PayrollController {
   calculate = async (req: Request, res: Response, next: NextFunction) => {
     try {
       res.json(await this.calculatePayrollUseCase.execute(req.params.id));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  registerPaidEntry = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.status(201).json(await this.registerPaidPayrollUseCase.execute(registerPaidPayrollSchema.parse(req.body)));
     } catch (err) {
       next(err);
     }

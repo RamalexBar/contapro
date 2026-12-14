@@ -41,6 +41,8 @@ export interface PayrollRecord {
   status: string;
   calculatedAt: string | null;
   paidAt: string | null;
+  /** PAID_ENTRY = "Nomina ya pagada" (valores digitados, no liquidada por Contapro). */
+  entryMode?: string;
 }
 
 export interface PayrollItem {
@@ -127,6 +129,27 @@ export function deleteElectronicPayroll(payrollDetailId: string, reason: string)
 /** Emite (o reintenta) la nomina electronica del mes de esta nomina: un documento por empleado. */
 export function issueElectronicPayroll(id: string): Promise<IssueElectronicPayrollResult> {
   return apiFetch(`/payrolls/${id}/electronic-payroll`, { method: "POST" });
+}
+
+/** Valores pagados a un empleado en el mes (ver paid-payroll-entry.ts en el API). */
+export type PaidPayrollRowInput = { employeeId: string; daysWorked: number; salary: number; health: number; pension: number } & Partial<
+  Record<
+    | "transportAllowance" | "overtimeDayHours" | "overtimeDay" | "overtimeNightHours" | "overtimeNight" | "nightSurchargeHours"
+    | "nightSurcharge" | "sundayHours" | "sundaySurcharge" | "commission" | "nonSalaryBonus" | "vacationDays" | "vacationPay"
+    | "sickLeaveDays" | "sickLeave" | "serviceBonusDays" | "serviceBonus" | "severance" | "severanceInterest" | "solidarityFund"
+    | "withholdingTax" | "loanDeduction" | "otherDeductions" | "netPaid",
+    number
+  >
+>;
+
+/** "Nomina ya pagada": guarda el mes con lo que se pago, lo aprueba y transmite la nomina electronica. */
+export function registerPaidPayroll(input: {
+  year: number;
+  month: number;
+  postAccounting: boolean;
+  rows: PaidPayrollRowInput[];
+}): Promise<{ payroll: PayrollRecord; electronic: IssueElectronicPayrollResult }> {
+  return apiFetch("/payrolls/paid-entry", { method: "POST", body: input });
 }
 
 export function payPayroll(id: string): Promise<PayrollRecord> {

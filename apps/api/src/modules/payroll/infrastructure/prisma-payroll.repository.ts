@@ -25,6 +25,7 @@ export class PrismaPayrollRepository implements IPayrollRepository {
           startDate: data.startDate,
           endDate: data.endDate,
           createdByUserId: data.createdByUserId,
+          entryMode: data.entryMode,
         },
       });
     } catch (err) {
