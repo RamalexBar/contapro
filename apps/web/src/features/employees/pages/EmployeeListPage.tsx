@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmployeeUsersCard } from "../components/EmployeeUsersCard";
+import { EmployeeImportCard } from "../components/EmployeeImportCard";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
@@ -243,6 +244,8 @@ export function EmployeeListPage() {
           )}
         </Card>
       )}
+
+      {canCreate && user?.branchId && data && <EmployeeImportCard branchId={user.branchId} existing={data.data} />}
 
       <Card noPadding>
         {isLoading ? (
