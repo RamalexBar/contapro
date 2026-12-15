@@ -129,6 +129,26 @@ describe("buildSupportDocumentPayload", () => {
   });
 });
 
+describe("buildSupportDocumentPayload — compra de un dia anterior", () => {
+  const NOW = new Date("2026-12-15T21:00:00Z"); // 15 dic, 4pm en Colombia
+
+  it("sends each line as weekly accumulated (generation_mode 2) with the real purchase date", () => {
+    const payload = buildSupportDocumentPayload(supportDoc({ operationDate: new Date("2026-11-11T00:00:00Z") }), 1, NOW) as { items: Record<string, unknown>[] };
+    for (const item of payload.items) expect(item.period).toEqual({ start_date: "2026-11-11", generation_mode: "2" });
+  });
+
+  it("sends no period when the purchase is from today in Colombia, even if UTC is already tomorrow", () => {
+    const lateNight = new Date("2026-12-16T03:00:00Z"); // 15 dic, 10pm en Colombia
+    const payload = buildSupportDocumentPayload(supportDoc({ operationDate: new Date("2026-12-15T00:00:00Z") }), 1, lateNight) as { items: Record<string, unknown>[] };
+    expect(payload.items[0]).not.toHaveProperty("period");
+  });
+
+  it("sends no period without an operation date", () => {
+    const payload = buildSupportDocumentPayload(supportDoc(), 1, NOW) as { items: Record<string, unknown>[] };
+    expect(payload.items[0]).not.toHaveProperty("period");
+  });
+});
+
 describe("parseDocumentResponse", () => {
   const accepted = (total: string) =>
     JSON.stringify({

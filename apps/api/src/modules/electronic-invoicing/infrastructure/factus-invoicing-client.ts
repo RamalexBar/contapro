@@ -317,8 +317,16 @@ export function buildNotePayload(input: ThirdPartyNoteInput, numberingRangeId: n
  * proveedor residente en Colombia va siempre con tipo 31 (NIT; el de una persona natural es su
  * cedula) y un digito de verificacion valido; los impuestos solo admiten el codigo 01 (IVA).
  */
-export function buildSupportDocumentPayload(input: ThirdPartySupportDocumentInput, numberingRangeId: number): Record<string, unknown> {
+/** Fecha de hoy en Colombia (UTC-5), "aaaa-mm-dd". */
+function todayInColombia(now: Date): string {
+  return new Date(now.getTime() - 5 * 3_600_000).toISOString().slice(0, 10);
+}
+
+export function buildSupportDocumentPayload(input: ThirdPartySupportDocumentInput, numberingRangeId: number, now: Date = new Date()): Record<string, unknown> {
   const provider = input.provider;
+  // Compra de un dia anterior: se reporta su fecha real como acumulado semanal (ver operationDate).
+  const operationDay = input.operationDate ? dateOnly(input.operationDate) : null;
+  const period = operationDay && operationDay < todayInColombia(now) ? { start_date: operationDay, generation_mode: "2" } : null;
   const { identification, dv } = splitNit(provider.documentNumber);
   // Los NIT de personas juridicas tienen 9 digitos y empiezan por 8 o 9; el de una persona natural
   // es su cedula, asi que un "NIT" con otra forma se trata como persona natural.
@@ -361,6 +369,7 @@ export function buildSupportDocumentPayload(input: ThirdPartySupportDocumentInpu
         ...documentLine(line),
         taxes: line.taxPercent > 0 ? [{ code: TAX_CODE_IVA, rate: line.taxPercent.toFixed(2) }] : [{ code: TAX_CODE_IVA, rate: "0.00", is_excluded: true }],
         ...(withholdings.length > 0 ? { withholding_taxes: withholdings } : {}),
+        ...(period ? { period } : {}),
       };
     }),
   };

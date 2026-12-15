@@ -69,6 +69,8 @@ export const createPurchaseSchema = z
     items: z.array(purchaseItemSchema).max(500).optional(),
     // Servicio o gasto (no mercancia): la compra se contabiliza a la cuenta de esta categoria de gasto.
     expenseCategoryId: z.string().uuid().optional(),
+    // Fecha real de la compra si se registra despues (aaaa-mm-dd). Vacia = hoy.
+    date: z.coerce.date().optional(),
   })
   .refine((v) => v.currency === "COP" || v.exchangeRate !== 1, {
     message: "Debes indicar la tasa de cambio (TRM) cuando la moneda no es COP",

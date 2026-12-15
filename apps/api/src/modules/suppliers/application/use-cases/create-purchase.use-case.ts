@@ -4,6 +4,7 @@ import type { AuditService } from "../../../audit/application/audit.service";
 import type { PostPurchaseJournalEntryUseCase } from "../../../accounting/application/use-cases/post-purchase-journal-entry.use-case";
 import type { GenerateElectronicSupportDocumentUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-support-document.use-case";
 import type { IWithholdingConceptRepository } from "../../../accounting/domain/withholding-concept.repository";
+import type { IFinancialPeriodRepository } from "../../../accounting/domain/financial-period.repository";
 import { sumWithholdingsByType } from "../../../accounting/application/sum-withholdings-by-type";
 import { resolvePurchaseWithholding } from "../../../accounting/application/resolve-purchase-withholding";
 import type { ISupplierRepository } from "../../domain/supplier.repository";
@@ -93,11 +94,24 @@ export class CreatePurchaseUseCase {
     private readonly generateElectronicSupportDocument: GenerateElectronicSupportDocumentUseCase,
     private readonly audit: AuditService,
     private readonly inventory: PurchaseInventoryDeps,
-    private readonly uvtProvider: IUvtProvider | null = null
+    private readonly uvtProvider: IUvtProvider | null = null,
+    private readonly periodRepo: IFinancialPeriodRepository | null = null
   ) {}
 
   async execute(data: CreatePurchaseInput): Promise<CreatePurchaseResult> {
     const supplier = await this.supplierRepo.findByIdOrThrow(data.supplierId);
+
+    // Fecha real de la compra (registrada dias despues): va al comprobante y al documento soporte.
+    // Se revisa antes de crear nada, para no dejar una compra sin comprobante.
+    if (data.date) {
+      if (data.date.toISOString().slice(0, 10) > new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10)) {
+        throw new ValidationError("La fecha de la compra no puede ser posterior a hoy");
+      }
+      const closed = await this.periodRepo?.findClosed(data.date.getUTCFullYear(), data.date.getUTCMonth() + 1);
+      if (closed) {
+        throw new ValidationError(`El periodo contable ${closed.month}/${closed.year} esta cerrado: no se puede registrar una compra con esa fecha`);
+      }
+    }
 
     const expectedTotal = round2(data.subtotal + data.taxTotal);
     if (expectedTotal !== round2(data.total)) {
@@ -250,6 +264,7 @@ export class CreatePurchaseUseCase {
             .filter((w) => Math.abs(w.base - purchase.subtotal) <= 1)
             .map((w) => ({ type: w.type, ratePercent: w.ratePercent })),
           dueDate: purchase.dueDate,
+          operationDate: data.date ?? null,
         });
       } catch (err) {
         await this.audit.record({

@@ -30,7 +30,7 @@ export class ResubmitElectronicSupportDocumentUseCase {
       await resubmitThirdPartyDocument({
         company,
         document: found,
-        submit: (credentials, raw) => this.providerClient.submitSupportDocument(credentials, parseProviderRequest<ThirdPartySupportDocumentInput>(raw, ["issueDate", "dueDate"])),
+        submit: (credentials, raw) => this.providerClient.submitSupportDocument(credentials, parseProviderRequest<ThirdPartySupportDocumentInput>(raw, ["issueDate", "dueDate", "operationDate"])),
         apply: (result) => this.supportDocumentRepo.applyThirdPartyResult(found.id, result),
         audit: this.audit,
         entityType: "Purchase",

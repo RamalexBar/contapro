@@ -34,6 +34,8 @@ export interface GenerateElectronicSupportDocumentInput {
   withholdings: ThirdPartyWithholdingInput[];
   /** Vencimiento de la cuenta por pagar: la compra queda a credito hasta pagarla. */
   dueDate: Date | null;
+  /** Fecha real de la compra si se registra despues (ver ThirdPartySupportDocumentInput.operationDate). */
+  operationDate?: Date | null;
 }
 
 /**
@@ -131,6 +133,7 @@ export class GenerateElectronicSupportDocumentUseCase {
         withholdings: input.withholdings,
         creditAmount: input.dueDate ? input.total : 0,
         dueDate: input.dueDate,
+        operationDate: input.operationDate ?? null,
       };
       await this.supportDocumentRepo.saveProviderRequest(doc.id, serializeProviderRequest(request));
       const result = await submitThirdPartyDocument({

@@ -77,6 +77,8 @@ export interface CreatePurchaseInput {
   items?: PurchaseItemInput[];
   /** Servicio o gasto: se contabiliza a la cuenta de esta categoria de gasto, no a Inventarios. */
   expenseCategoryId?: string;
+  /** Fecha real de la compra (aaaa-mm-dd) si se registra despues; sin ella, hoy. */
+  date?: string;
 }
 
 export interface PurchaseItemInput {

@@ -288,3 +288,26 @@ honorarios, mantenimiento. Verificado en vivo (5195 / 2408 / 2205 + CxP).
   `electronic-invoicing.manage`), usando los endpoints que ya existían
   (`/electronic-invoicing/purchases/:id/pdf` y `/resubmit`).
 - Pendiente: nota de ajuste al documento soporte (corrección/anulación), como en Siigo.
+
+## Fecha real de la compra (2026-12-15)
+
+Para compras que se registran despues de hechas (ej. una cuenta de cobro de hace un mes):
+`POST /purchases` acepta `date` (aaaa-mm-dd, opcional) y la web muestra **"Fecha de la compra"**
+(hoy por defecto; la lectura con IA la llena con la fecha de la factura).
+
+- El **comprobante contable** queda con esa fecha (ya existia `CreatePurchaseData.date`, que usa la
+  API publica; ahora tambien la web).
+- `CreatePurchaseUseCase` rechaza **antes de crear nada** una fecha futura (hoy en Colombia, UTC-5)
+  o dentro de un **periodo contable cerrado** (antes la compra quedaba creada y el comprobante
+  fallaba despues).
+- **Documento soporte**: la DIAN no deja emitir con fecha pasada; el documento sale con fecha del
+  envio, pero si la compra es de un dia anterior cada renglon va con
+  `period: { generation_mode: "2", start_date }` (acumulado semanal, ver Factus "Documentos soporte →
+  Crear y validar"). Hasta 6 dias atras la DIAN lo acepta limpio; mas antiguo igual queda valido con
+  la notificacion DSFC02c ("Fecha no corresponde a una compra de acumulado semanal") -- la web lo
+  avisa debajo del campo. Se guarda en la solicitud al proveedor (`operationDate`), asi "Reenviar"
+  manda la misma fecha.
+- Verificado: specs (payload con/sin fecha, borde de medianoche en Colombia, fecha futura, periodo
+  cerrado) y en vivo contra el Postgres local (compra con fecha 2026-11-11 → asiento #84 fechado
+  11/11; fecha futura rechazada). El `period` contra Factus real **no se ha probado** todavia: el
+  primer documento soporte atrasado de un cliente real lo va a confirmar.

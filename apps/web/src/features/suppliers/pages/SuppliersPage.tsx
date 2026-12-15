@@ -308,6 +308,8 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
     invoiceNumber: "",
     subtotal: "",
     taxTotal: "",
+    // Fecha real de la compra: hoy, o la de la cuenta de cobro si se registra despues.
+    purchaseDate: todayStr(),
     dueDate: todayStr(),
     // Multi-moneda informativa (item 33 de docs/ALCANCE.md) -- ver POSPage.tsx, mismo criterio.
     currency: "COP",
@@ -347,6 +349,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
         invoiceNumber: extracted.invoiceNumber ?? prev.invoiceNumber,
         subtotal: extracted.subtotal != null ? String(extracted.subtotal) : prev.subtotal,
         taxTotal: extracted.taxTotal != null ? String(extracted.taxTotal) : prev.taxTotal,
+        purchaseDate: extracted.issueDate && extracted.issueDate.slice(0, 10) <= todayStr() ? extracted.issueDate.slice(0, 10) : prev.purchaseDate,
         dueDate: suggestedDueDate ?? prev.dueDate,
         currency: extracted.currency || prev.currency,
       }));
@@ -370,6 +373,15 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
 
   const total = (Number(form.subtotal) || 0) + (Number(form.taxTotal) || 0);
   const selectedSupplier = suppliers.find((s) => s.id === form.supplierId);
+  // Documento soporte de una compra de dias atras: se envia como acumulado semanal con su fecha real.
+  // La DIAN lo espera dentro de los ultimos 6 dias; mas antiguo igual queda valido, con una notificacion.
+  const purchaseDaysAgo = form.purchaseDate ? Math.round((Date.parse(todayStr()) - Date.parse(form.purchaseDate)) / 86_400_000) : 0;
+  const purchaseDateHint =
+    selectedSupplier && !selectedSupplier.isObligatedToInvoice && purchaseDaysAgo > 0
+      ? purchaseDaysAgo > 6
+        ? "Documento soporte: sale con fecha de hoy e indica esta fecha de compra. Tiene más de 6 días: la DIAN lo acepta, pero con una notificación."
+        : "Documento soporte: sale con fecha de hoy e indica esta fecha de compra (acumulado semanal)."
+      : undefined;
   const uvt = withholdingConcepts?.uvt ?? null;
   // Misma regla que el servidor: base minima en UVT y tarifa de no declarante.
   const withholdingPreview = withholdings.map((w) => {
@@ -404,6 +416,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
         taxTotal: Number(form.taxTotal) || 0,
         total,
         dueDate: form.dueDate,
+        ...(form.purchaseDate && form.purchaseDate !== todayStr() ? { date: form.purchaseDate } : {}),
         withholdings,
         ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
         ...(isService ? { expenseCategoryId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
@@ -423,7 +436,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           (purchase.skippedWithholdings.length > 0 ? ` No se practicaron: ${purchase.skippedWithholdings.join("; ")}.` : "")
       );
       setLines([]);
-      setForm({ supplierId: "", invoiceNumber: "", subtotal: "", taxTotal: "", dueDate: todayStr(), currency: "COP", exchangeRate: "" });
+      setForm({ supplierId: "", invoiceNumber: "", subtotal: "", taxTotal: "", purchaseDate: todayStr(), dueDate: todayStr(), currency: "COP", exchangeRate: "" });
       setTaxPercentHelper("");
       setWithholdings([]);
       setIsService(false);
@@ -540,6 +553,17 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           />
           <Input
             type="date"
+            label="Fecha de la compra"
+            title="Día en que se hizo la compra o se prestó el servicio. Si es anterior a hoy, el asiento y el documento soporte llevan esta fecha."
+            max={todayStr()}
+            value={form.purchaseDate}
+            onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })}
+            hint={purchaseDateHint}
+            required
+          />
+          <Input
+            type="date"
+            label="Vencimiento"
             title="Fecha de vencimiento de la factura"
             aria-label="Fecha de vencimiento de la factura"
             value={form.dueDate}

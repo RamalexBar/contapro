@@ -5,6 +5,7 @@ import type { AuditLogEntry, CreateAuditLogInput, IAuditLogRepository } from "..
 import type { PostPurchaseJournalEntryUseCase, PurchaseJournalEntryInput } from "../../../accounting/application/use-cases/post-purchase-journal-entry.use-case";
 import type { GenerateElectronicSupportDocumentUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-support-document.use-case";
 import type { IWithholdingConceptRepository, WithholdingConceptRecord } from "../../../accounting/domain/withholding-concept.repository";
+import type { IFinancialPeriodRepository } from "../../../accounting/domain/financial-period.repository";
 import type { ISupplierRepository, SupplierRecord } from "../../domain/supplier.repository";
 import type { ComputedPurchaseWithholding, IPurchaseRepository, PurchaseRecord } from "../../domain/purchase.repository";
 import type { IProductRepository } from "../../../inventory/product/domain/product.repository";
@@ -131,7 +132,7 @@ class FakeProductRepository {
   }
 }
 
-function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: SupplierRecord; uvt?: number; agent?: boolean } = {}) {
+function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: SupplierRecord; uvt?: number; agent?: boolean; closedPeriod?: { year: number; month: number } } = {}) {
   const purchaseRepo = new FakePurchaseRepository();
   let createdCount = 0;
   const createProduct = {
@@ -158,10 +159,14 @@ function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: S
       createProduct: createProduct as unknown as CreateProductUseCase,
       receiveGoods: receiveGoods as unknown as ReceiveGoodsUseCase,
     },
-    opts.uvt || opts.agent !== undefined ? { uvtForYear: async () => opts.uvt ?? null, isWithholdingAgent: async () => opts.agent ?? true } : null
+    opts.uvt || opts.agent !== undefined ? { uvtForYear: async () => opts.uvt ?? null, isWithholdingAgent: async () => opts.agent ?? true } : null,
+    {
+      findClosed: async (year: number, month: number) =>
+        opts.closedPeriod && opts.closedPeriod.year === year && opts.closedPeriod.month === month ? opts.closedPeriod : null,
+    } as unknown as IFinancialPeriodRepository
   );
 
-  return { useCase, purchaseRepo, postPurchaseJournalEntry, createProduct, receiveGoods };
+  return { useCase, purchaseRepo, postPurchaseJournalEntry, createProduct, receiveGoods, generateElectronicSupportDocument };
 }
 
 const BASE_INPUT: CreatePurchaseInput = {
@@ -409,5 +414,36 @@ describe("CreatePurchaseUseCase — productos al inventario", () => {
     );
     expect(purchaseRepo.created[0]).toEqual(expect.objectContaining({ retentionTotal: 0, withholdings: [] }));
     expect(result.skippedWithholdings[0]).toMatch(/no es agente de retencion/);
+  });
+});
+
+describe("CreatePurchaseUseCase — fecha real de la compra", () => {
+  const NOT_OBLIGATED = { ...SUPPLIER, isObligatedToInvoice: false };
+
+  it("posts the journal entry and the support document with the real purchase date", async () => {
+    const { useCase, postPurchaseJournalEntry, generateElectronicSupportDocument } = makeUseCase(undefined, { supplier: NOT_OBLIGATED });
+    const date = new Date("2026-11-11T00:00:00Z");
+    await withTenantContext(() => useCase.execute({ ...BASE_INPUT, date }));
+    expect(postPurchaseJournalEntry.execute).toHaveBeenCalledWith(expect.objectContaining({ date }));
+    expect(generateElectronicSupportDocument.execute).toHaveBeenCalledWith(expect.objectContaining({ operationDate: date }));
+  });
+
+  it("sends no operation date when the purchase is registered the same day", async () => {
+    const { useCase, generateElectronicSupportDocument } = makeUseCase(undefined, { supplier: NOT_OBLIGATED });
+    await withTenantContext(() => useCase.execute(BASE_INPUT));
+    expect(generateElectronicSupportDocument.execute).toHaveBeenCalledWith(expect.objectContaining({ operationDate: null }));
+  });
+
+  it("rejects a future date before creating anything", async () => {
+    const { useCase, purchaseRepo } = makeUseCase();
+    const tomorrow = new Date(Date.now() + 2 * 86_400_000);
+    await expect(withTenantContext(() => useCase.execute({ ...BASE_INPUT, date: tomorrow }))).rejects.toThrow(/posterior a hoy/);
+    expect(purchaseRepo.created).toHaveLength(0);
+  });
+
+  it("rejects a date inside a closed accounting period before creating anything", async () => {
+    const { useCase, purchaseRepo } = makeUseCase(undefined, { closedPeriod: { year: 2026, month: 10 } });
+    await expect(withTenantContext(() => useCase.execute({ ...BASE_INPUT, date: new Date("2026-10-20T00:00:00Z") }))).rejects.toThrow("10/2026 esta cerrado");
+    expect(purchaseRepo.created).toHaveLength(0);
   });
 });

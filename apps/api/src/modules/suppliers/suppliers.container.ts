@@ -13,6 +13,7 @@ import {
 // en electronic-invoicing.container.ts -- el repositorio no tiene estado propio, instanciarlo dos
 // veces es seguro.
 import { PrismaJournalEntryRepository } from "../accounting/infrastructure/prisma-journal-entry.repository";
+import { PrismaFinancialPeriodRepository } from "../accounting/infrastructure/prisma-financial-period.repository";
 import { generateElectronicSupportDocumentUseCase } from "../electronic-invoicing/electronic-invoicing.container";
 import { stockRepo } from "../inventory/stock/stock.container";
 import { createProductUseCase, productRepo } from "../inventory/product/product.container";
@@ -59,7 +60,8 @@ export const createPurchaseUseCase = new CreatePurchaseUseCase(
   generateElectronicSupportDocumentUseCase,
   auditService,
   { productRepo, createProduct: createProductUseCase, receiveGoods: receiveGoodsUseCase },
-  new PayrollParameterUvtProvider()
+  new PayrollParameterUvtProvider(),
+  new PrismaFinancialPeriodRepository()
 );
 
 export const registerSupplierPaymentUseCase = new RegisterSupplierPaymentUseCase(

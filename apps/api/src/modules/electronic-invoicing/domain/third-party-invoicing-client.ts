@@ -196,6 +196,13 @@ export interface ThirdPartySupportDocumentInput {
   /** Parte a credito (cuenta por pagar) y su vencimiento; sin ella, todo de contado. */
   creditAmount?: number;
   dueDate?: Date | null;
+  /**
+   * Fecha real de la compra cuando es anterior al dia del envio (compra registrada tarde). Va en
+   * cada renglon como "acumulado semanal" (generation_mode 2): la DIAN la acepta hasta 6 dias atras
+   * sin aviso; mas antigua igual valida, con la notificacion DSFC02c. El documento queda con fecha
+   * de emision del dia del envio -- la DIAN no deja emitir con fecha pasada.
+   */
+  operationDate?: Date | null;
 }
 
 export interface ThirdPartyDocumentResult {
