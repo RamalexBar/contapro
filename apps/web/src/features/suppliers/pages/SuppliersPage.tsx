@@ -409,7 +409,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   const linesOff = !isService && lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
   // Por que el boton de registrar esta deshabilitado (antes solo se veia gris, sin explicacion).
   const submitBlockReason =
-    isQuickSupplier && (quickSupplier.name.trim().length < 2 || !/^d{5,12}$/.test(quickSupplier.nit.trim()))
+    isQuickSupplier && (quickSupplier.name.trim().length < 2 || !/^\d{5,12}$/.test(quickSupplier.nit.trim()))
       ? "Escriba el nombre y la cédula (solo números) del proveedor nuevo."
       : form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
       ? "Falta la TRM de la moneda."
@@ -573,7 +573,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
                   inputMode="numeric"
                   placeholder="Solo números"
                   value={quickSupplier.nit}
-                  onChange={(e) => setQuickSupplier({ ...quickSupplier, nit: e.target.value.replace(/D/g, "") })}
+                  onChange={(e) => setQuickSupplier({ ...quickSupplier, nit: e.target.value.replace(/\D/g, "") })}
                 />
                 <Input label="Celular" value={quickSupplier.phone} onChange={(e) => setQuickSupplier({ ...quickSupplier, phone: e.target.value })} />
                 <MunicipalitySelect
