@@ -16,6 +16,7 @@ import { Spinner } from "../../../components/ui/Spinner";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
 import { listExpenseCategories } from "../../expenses/api/expense.api";
+import { getCompanyProfile } from "../../company/api/company.api";
 import {
   cancelPurchase,
   createPurchase,
@@ -68,6 +69,10 @@ function fileToBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/** Valor del selector de proveedor para crear uno rapido (no obligado a facturar) en la misma compra. */
+const QUICK_SUPPLIER = "__nuevo__";
+const EMPTY_QUICK_SUPPLIER = { name: "", nit: "", phone: "", municipalityCode: "", incomeTaxDeclarant: false };
 
 function todayStr(): string {
   const d = new Date();
@@ -303,6 +308,9 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   });
   const activeConcepts = withholdingConcepts?.data.filter((c) => c.isActive) ?? [];
 
+  const [quickSupplier, setQuickSupplier] = useState(EMPTY_QUICK_SUPPLIER);
+  // Municipio de la empresa: punto de partida para el proveedor rapido (casi siempre es local).
+  const { data: companyProfile } = useQuery({ queryKey: ["company-profile"], queryFn: getCompanyProfile, retry: false, staleTime: 300_000 });
   const [form, setForm] = useState({
     supplierId: "",
     invoiceNumber: "",
@@ -372,7 +380,12 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   }
 
   const total = (Number(form.subtotal) || 0) + (Number(form.taxTotal) || 0);
-  const selectedSupplier = suppliers.find((s) => s.id === form.supplierId);
+  // Proveedor rapido: para compras sencillas a personas que no facturan (ej. el motocarro que bota
+  // escombros). La DIAN exige nombre y cedula en el documento soporte; lo demas puede ir vacio.
+  const isQuickSupplier = form.supplierId === QUICK_SUPPLIER;
+  const selectedSupplier = isQuickSupplier
+    ? { isObligatedToInvoice: false, incomeTaxDeclarant: quickSupplier.incomeTaxDeclarant, simpleTaxRegime: false, selfWithholder: false, largeTaxpayer: false }
+    : suppliers.find((s) => s.id === form.supplierId);
   // Documento soporte de una compra de dias atras: se envia como acumulado semanal con su fecha real.
   // La DIAN lo espera dentro de los ultimos 6 dias; mas antiguo igual queda valido, con una notificacion.
   const purchaseDaysAgo = form.purchaseDate ? Math.round((Date.parse(todayStr()) - Date.parse(form.purchaseDate)) / 86_400_000) : 0;
@@ -396,7 +409,9 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   const linesOff = !isService && lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
   // Por que el boton de registrar esta deshabilitado (antes solo se veia gris, sin explicacion).
   const submitBlockReason =
-    form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
+    isQuickSupplier && (quickSupplier.name.trim().length < 2 || !/^d{5,12}$/.test(quickSupplier.nit.trim()))
+      ? "Escriba el nombre y la cédula (solo números) del proveedor nuevo."
+      : form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
       ? "Falta la TRM de la moneda."
       : isService && !expenseCategoryId
         ? "Elija la cuenta de gasto del servicio."
@@ -407,10 +422,27 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           : null;
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      createPurchase({
+    mutationFn: async () => {
+      let supplierId = form.supplierId;
+      if (isQuickSupplier) {
+        const created = await createSupplier({
+          name: quickSupplier.name.trim(),
+          nit: quickSupplier.nit.trim(),
+          documentType: "CC",
+          phone: quickSupplier.phone.trim() || undefined,
+          municipalityCode: quickSupplier.municipalityCode || undefined,
+          isObligatedToInvoice: false,
+          incomeTaxDeclarant: quickSupplier.incomeTaxDeclarant,
+        });
+        supplierId = created.id;
+        // Si la compra falla, el proveedor ya existe: queda elegido para no crearlo dos veces.
+        setForm((prev) => ({ ...prev, supplierId }));
+        setQuickSupplier(EMPTY_QUICK_SUPPLIER);
+        await queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      }
+      return createPurchase({
         branchId: user!.branchId!,
-        supplierId: form.supplierId,
+        supplierId,
         invoiceNumber: form.invoiceNumber,
         subtotal: Number(form.subtotal),
         taxTotal: Number(form.taxTotal) || 0,
@@ -420,7 +452,8 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
         withholdings,
         ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
         ...(isService ? { expenseCategoryId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
-      }),
+      });
+    },
     onSuccess: (purchase) => {
       queryClient.invalidateQueries({ queryKey: ["purchases"] });
       queryClient.invalidateQueries({ queryKey: ["accounts-payable"] });
@@ -508,14 +541,60 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
             createMutation.mutate();
           }}
         >
-          <Select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })} required>
+          <Select
+            value={form.supplierId}
+            onChange={(e) => {
+              setForm({ ...form, supplierId: e.target.value });
+              if (e.target.value === QUICK_SUPPLIER && !quickSupplier.municipalityCode && companyProfile?.municipalityCode) {
+                setQuickSupplier({ ...quickSupplier, municipalityCode: companyProfile.municipalityCode });
+              }
+            }}
+            required
+          >
             <option value="">Proveedor...</option>
+            <option value={QUICK_SUPPLIER}>+ Proveedor nuevo (rápido, no factura)</option>
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
           </Select>
+          {isQuickSupplier && (
+            <div className="col-span-2 rounded-lg border border-brand-200 bg-brand-50/40 p-3 sm:col-span-6">
+              <p className="mb-2 text-sm font-medium text-slate-900">Proveedor nuevo que no factura</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <Input
+                  label="Nombre completo *"
+                  value={quickSupplier.name}
+                  onChange={(e) => setQuickSupplier({ ...quickSupplier, name: e.target.value })}
+                />
+                <Input
+                  label="Cédula *"
+                  inputMode="numeric"
+                  placeholder="Solo números"
+                  value={quickSupplier.nit}
+                  onChange={(e) => setQuickSupplier({ ...quickSupplier, nit: e.target.value.replace(/D/g, "") })}
+                />
+                <Input label="Celular" value={quickSupplier.phone} onChange={(e) => setQuickSupplier({ ...quickSupplier, phone: e.target.value })} />
+                <MunicipalitySelect
+                  value={quickSupplier.municipalityCode}
+                  onChange={(m) => setQuickSupplier({ ...quickSupplier, municipalityCode: m?.code ?? "" })}
+                />
+              </div>
+              <label className="mt-2 flex items-center gap-2 text-sm text-slate-700" title="Si no declara renta, algunas retenciones tienen otra tarifa (servicios 6 % en vez de 4 %)">
+                <input
+                  type="checkbox"
+                  checked={quickSupplier.incomeTaxDeclarant}
+                  onChange={(e) => setQuickSupplier({ ...quickSupplier, incomeTaxDeclarant: e.target.checked })}
+                />
+                Declara renta
+              </label>
+              <p className="mt-1 text-xs text-slate-500">
+                Se guarda como proveedor no obligado a facturar, así que la compra genera documento soporte. La próxima vez ya aparece en la
+                lista. Para completar sus datos (dirección, correo), edítelo en Proveedores.
+              </p>
+            </div>
+          )}
           <Input
             placeholder="Numero factura"
             value={form.invoiceNumber}

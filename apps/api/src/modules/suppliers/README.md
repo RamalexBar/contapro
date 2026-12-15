@@ -311,3 +311,14 @@ Para compras que se registran despues de hechas (ej. una cuenta de cobro de hace
   cerrado) y en vivo contra el Postgres local (compra con fecha 2026-11-11 → asiento #84 fechado
   11/11; fecha futura rechazada). El `period` contra Factus real **no se ha probado** todavia: el
   primer documento soporte atrasado de un cliente real lo va a confirmar.
+
+## Proveedor rapido en Registrar compra (2026-12-15)
+
+Para compras sencillas a personas que no facturan (ej. el motocarro que bota escombros): el selector
+de proveedor de "Registrar compra" tiene **"+ Proveedor nuevo (rápido, no factura)"**, que pide ahí
+mismo nombre, cédula (solo números), celular, municipio (por defecto el de la empresa) y si declara
+renta. Al registrar, la web crea el proveedor con el `POST /suppliers` de siempre (`documentType: CC`,
+`isObligatedToInvoice: false`) y enseguida la compra, que genera el documento soporte. Si la compra
+falla, el proveedor ya creado queda elegido para no duplicarlo. Solo web, sin cambios en el backend.
+No hay "proveedor genérico": la DIAN exige nombre y cédula en el documento soporte. Verificado:
+typecheck y en vivo contra la API local (proveedor con solo nombre/cédula/celular/municipio + compra).
