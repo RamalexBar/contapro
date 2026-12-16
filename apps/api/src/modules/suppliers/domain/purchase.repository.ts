@@ -6,6 +6,8 @@ export interface ComputedPurchaseWithholding {
   base: number;
   ratePercent: number;
   amount: number;
+  // Subcuenta 2365xx de la retefuente (ver retefuente-accounts.ts); null en ReteIVA/ReteICA y en compras viejas.
+  accountCode?: string | null;
 }
 
 export interface CreatePurchaseData {

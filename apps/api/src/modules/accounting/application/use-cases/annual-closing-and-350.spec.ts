@@ -61,5 +61,24 @@ describe("buildReturn350 (formulario 350)", () => {
     expect(r.totalToPay).toBe(485_000); // 484.500 redondeado a miles
     expect(r.reteicaInformative).toBe(9_660);
     expect(r.byAccount).toEqual({ retefuenteCompras: 44_000, retefuenteSalarios: 412_000, reteiva: 28_500 });
+    // Sin accountCode (compras anteriores al 2026-12-15): todo quedo en 236540.
+    expect(r.purchasesByAccount).toEqual({ "236540": 44_000 });
+  });
+
+  it("declares the new default concepts in their line and pays each subaccount it was posted to", () => {
+    const r = buildReturn350(2026, 12, [
+      { source: "PURCHASE", type: "RETEFUENTE", conceptCode: "RF-TRANSPORTE-CARGA", conceptName: "Transporte", base: 150_000, amount: 1_500, accountCode: "236525" },
+      { source: "PURCHASE", type: "RETEFUENTE", conceptCode: "RF-SERVICIOS", conceptName: "Servicios", base: 800_000, amount: 48_000, accountCode: "236525" },
+      { source: "PURCHASE", type: "RETEFUENTE", conceptCode: "RF-ARRIENDO-MUEBLES", conceptName: "Maquinaria", base: 500_000, amount: 20_000, accountCode: "236530" },
+      { source: "PURCHASE", type: "RETEFUENTE", conceptCode: "RF-COMBUSTIBLES", conceptName: "Combustible", base: 200_000, amount: 200, accountCode: "236540" },
+      // Una de antes del cambio, del mismo mes: sigue saliendo de 236540.
+      { source: "PURCHASE", type: "RETEFUENTE", conceptCode: "RF-SERVICIOS", conceptName: "Servicios", base: 100_000, amount: 4_000 },
+    ]);
+    expect(r.rows.map((x) => [x.line, x.amount])).toEqual([
+      ["SERVICIOS", 53_500],
+      ["ARRENDAMIENTOS", 20_000],
+      ["COMPRAS", 200],
+    ]);
+    expect(r.purchasesByAccount).toEqual({ "236525": 49_500, "236530": 20_000, "236540": 4_200 });
   });
 });

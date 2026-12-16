@@ -6,6 +6,8 @@ export interface PracticedWithholding {
   /** Codigo del concepto (RF-COMPRAS...) en compras; null en nomina. */
   conceptCode: string | null;
   conceptName: string | null;
+  /** Subcuenta 2365xx en que se contabilizo (retefuente de compras); null = 236540 (compras viejas) o nomina. */
+  accountCode?: string | null;
   base: number;
   amount: number;
 }

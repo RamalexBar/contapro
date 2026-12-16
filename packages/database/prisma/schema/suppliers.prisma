@@ -149,6 +149,9 @@ model PurchaseWithholding {
   base                 Decimal            @db.Decimal(14, 2)
   ratePercent          Decimal            @db.Decimal(5, 2) // snapshot del concepto al aplicarse
   amount               Decimal            @db.Decimal(14, 2)
+  // Subcuenta 2365xx donde se contabilizo la retefuente (ver retefuente-accounts.ts en apps/api). Null =
+  // retencion anterior a 2026-12-15 (quedo en 236540) o ReteIVA/ReteICA (cuenta fija por tipo).
+  accountCode          String?
 
   @@map("purchase_withholdings")
 }

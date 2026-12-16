@@ -6,6 +6,7 @@ import type { GenerateElectronicSupportDocumentUseCase } from "../../../electron
 import type { IWithholdingConceptRepository } from "../../../accounting/domain/withholding-concept.repository";
 import type { IFinancialPeriodRepository } from "../../../accounting/domain/financial-period.repository";
 import { sumWithholdingsByType } from "../../../accounting/application/sum-withholdings-by-type";
+import { retefuenteAccountForConcept, sumRetefuenteByAccount } from "../../../accounting/application/retefuente-accounts";
 import { resolvePurchaseWithholding } from "../../../accounting/application/resolve-purchase-withholding";
 import type { ISupplierRepository } from "../../domain/supplier.repository";
 import type { ComputedPurchaseWithholding, CreatePurchaseData, IPurchaseRepository, PurchaseRecord } from "../../domain/purchase.repository";
@@ -157,6 +158,8 @@ export class CreatePurchaseUseCase {
         base: w.base,
         ratePercent: decision.ratePercent,
         amount,
+        // Cada retefuente a su subcuenta del PUC (servicios 236525, honorarios 236515...).
+        accountCode: concept.type === "RETEFUENTE" ? retefuenteAccountForConcept(concept.code).code : null,
       });
     }
 
@@ -219,6 +222,7 @@ export class CreatePurchaseUseCase {
       total: purchase.total,
       retentionTotal: purchase.retentionTotal,
       withholdingsByType: sumWithholdingsByType(purchase.withholdings),
+      retefuenteByAccount: sumRetefuenteByAccount(purchase.withholdings),
       currency: purchase.currency,
       exchangeRate: purchase.exchangeRate,
       destinationAccount: data.destinationAccount,

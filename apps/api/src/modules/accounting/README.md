@@ -588,3 +588,18 @@ inmuebles (local, oficina, bodega)" si la empresa no lo habia renombrado. Las em
 reciben por la migracion de datos `20261215180000_more_withholding_concepts` (corre sola en el
 `prisma migrate deploy` del despliegue, ON CONFLICT DO NOTHING). Tarifas segun Decreto 572 de 2025;
 no validadas todavia con contador -- editables en Contabilidad -> Retenciones.
+
+## Retefuente de compras por subcuenta del PUC (2026-12-15)
+
+Antes toda la retencion en la fuente de compras iba a 236540 (la subcuenta de *compras* del PUC),
+incluida la de servicios, honorarios y arriendos. Ahora cada concepto va a su subcuenta:
+honorarios 236515, servicios 236525 (servicios, transporte, aseo, temporales, hoteles, construccion,
+software), arrendamientos 236530 (inmuebles y maquinaria), compras 236540 (compras, combustibles),
+otros conceptos creados por la empresa 236570. Una sola tabla decide la subcuenta y el renglon del
+350 (`application/retefuente-accounts.ts`). Cada `PurchaseWithholding` guarda la cuenta usada
+(`accountCode`, migracion `20261215190000_purchase_withholding_account`); las compras anteriores
+(null) siguen tratandose como 236540, que es donde quedaron. El pago del 350 debita cada subcuenta
+por lo que realmente se le acredito. Verificado en vivo: compra con servicios 6 % + transporte 1 %
+-> 236525 por 49.500; 350 de diciembre con una compra vieja (236540) y la nueva (236525) -> el pago
+debita las dos por su valor. Pendiente de validar con contador: construccion y software van al
+renglon Servicios del 350.

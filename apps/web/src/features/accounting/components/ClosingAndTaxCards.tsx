@@ -160,7 +160,7 @@ export function WithholdingReturnReport({ canManage }: { canManage: boolean }) {
             data.totalToPay > 0 && (
               <Card title="Registrar el pago a la DIAN">
                 <p className="mb-3 text-sm text-slate-500">
-                  Debita las retenciones por pagar del mes (236540, 236505 y 236705) contra bancos o caja; la diferencia del
+                  Debita las retenciones por pagar del mes (2365xx de compras, 236505 y 236705) contra bancos o caja; la diferencia del
                   redondeo va a ajuste al peso.
                 </p>
                 <div className="flex flex-wrap items-end gap-3">

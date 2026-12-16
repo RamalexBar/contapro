@@ -37,6 +37,7 @@ export class PrismaWithholdingReportReader implements IWithholdingReportReader {
       type: w.withholdingConcept.type as PracticedWithholding["type"],
       conceptCode: w.withholdingConcept.code,
       conceptName: w.withholdingConcept.name,
+      accountCode: w.accountCode,
       base: n(w.base),
       amount: n(w.amount),
     }));

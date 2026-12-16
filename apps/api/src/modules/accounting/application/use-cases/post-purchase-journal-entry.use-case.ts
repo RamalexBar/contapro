@@ -4,6 +4,7 @@ import type { JournalEntryRecord } from "../../domain/journal-entry.repository";
 import type { WithholdingType } from "../../domain/withholding-concept.repository";
 import { CreateJournalEntryUseCase } from "./create-journal-entry.use-case";
 import { PostJournalEntryUseCase } from "./post-journal-entry.use-case";
+import type { RetefuenteAccount } from "../retefuente-accounts";
 
 const STANDARD_ACCOUNTS = {
   inventario: { code: "1435", name: "Inventarios - mercancias no fabricadas por la empresa", type: "ASSET" as const },
@@ -13,8 +14,9 @@ const STANDARD_ACCOUNTS = {
   proveedores: { code: "2205", name: "Proveedores nacionales", type: "LIABILITY" as const },
   // Retenciones que la EMPRESA (compradora) le practica a este proveedor: a diferencia de
   // ventas, aqui Contapro es quien retiene, por eso son PASIVO (plata que debe declarar/pagar a
-  // la DIAN), no activo como en post-sale-journal-entry.use-case.ts. Una cuenta fija por tipo,
-  // nunca por concepto -- mismo criterio que 2408 para IVA sin importar la tarifa.
+  // la DIAN), no activo como en post-sale-journal-entry.use-case.ts. ReteIVA y ReteICA: una cuenta
+  // fija por tipo. Retefuente: 236540 solo si no llega retefuenteByAccount (callers viejos); si
+  // llega, cada concepto va a su subcuenta 2365xx (ver retefuente-accounts.ts).
   retefuentePorPagar: { code: "236540", name: "Retencion en la fuente por pagar", type: "LIABILITY" as const },
   reteicaPorPagar: { code: "236801", name: "Retencion de ICA por pagar", type: "LIABILITY" as const },
   reteivaPorPagar: { code: "236705", name: "Retencion de IVA por pagar", type: "LIABILITY" as const },
@@ -39,6 +41,8 @@ export interface PurchaseJournalEntryInput {
   total: number;
   retentionTotal: number;
   withholdingsByType: Record<WithholdingType, number>;
+  /** Retefuente por subcuenta del PUC (ver sumRetefuenteByAccount); reemplaza la linea unica de 236540. */
+  retefuenteByAccount?: Array<{ account: RetefuenteAccount; amount: number }>;
   // Multi-moneda informativa (item 33 de docs/ALCANCE.md) -- ver post-sale-journal-entry.use-case.ts.
   currency?: string;
   exchangeRate?: number;
@@ -71,14 +75,19 @@ export class PostPurchaseJournalEntryUseCase {
       ? await this.accountRepo.resolvePostingAccount({ ...input.destinationAccount, type: "EXPENSE" })
       : accounts.inventario;
 
-    const withholdingLines = (Object.entries(input.withholdingsByType) as [WithholdingType, number][]).map(
-      ([type, amount]) => ({
+    const bySubaccount = input.retefuenteByAccount;
+    const withholdingLines = (Object.entries(input.withholdingsByType) as [WithholdingType, number][])
+      .filter(([type]) => !(type === "RETEFUENTE" && bySubaccount))
+      .map(([type, amount]) => ({
         accountId: accounts[WITHHOLDING_ACCOUNT_KEY[type]].id,
         debit: 0,
         credit: round2(amount),
         description: `Retencion practicada al proveedor (${type})`,
-      })
-    );
+      }));
+    for (const { account, amount } of bySubaccount ?? []) {
+      const resolved = await this.accountRepo.resolvePostingAccount(account);
+      withholdingLines.push({ accountId: resolved.id, debit: 0, credit: round2(amount), description: "Retencion practicada al proveedor (RETEFUENTE)" });
+    }
 
     const currency = input.currency ?? "COP";
     const exchangeRate = input.exchangeRate ?? 1;

@@ -9,6 +9,7 @@ import type { CreateJournalEntryData, IJournalEntryRepository, JournalEntryRecor
 import { CreateJournalEntryUseCase } from "./create-journal-entry.use-case";
 import { PostJournalEntryUseCase } from "./post-journal-entry.use-case";
 import { PostPurchaseJournalEntryUseCase } from "./post-purchase-journal-entry.use-case";
+import { retefuenteAccountForConcept, sumRetefuenteByAccount } from "../retefuente-accounts";
 
 class FakeFinancialPeriodRepository implements IFinancialPeriodRepository {
   async list(): Promise<FinancialPeriodRecord[]> {
@@ -250,6 +251,37 @@ describe("PostPurchaseJournalEntryUseCase", () => {
     const totalCredit = lines.reduce((sum, l) => sum + l.credit, 0);
     expect(totalDebit).toBe(totalCredit);
     expect(totalCredit).toBe(119_000);
+  });
+
+  it("posts each retefuente to its PUC subaccount when retefuenteByAccount is given", async () => {
+    const { useCase, journalRepo } = makeUseCase();
+    const services = sumRetefuenteByAccount([
+      { type: "RETEFUENTE", amount: 48_000, accountCode: retefuenteAccountForConcept("RF-SERVICIOS").code },
+      { type: "RETEFUENTE", amount: 1_500, accountCode: retefuenteAccountForConcept("RF-TRANSPORTE-CARGA").code },
+      { type: "RETEFUENTE", amount: 20_000, accountCode: retefuenteAccountForConcept("RF-ARRIENDO-MUEBLES").code },
+    ]);
+
+    await withTenantContext(() =>
+      useCase.execute({
+        purchaseId: "purchase-2",
+        branchId: "branch-1",
+        date: new Date("2026-12-15"),
+        invoiceNumber: "DS-1",
+        subtotal: 1_000_000,
+        taxTotal: 0,
+        total: 1_000_000,
+        retentionTotal: 69_500,
+        withholdingsByType: { RETEFUENTE: 69_500, RETEICA: 0, RETEIVA: 0 },
+        retefuenteByAccount: services,
+      })
+    );
+
+    const lines = journalRepo.entries[0].lines;
+    expect(lines.find((l) => l.accountId === "acc-236525")).toMatchObject({ credit: 49_500 });
+    expect(lines.find((l) => l.accountId === "acc-236530")).toMatchObject({ credit: 20_000 });
+    expect(lines.find((l) => l.accountId === "acc-236540")).toBeUndefined();
+    expect(lines.find((l) => l.accountId === "acc-2205")).toMatchObject({ credit: 930_500 });
+    expect(lines.reduce((s, l) => s + l.debit, 0)).toBe(lines.reduce((s, l) => s + l.credit, 0));
   });
 });
 
