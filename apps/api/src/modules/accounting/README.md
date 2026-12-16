@@ -603,3 +603,11 @@ por lo que realmente se le acredito. Verificado en vivo: compra con servicios 6 
 -> 236525 por 49.500; 350 de diciembre con una compra vieja (236540) y la nueva (236525) -> el pago
 debita las dos por su valor. Pendiente de validar con contador: construccion y software van al
 renglon Servicios del 350.
+
+## Plan de cuentas: buscador en vez de tabla completa (2026-12-15)
+
+La pestana Plan de cuentas ya no muestra toda la tabla: sin busqueda muestra botones por clase
+(1 Activo ... 7 Costos de produccion, aunque la empresa no tenga la cuenta de la clase); al escribir un
+codigo ("5", "1110") lista solo esas cuentas, y una palabra busca en el nombre sin importar tildes.
+Cada cuenta en una linea (codigo, nombre, estado, Activar/Desactivar, Editar); las de agrupacion como
+titulos grises. Solo web. Verificado en vivo en la web local.

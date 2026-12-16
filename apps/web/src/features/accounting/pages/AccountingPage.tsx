@@ -105,6 +105,19 @@ function ActiveBadge({ active }: { active: boolean }) {
   return <Badge tone={active ? "success" : "neutral"}>{active ? "Activo" : "Inactivo"}</Badge>;
 }
 
+/** Clases del PUC para los botones del Plan de cuentas (la empresa puede no tener la cuenta de la clase, ej. 7). */
+const PUC_CLASSES: Array<[string, string]> = [
+  ["1", "Activo"],
+  ["2", "Pasivo"],
+  ["3", "Patrimonio"],
+  ["4", "Ingresos"],
+  ["5", "Gastos"],
+  ["6", "Costos de ventas"],
+  ["7", "Costos de produccion o de operacion"],
+  ["8", "Cuentas de orden deudoras"],
+  ["9", "Cuentas de orden acreedoras"],
+];
+
 function AccountsSection({ canManage }: { canManage: boolean }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["accounting", "accounts"], queryFn: listAccounts });
@@ -146,9 +159,13 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
   const accounts = data?.data ?? [];
   const filtered = useMemo(() => {
     const sorted = [...accounts].sort((a, b) => a.code.localeCompare(b.code));
-    const q = search.trim().toLowerCase();
+    const plain = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const q = plain(search.trim());
     if (!q) return sorted;
-    return sorted.filter((a) => a.code.startsWith(q) || a.name.toLowerCase().includes(q));
+    // Numeros: por codigo ("5" = toda la clase 5). Letras: por palabras del nombre, sin importar tildes.
+    if (/^\d+$/.test(q)) return sorted.filter((a) => a.code.startsWith(q));
+    const words = q.split(/\s+/);
+    return sorted.filter((a) => words.every((w) => plain(a.name).includes(w)));
   }, [accounts, search]);
 
   return (
@@ -200,51 +217,75 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
 
       <Card title="Plan unico de cuentas (PUC)">
         <p className="mb-3 text-sm text-slate-500">
-          Catalogo estandar precargado con toda la jerarquia (clase, grupo, cuenta, subcuenta). Busca por codigo -- por
-          ejemplo "15" muestra ese grupo y todas sus cuentas -- y activa con un clic las que vayas a usar, sin
-          necesidad de crearlas ni escribir el nombre.
+          Escriba un numero (ej. 5 para gastos, 1110 para bancos) o una palabra, y active con un clic las cuentas que vaya a usar.
         </p>
         <Input
-          placeholder="Buscar por codigo o nombre..."
+          placeholder="Escriba un codigo (ej. 5) o una palabra (ej. bancos)..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="mb-3"
         />
         {isLoading ? (
           <Spinner />
+        ) : !search.trim() ? (
+          // Sin busqueda: solo las clases, como botones -- la lista completa es demasiado larga para leerla.
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {PUC_CLASSES.filter(([digit]) => accounts.some((a) => a.code.startsWith(digit))).map(([digit, name]) => (
+              <button
+                key={digit}
+                type="button"
+                onClick={() => setSearch(digit)}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:border-brand-400 hover:bg-brand-50"
+              >
+                <span className="font-mono text-slate-500">{digit}</span>{" "}
+                <span className="font-medium text-slate-900">{accounts.find((a) => a.code === digit)?.name ?? name}</span>
+                <span className="block text-xs text-slate-400">
+                  {accounts.filter((x) => x.code.startsWith(digit) && x.acceptsEntries && x.isActive).length} cuentas activas
+                </span>
+              </button>
+            ))}
+          </div>
         ) : (
-          <Table>
-            <TableHead>
-              <tr>
-                <Th>Codigo</Th>
-                <Th>Nombre</Th>
-                <Th>Tipo</Th>
-                <Th>Admite movimientos</Th>
-                <Th>Estado</Th>
-                <Th></Th>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {filtered.map((a) => {
-                const isEditable = a.level > MAX_PRINCIPAL_ACCOUNT_LEVEL;
-                const isEditing = editingId === a.id;
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {filtered.map((a) => {
+              const isEditable = a.level > MAX_PRINCIPAL_ACCOUNT_LEVEL;
+              const isEditing = editingId === a.id;
+              if (!a.acceptsEntries) {
                 return (
-                  <TableRow key={a.id}>
-                    <Td className="font-mono text-xs text-slate-900">{a.code}</Td>
-                    <Td style={{ paddingLeft: 12 + (a.level - 1) * 16 }}>
-                      {isEditing ? (
-                        <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
-                      ) : (
-                        a.name
-                      )}
-                    </Td>
-                    <Td>{ACCOUNT_TYPES.find((t) => t.value === a.type)?.label ?? a.type}</Td>
-                    <Td>{a.acceptsEntries ? "Si" : "No"}</Td>
-                    <Td>
-                      <ActiveBadge active={a.isActive} />
-                    </Td>
-                    <Td className="space-x-2 text-right">
-                      {canManage && isEditing ? (
+                  <li key={a.id} className="flex items-center justify-between gap-3 bg-slate-50 px-3 py-1.5" style={{ paddingLeft: 12 + (a.level - 1) * 12 }}>
+                    <span className="text-xs font-semibold uppercase text-slate-500">
+                      <span className="font-mono">{a.code}</span> · {a.name}
+                    </span>
+                    {canManage && a.level > 2 && (
+                      <button
+                        type="button"
+                        className="text-xs text-slate-400 hover:text-brand-600 hover:underline"
+                        disabled={enableEntriesMutation.isPending}
+                        onClick={() => enableEntriesMutation.mutate(a.id)}
+                        title="Permitir registrar movimientos directamente en esta cuenta, ademas de en sus subcuentas"
+                      >
+                        Habilitar movimientos
+                      </button>
+                    )}
+                  </li>
+                );
+              }
+              return (
+                <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2" style={{ paddingLeft: 12 + (a.level - 1) * 12 }}>
+                  <div className="min-w-0 flex-1 text-sm">
+                    {isEditing ? (
+                      <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+                    ) : (
+                      <>
+                        <span className="font-mono text-slate-500">{a.code}</span>{" "}
+                        <span className={a.isActive ? "text-slate-900" : "text-slate-400"}>{a.name}</span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {!isEditing && <ActiveBadge active={a.isActive} />}
+                    {canManage &&
+                      (isEditing ? (
                         <>
                           <Button size="sm" loading={updateMutation.isPending} onClick={() => updateMutation.mutate(a.id)}>
                             Guardar
@@ -254,58 +295,44 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
                           </Button>
                         </>
                       ) : (
-                        canManage && (
-                          <>
-                            {isEditable && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => {
-                                  setEditingId(a.id);
-                                  setEditName(a.name);
-                                }}
-                              >
-                                Editar
-                              </Button>
-                            )}
-                            {a.acceptsEntries &&
-                              (a.isActive ? (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  loading={deactivateMutation.isPending}
-                                  onClick={() => deactivateMutation.mutate(a.id)}
-                                >
-                                  Desactivar
-                                </Button>
-                              ) : (
-                                <Button size="sm" loading={activateMutation.isPending} onClick={() => activateMutation.mutate(a.id)}>
-                                  Activar
-                                </Button>
-                              ))}
-                            {!a.acceptsEntries && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                loading={enableEntriesMutation.isPending && enableEntriesMutation.variables === a.id}
-                                onClick={() => enableEntriesMutation.mutate(a.id)}
-                              >
-                                Habilitar movimientos
-                              </Button>
-                            )}
-                          </>
-                        )
-                      )}
-                    </Td>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                        <>
+                          {isEditable && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditingId(a.id);
+                                setEditName(a.name);
+                              }}
+                            >
+                              Editar
+                            </Button>
+                          )}
+                          {a.isActive ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={deactivateMutation.isPending && deactivateMutation.variables === a.id}
+                              onClick={() => deactivateMutation.mutate(a.id)}
+                            >
+                              Desactivar
+                            </Button>
+                          ) : (
+                            <Button size="sm" loading={activateMutation.isPending && activateMutation.variables === a.id} onClick={() => activateMutation.mutate(a.id)}>
+                              Activar
+                            </Button>
+                          )}
+                        </>
+                      ))}
+                  </div>
+                </li>
+              );
+            })}
+            {filtered.length === 0 && <li className="p-4 text-sm text-slate-400">Sin resultados. Si la cuenta no existe, créela arriba en "Nueva cuenta".</li>}
+          </ul>
         )}
-        {!isLoading && filtered.length === 0 && <p className="p-4 text-sm text-slate-400">Sin resultados.</p>}
         {enableEntriesMutation.isError && (
-          <Alert tone="danger" className="m-4">
+          <Alert tone="danger" className="mt-3">
             {(enableEntriesMutation.error as Error).message}
           </Alert>
         )}
