@@ -576,3 +576,15 @@ Pedido del usuario: que el contador pueda modificar un asiento ya contabilizado.
   «Corregido con el #N».
 - Spec: `correct-journal-entry.use-case.spec.ts`. Probado en vivo: manual (cambiar cuentas y valores), automático de
   compra (total bloqueado, fecha conservada, reclasificar 1435 → gasto, cancelar la compra anula el corregido).
+
+## Mas conceptos de retencion por defecto (2026-12-15)
+
+Pedido de la contadora de TecniNacional. Ademas de compras, servicios, honorarios y arriendo de
+inmuebles, cada empresa arranca con: arrendamiento de maquinaria y equipo (4 %, sin base minima),
+transporte de carga (1 %, 2 UVT), transporte de pasajeros (3,5 %, 10 UVT), aseo y vigilancia (2 %,
+2 UVT), temporales (1 %, 2 UVT), hoteles y restaurantes (3,5 %, 2 UVT), construccion (2 %, 10 UVT),
+software (3,5 %) y combustibles (0,1 %). "Arrendamientos" pasa a llamarse "Arrendamiento de
+inmuebles (local, oficina, bodega)" si la empresa no lo habia renombrado. Las empresas existentes los
+reciben por la migracion de datos `20261215180000_more_withholding_concepts` (corre sola en el
+`prisma migrate deploy` del despliegue, ON CONFLICT DO NOTHING). Tarifas segun Decreto 572 de 2025;
+no validadas todavia con contador -- editables en Contabilidad -> Retenciones.
