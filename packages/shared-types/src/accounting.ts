@@ -82,7 +82,10 @@ export const createBankAccountSchema = z.object({
   bankName: z.string().min(1),
   accountNumber: z.string().min(1),
   accountType: z.string().min(1),
+  /** Subcuenta 1110xx ya existente para amarrar el banco; sin esto se le crea una nueva. */
+  ledgerAccountId: z.string().uuid().optional(),
 });
+export const linkBankLedgerAccountSchema = z.object({ ledgerAccountId: z.string().uuid().optional() });
 export type CreateBankAccountInput = z.infer<typeof createBankAccountSchema>;
 
 export const registerBankTransactionSchema = z.object({

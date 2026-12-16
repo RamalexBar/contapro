@@ -5,6 +5,7 @@ import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { BankAccountSelect } from "../../../components/ui/BankAccountSelect";
 import { Select } from "../../../components/ui/Select";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
 import { Badge } from "../../../components/ui/Badge";
@@ -41,7 +42,7 @@ export function CollectionsPage() {
   const { data, isLoading } = useQuery({ queryKey: ["accounts-receivable"], queryFn: () => listAccountsReceivable() });
   const { data: customers } = useQuery({ queryKey: ["customers"], queryFn: () => listCustomers() });
   const [payingId, setPayingId] = useState<string | null>(null);
-  const [payForm, setPayForm] = useState({ amount: "", method: "CASH" });
+  const [payForm, setPayForm] = useState({ amount: "", method: "CASH", bankAccountId: "" });
   const [checkoutResult, setCheckoutResult] = useState<{ id: string; url: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
@@ -54,11 +55,11 @@ export function CollectionsPage() {
   const [lastPaymentByReceivable, setLastPaymentByReceivable] = useState<Record<string, string>>({});
 
   const payMutation = useMutation({
-    mutationFn: (id: string) => registerReceivablePayment(id, { amount: Number(payForm.amount), method: payForm.method }),
+    mutationFn: (id: string) => registerReceivablePayment(id, { amount: Number(payForm.amount), method: payForm.method, bankAccountId: payForm.method === "CASH" ? undefined : payForm.bankAccountId || undefined }),
     onSuccess: (result, accountReceivableId) => {
       invalidate();
       setPayingId(null);
-      setPayForm({ amount: "", method: "CASH" });
+      setPayForm({ amount: "", method: "CASH", bankAccountId: "" });
       setLastPaymentByReceivable((prev) => ({ ...prev, [accountReceivableId]: result.payment.id }));
     },
   });
@@ -161,6 +162,7 @@ export function CollectionsPage() {
                           <option value="CARD">Tarjeta</option>
                           <option value="TRANSFER">Transferencia</option>
                         </Select>
+                        <BankAccountSelect method={payForm.method} value={payForm.bankAccountId} onChange={(bankAccountId) => setPayForm({ ...payForm, bankAccountId })} />
                         <Button size="sm" disabled={!payForm.amount} loading={payMutation.isPending} onClick={() => payMutation.mutate(ar.id)}>
                           Confirmar
                         </Button>

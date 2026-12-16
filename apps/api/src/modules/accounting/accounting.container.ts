@@ -56,6 +56,7 @@ import { PostDepreciationJournalEntryUseCase } from "./application/use-cases/pos
 import { PostReceivableCollectionJournalEntryUseCase } from "./application/use-cases/post-receivable-collection-journal-entry.use-case";
 import { PostShiftCloseJournalEntryUseCase } from "./application/use-cases/post-shift-close-journal-entry.use-case";
 import { CreateBankAccountUseCase } from "./application/use-cases/create-bank-account.use-case";
+import { BankLedgerAccounts } from "./application/bank-ledger-accounts";
 import { ListBankAccountsUseCase } from "./application/use-cases/list-bank-accounts.use-case";
 import { RegisterBankTransactionUseCase } from "./application/use-cases/register-bank-transaction.use-case";
 import { ListBankTransactionsUseCase } from "./application/use-cases/list-bank-transactions.use-case";
@@ -97,6 +98,8 @@ const reports = new AccountingReportsService(journalRepo, accountRepo, cashSessi
 export const vatSummaryController = new VatSummaryController(new GetVatSummaryUseCase(journalRepo, accountRepo, new PrismaVatActivityReader()));
 
 const createAccountUseCase = new CreateAccountUseCase(accountRepo, auditService);
+/** Banco <-> subcuenta 1110xx; tambien lo usan suppliers/collections/expenses via los Post*JournalEntryUseCase. */
+export const bankLedgerAccounts = new BankLedgerAccounts(bankAccountRepo, accountRepo, accountRepo, createAccountUseCase, auditService);
 const updateAccountUseCase = new UpdateAccountUseCase(accountRepo, auditService);
 const setAccountActiveUseCase = new SetAccountActiveUseCase(accountRepo, auditService);
 const importChartOfAccountsUseCase = new ImportChartOfAccountsUseCase(
@@ -125,7 +128,7 @@ export const accountingController = new AccountingController(
   createEntryUseCase,
   postEntryUseCase,
   voidJournalEntryUseCase,
-  new CreateBankAccountUseCase(bankAccountRepo, auditService),
+  new CreateBankAccountUseCase(bankAccountRepo, auditService, bankLedgerAccounts),
   new ListBankAccountsUseCase(bankAccountRepo),
   new RegisterBankTransactionUseCase(bankTransactionRepo, bankAccountRepo, auditService),
   new ListBankTransactionsUseCase(bankTransactionRepo, bankAccountRepo),
@@ -148,7 +151,8 @@ export const accountingController = new AccountingController(
   new ListCostCentersUseCase(costCenterRepo),
   companyReader,
   importChartOfAccountsUseCase,
-  new CorrectJournalEntryUseCase(journalRepo, financialPeriodRepo, createEntryUseCase, auditService)
+  new CorrectJournalEntryUseCase(journalRepo, financialPeriodRepo, createEntryUseCase, auditService),
+  bankLedgerAccounts
 );
 
 /** Usado por sale.container.ts y suppliers.container.ts para resolver los conceptos de retencion
@@ -192,7 +196,8 @@ export const postPurchaseJournalEntryUseCase = new PostPurchaseJournalEntryUseCa
 export const postSupplierPaymentJournalEntryUseCase = new PostSupplierPaymentJournalEntryUseCase(
   accountRepo,
   createEntryUseCase,
-  postEntryUseCase
+  postEntryUseCase,
+  bankLedgerAccounts
 );
 
 /** Usado por cash-session.container.ts para contabilizar la diferencia de un arqueo de caja. */
@@ -203,13 +208,14 @@ export const postCashSessionAdjustmentJournalEntryUseCase = new PostCashSessionA
 );
 
 /** Usado por expenses.container.ts para contabilizar un gasto operativo al registrarse. */
-export const postExpenseJournalEntryUseCase = new PostExpenseJournalEntryUseCase(accountRepo, createEntryUseCase, postEntryUseCase);
+export const postExpenseJournalEntryUseCase = new PostExpenseJournalEntryUseCase(accountRepo, createEntryUseCase, postEntryUseCase, bankLedgerAccounts);
 
 /** Usado por collections.container.ts para contabilizar un cobro sobre una cuenta por cobrar. */
 export const postReceivableCollectionJournalEntryUseCase = new PostReceivableCollectionJournalEntryUseCase(
   accountRepo,
   createEntryUseCase,
-  postEntryUseCase
+  postEntryUseCase,
+  bankLedgerAccounts
 );
 
 /** Usado por commissions.container.ts para contabilizar el pago de una liquidacion de comisiones. */

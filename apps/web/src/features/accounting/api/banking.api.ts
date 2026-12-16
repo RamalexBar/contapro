@@ -6,12 +6,17 @@ export interface BankAccountRecord {
   accountNumber: string;
   accountType: string;
   currentBalance: number;
+  ledgerAccountId: string | null;
+  ledgerAccountCode: string | null;
+  ledgerAccountName: string | null;
+  isPrimary: boolean;
 }
 
 export interface CreateBankAccountInput {
   bankName: string;
   accountNumber: string;
   accountType: string;
+  ledgerAccountId?: string;
 }
 
 export interface BankTransactionRecord {
@@ -64,6 +69,14 @@ export function listBankAccounts(): Promise<{ data: BankAccountRecord[] }> {
 
 export function createBankAccount(input: CreateBankAccountInput): Promise<BankAccountRecord> {
   return apiFetch("/bank-accounts", { method: "POST", body: input });
+}
+
+export function linkBankLedgerAccount(bankAccountId: string, ledgerAccountId?: string): Promise<{ data: BankAccountRecord[] }> {
+  return apiFetch(`/bank-accounts/${bankAccountId}/ledger-account`, { method: "POST", body: ledgerAccountId ? { ledgerAccountId } : {} });
+}
+
+export function setPrimaryBankAccount(bankAccountId: string): Promise<{ data: BankAccountRecord[] }> {
+  return apiFetch(`/bank-accounts/${bankAccountId}/primary`, { method: "POST", body: {} });
 }
 
 export function listBankTransactions(bankAccountId: string): Promise<{ data: BankTransactionRecord[] }> {

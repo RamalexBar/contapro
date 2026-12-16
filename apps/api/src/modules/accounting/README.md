@@ -611,3 +611,19 @@ La pestana Plan de cuentas ya no muestra toda la tabla: sin busqueda muestra bot
 codigo ("5", "1110") lista solo esas cuentas, y una palabra busca en el nombre sin importar tildes.
 Cada cuenta en una linea (codigo, nombre, estado, Activar/Desactivar, Editar); las de agrupacion como
 titulos grises. Solo web. Verificado en vivo en la web local.
+
+## Cada banco en su subcuenta contable, sin nada manual (2026-12-16)
+
+- `BankAccount.ledgerAccountId`: al crear un banco en Bancos se le crea su subcuenta 1110xx (111005, 111010... de 5 en 5)
+  o se usa una 1110xx existente libre; los bancos viejos se amarran con "Amarrar a subcuenta"
+  (`POST /bank-accounts/:id/ledger-account`). `BankLedgerAccounts` (application/bank-ledger-accounts.ts).
+- Banco principal (`ChartOfAccounts.isDefaultPosting`, `POST /bank-accounts/:id/primary`): `resolvePostingAccount`
+  ahora desciende por la hija marcada cuando hay varias, asi que TODO lo automatico que no elige banco (ventas con
+  tarjeta, pago del 350, comisiones, notas, devoluciones) cae en la subcuenta del principal y ya no en 1110.
+  Si 1110 tiene varias subcuentas y ninguna es principal, se marca la de codigo mas bajo.
+- Cobros (cuentas por cobrar), abonos a proveedores y gastos aceptan `bankAccountId`: el comprobante usa la
+  subcuenta de ese banco. En la web aparece el selector de banco cuando el medio no es efectivo y hay 2+ bancos.
+- Formulario "Nueva cuenta" con titulos; al escribir el codigo elige sola la cuenta madre y el tipo.
+- Migracion `20261216120000_bank_ledger_accounts`. Verificado en vivo: abono por Davivienda -> 111010, cobro sin
+  banco -> principal 111005, gasto tras cambiar principal -> 111015.
+- Pendiente: el pago del 350 y las comisiones usan el banco principal (sin selector propio).

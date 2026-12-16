@@ -30,7 +30,7 @@ export interface AccountReceivablePaymentRecord {
 
 export function registerReceivablePayment(
   accountReceivableId: string,
-  input: { amount: number; method: string }
+  input: { amount: number; method: string; bankAccountId?: string }
 ): Promise<{ payment: AccountReceivablePaymentRecord; accountReceivable: AccountReceivableRecord }> {
   return apiFetch(`/accounts-receivable/${accountReceivableId}/payments`, { method: "POST", body: input });
 }

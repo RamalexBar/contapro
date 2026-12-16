@@ -7,6 +7,7 @@ import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { BankAccountSelect } from "../../../components/ui/BankAccountSelect";
 import { Select } from "../../../components/ui/Select";
 import { SupplierImportCard } from "../components/SupplierImportCard";
 import { MunicipalitySelect } from "../../../components/ui/MunicipalitySelect";
@@ -902,18 +903,18 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["accounts-payable"], queryFn: () => listAccountsPayable() });
   const [payingId, setPayingId] = useState<string | null>(null);
-  const [payForm, setPayForm] = useState({ amount: "", method: "CASH" });
+  const [payForm, setPayForm] = useState({ amount: "", method: "CASH", bankAccountId: "" });
   // Recibo imprimible solo del ultimo abono recien registrado por cada cuenta -- no hay un
   // historial de pagos en esta pantalla, asi que "imprimir" solo tiene sentido justo despues de
   // pagar (mismo patron que "Imprimir tirilla" en el POS tras completar una venta).
   const [lastPaymentByAccountPayable, setLastPaymentByAccountPayable] = useState<Record<string, string>>({});
 
   const payMutation = useMutation({
-    mutationFn: (id: string) => registerSupplierPayment(id, { amount: Number(payForm.amount), method: payForm.method }),
+    mutationFn: (id: string) => registerSupplierPayment(id, { amount: Number(payForm.amount), method: payForm.method, bankAccountId: payForm.method === "CASH" ? undefined : payForm.bankAccountId || undefined }),
     onSuccess: (result, accountPayableId) => {
       queryClient.invalidateQueries({ queryKey: ["accounts-payable"] });
       setPayingId(null);
-      setPayForm({ amount: "", method: "CASH" });
+      setPayForm({ amount: "", method: "CASH", bankAccountId: "" });
       setLastPaymentByAccountPayable((prev) => ({ ...prev, [accountPayableId]: result.payment.id }));
     },
   });
@@ -971,6 +972,7 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
                         <option value="CARD">Tarjeta</option>
                         <option value="TRANSFER">Transferencia</option>
                       </Select>
+                      <BankAccountSelect method={payForm.method} value={payForm.bankAccountId} onChange={(bankAccountId) => setPayForm({ ...payForm, bankAccountId })} />
                       <Button size="sm" disabled={!payForm.amount} loading={payMutation.isPending} onClick={() => payMutation.mutate(ap.id)}>
                         Confirmar
                       </Button>

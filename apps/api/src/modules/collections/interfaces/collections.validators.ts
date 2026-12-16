@@ -3,6 +3,8 @@ import { z } from "zod";
 export const registerReceivablePaymentSchema = z.object({
   amount: z.number().positive(),
   method: z.enum(["CASH", "CARD", "TRANSFER"]),
+  /** Banco (modulo Bancos) por donde sale/entra la plata cuando no es efectivo -- su subcuenta 1110xx. */
+  bankAccountId: z.string().uuid().optional(),
 });
 export type RegisterReceivablePaymentInput = z.infer<typeof registerReceivablePaymentSchema>;
 

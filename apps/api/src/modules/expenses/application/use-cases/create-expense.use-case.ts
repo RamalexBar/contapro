@@ -59,6 +59,7 @@ export class CreateExpenseUseCase {
       expenseAccountCode: category.accountCode,
       expenseAccountName: category.name,
       costCenterId: expense.costCenterId ?? undefined,
+      bankAccountId: data.bankAccountId,
     });
     if (journalEntry) {
       await this.expenseRepo.setJournalEntryId(expense.id, journalEntry.id);

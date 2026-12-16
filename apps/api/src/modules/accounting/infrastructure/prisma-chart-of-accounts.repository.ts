@@ -7,10 +7,12 @@ import type {
   AccountType,
   CreateAccountData,
   IChartOfAccountsRepository,
+  IDefaultPostingAccountWriter,
   UpdateAccountData,
 } from "../domain/chart-of-accounts.repository";
+import { MAX_PRINCIPAL_ACCOUNT_LEVEL } from "../domain/chart-of-accounts.repository";
 
-export class PrismaChartOfAccountsRepository implements IChartOfAccountsRepository {
+export class PrismaChartOfAccountsRepository implements IChartOfAccountsRepository, IDefaultPostingAccountWriter {
   async create(data: CreateAccountData): Promise<AccountRecord> {
     const level = data.parentId ? (await this.findByIdOrThrow(data.parentId)).level + 1 : 1;
     try {
@@ -65,9 +67,20 @@ export class PrismaChartOfAccountsRepository implements IChartOfAccountsReposito
   async resolvePostingAccount(data: CreateAccountData): Promise<AccountRecord> {
     let current = await this.upsertByCode(data);
     for (;;) {
-      const children = await prisma.chartOfAccounts.findMany({ where: { parentId: current.id } });
-      if (children.length !== 1) return current;
-      current = this.toRecord(children[0]);
+      const children = await prisma.chartOfAccounts.findMany({ where: { parentId: current.id, isActive: true } });
+      // Una sola hija: esa. Varias: la marcada como predeterminada (ej. banco principal), si hay.
+      const next = children.length === 1 ? children[0] : children.find((c) => c.isDefaultPosting);
+      if (!next) return current;
+      current = this.toRecord(next);
+    }
+  }
+
+  async setDefaultPosting(accountId: string): Promise<void> {
+    let current = await this.findByIdOrThrow(accountId);
+    while (current.level > MAX_PRINCIPAL_ACCOUNT_LEVEL && current.parentId) {
+      await prisma.chartOfAccounts.updateMany({ where: { parentId: current.parentId, NOT: { id: current.id } }, data: { isDefaultPosting: false } });
+      await prisma.chartOfAccounts.updateMany({ where: { id: current.id }, data: { isDefaultPosting: true } });
+      current = await this.findByIdOrThrow(current.parentId);
     }
   }
 
@@ -106,6 +119,7 @@ export class PrismaChartOfAccountsRepository implements IChartOfAccountsReposito
     level: number;
     isActive: boolean;
     acceptsEntries: boolean;
+    isDefaultPosting?: boolean;
   }): AccountRecord {
     return {
       id: row.id,
@@ -116,6 +130,7 @@ export class PrismaChartOfAccountsRepository implements IChartOfAccountsReposito
       level: row.level,
       isActive: row.isActive,
       acceptsEntries: row.acceptsEntries,
+      isDefaultPosting: row.isDefaultPosting ?? false,
     };
   }
 }

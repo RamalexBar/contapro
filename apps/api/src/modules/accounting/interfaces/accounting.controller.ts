@@ -3,6 +3,7 @@ import { buildNiifFinancialPosition, buildNiifProfitOrLoss } from "../applicatio
 import type { NextFunction, Request, Response } from "express";
 import { endOfDayInBogota, startOfDayInBogota } from "@erp/shared-utils";
 import type { AccountingReportsService } from "../application/accounting-reports.service";
+import type { BankLedgerAccounts } from "../application/bank-ledger-accounts";
 import type { CreateAccountUseCase } from "../application/use-cases/create-account.use-case";
 import type { UpdateAccountUseCase } from "../application/use-cases/update-account.use-case";
 import type { ImportChartOfAccountsUseCase } from "../application/use-cases/import-chart-of-accounts.use-case";
@@ -45,6 +46,7 @@ import {
   updateAccountSchema,
   importChartOfAccountsSchema,
   createBankAccountSchema,
+  linkBankLedgerAccountSchema,
   createJournalEntrySchema,
   correctJournalEntrySchema,
   matchBankReconciliationItemSchema,
@@ -100,7 +102,8 @@ export class AccountingController {
     private readonly listCostCentersUseCase: ListCostCentersUseCase,
     private readonly companyReader: ICompanyReader,
     private readonly importChartOfAccountsUseCase: ImportChartOfAccountsUseCase,
-    private readonly correctEntryUseCase: CorrectJournalEntryUseCase
+    private readonly correctEntryUseCase: CorrectJournalEntryUseCase,
+    private readonly bankLedgerAccounts: BankLedgerAccounts
   ) {}
 
   listAccounts = async (_req: Request, res: Response, next: NextFunction) => {
@@ -326,6 +329,27 @@ export class AccountingController {
     try {
       const body = createBankAccountSchema.parse(req.body);
       res.status(201).json(await this.createBankAccountUseCase.execute(body));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Amarra un banco ya creado a una subcuenta 1110xx existente, o le crea una nueva. */
+  linkBankLedgerAccount = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = linkBankLedgerAccountSchema.parse(req.body ?? {});
+      await this.bankLedgerAccounts.link(req.params.id!, body.ledgerAccountId);
+      res.json({ data: await this.listBankAccountsUseCase.execute() });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Banco principal: ahi caen los movimientos automaticos que no eligen banco. */
+  setPrimaryBankAccount = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await this.bankLedgerAccounts.setPrimary(req.params.id!);
+      res.json({ data: await this.listBankAccountsUseCase.execute() });
     } catch (err) {
       next(err);
     }

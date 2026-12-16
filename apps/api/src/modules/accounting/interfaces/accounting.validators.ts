@@ -6,6 +6,7 @@ export {
   importChartOfAccountsSchema,
   createJournalEntrySchema,
   createBankAccountSchema,
+  linkBankLedgerAccountSchema,
   registerBankTransactionSchema,
   startBankReconciliationSchema,
   matchBankReconciliationItemSchema,

@@ -8,6 +8,8 @@ export interface RegisterSupplierPaymentInput {
   accountPayableId: string;
   amount: number;
   method: string;
+  /** Banco elegido (modulo Bancos) -- el comprobante usa su subcuenta 1110xx. */
+  bankAccountId?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export class RegisterSupplierPaymentUseCase {
       supplierName: supplier.name,
       amount: input.amount,
       method: input.method,
+      bankAccountId: input.bankAccountId,
     });
 
     return result;

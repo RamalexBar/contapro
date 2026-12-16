@@ -97,6 +97,8 @@ accountingRouter.get(
 
 accountingRouter.post("/bank-accounts", requirePermission("accounting.manage"), accountingController.createBankAccount);
 accountingRouter.get("/bank-accounts", requirePermission("accounting.read"), accountingController.listBankAccounts);
+accountingRouter.post("/bank-accounts/:id/ledger-account", requirePermission("accounting.manage"), accountingController.linkBankLedgerAccount);
+accountingRouter.post("/bank-accounts/:id/primary", requirePermission("accounting.manage"), accountingController.setPrimaryBankAccount);
 accountingRouter.post(
   "/bank-accounts/:id/transactions",
   requirePermission("accounting.manage"),

@@ -173,7 +173,7 @@ export interface SupplierPaymentRecord {
 
 export function registerSupplierPayment(
   accountPayableId: string,
-  input: { amount: number; method: string }
+  input: { amount: number; method: string; bankAccountId?: string }
 ): Promise<{ payment: SupplierPaymentRecord; accountPayable: AccountPayableRecord }> {
   return apiFetch(`/accounts-payable/${accountPayableId}/payments`, { method: "POST", body: input });
 }

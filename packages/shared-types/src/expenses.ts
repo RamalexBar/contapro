@@ -30,6 +30,8 @@ export const createExpenseSchema = z.object({
   taxTotal: z.number().nonnegative().default(0),
   total: z.number().positive(),
   paymentMethod: z.enum(["CASH", "CARD", "TRANSFER"]),
+  /** Banco (modulo Bancos) por donde sale/entra la plata cuando no es efectivo -- su subcuenta 1110xx. */
+  bankAccountId: z.string().uuid().optional(),
   // Item 34 de docs/ALCANCE.md (centros de costo) -- opcional.
   costCenterId: z.string().uuid().optional(),
 });

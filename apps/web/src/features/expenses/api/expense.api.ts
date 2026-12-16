@@ -51,6 +51,7 @@ export interface CreateExpenseInput {
   taxTotal: number;
   total: number;
   paymentMethod: "CASH" | "CARD" | "TRANSFER";
+  bankAccountId?: string;
   costCenterId?: string;
 }
 

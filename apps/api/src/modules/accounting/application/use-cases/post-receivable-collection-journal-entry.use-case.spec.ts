@@ -9,6 +9,7 @@ import type { CreateJournalEntryData, IJournalEntryRepository, JournalEntryRecor
 import { CreateJournalEntryUseCase } from "./create-journal-entry.use-case";
 import { PostJournalEntryUseCase } from "./post-journal-entry.use-case";
 import { PostReceivableCollectionJournalEntryUseCase } from "./post-receivable-collection-journal-entry.use-case";
+import type { IBankLedgerResolver } from "../bank-ledger-accounts";
 
 class FakeFinancialPeriodRepository implements IFinancialPeriodRepository {
   async list(): Promise<FinancialPeriodRecord[]> {
@@ -160,7 +161,7 @@ function withTenantContext<T>(fn: () => Promise<T>): Promise<T> {
   );
 }
 
-function makeUseCase() {
+function makeUseCase(bankLedger?: IBankLedgerResolver) {
   const accountRepo = new FakeChartOfAccountsRepository();
   const journalRepo = new FakeJournalEntryRepository();
   const auditService = new AuditService(new FakeAuditLogRepository());
@@ -172,7 +173,7 @@ function makeUseCase() {
     auditService
   );
   const postEntry = new PostJournalEntryUseCase(journalRepo, auditService);
-  return { useCase: new PostReceivableCollectionJournalEntryUseCase(accountRepo, createEntry, postEntry), journalRepo };
+  return { useCase: new PostReceivableCollectionJournalEntryUseCase(accountRepo, createEntry, postEntry, bankLedger), journalRepo, accountRepo };
 }
 
 describe("PostReceivableCollectionJournalEntryUseCase", () => {
@@ -235,5 +236,45 @@ describe("PostReceivableCollectionJournalEntryUseCase", () => {
     const totalDebit = lines.reduce((sum, l) => sum + l.debit, 0);
     const totalCredit = lines.reduce((sum, l) => sum + l.credit, 0);
     expect(totalDebit).toBe(totalCredit);
+  });
+
+  it("debits the chosen bank's subaccount (not Bancos) when a bank is picked", async () => {
+    const davivienda: AccountRecord = { id: "acc-111010", code: "111010", name: "Davivienda ahorros", type: "ASSET", parentId: null, level: 4, isActive: true, acceptsEntries: true };
+    const { useCase, journalRepo, accountRepo } = makeUseCase({ ledgerAccountFor: async (id) => (id === "bank-davi" ? davivienda : null) });
+    accountRepo.accounts.push(davivienda);
+
+    await withTenantContext(() =>
+      useCase.execute({
+        accountReceivablePaymentId: "arp-3",
+        branchId: "branch-1",
+        date: new Date("2026-12-16"),
+        customerName: "Juan Perez",
+        amount: 80_000,
+        method: "TRANSFER",
+        bankAccountId: "bank-davi",
+      })
+    );
+
+    const lines = journalRepo.entries[0].lines;
+    expect(lines.find((l) => l.accountId === "acc-111010")).toMatchObject({ debit: 80_000, credit: 0 });
+    expect(lines.find((l) => l.accountId === "acc-1110")).toBeUndefined();
+  });
+
+  it("ignores the chosen bank for a CASH collection", async () => {
+    const { useCase, journalRepo } = makeUseCase({ ledgerAccountFor: async () => { throw new Error("should not be called"); } });
+
+    await withTenantContext(() =>
+      useCase.execute({
+        accountReceivablePaymentId: "arp-4",
+        branchId: "branch-1",
+        date: new Date("2026-12-16"),
+        customerName: "Juan Perez",
+        amount: 10_000,
+        method: "CASH",
+        bankAccountId: "bank-davi",
+      })
+    );
+
+    expect(journalRepo.entries[0].lines.find((l) => l.accountId === "acc-1105")).toMatchObject({ debit: 10_000 });
   });
 });

@@ -11,10 +11,13 @@ import { Badge } from "../../../components/ui/Badge";
 import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { listAccounts } from "../api/accounting.api";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import {
   closeBankReconciliation,
   createBankAccount,
+  linkBankLedgerAccount,
+  setPrimaryBankAccount,
   extractBankStatement,
   getSuggestedBankReconciliationMatches,
   listBankAccounts,
@@ -50,44 +53,92 @@ function fileToBase64(file: File): Promise<string> {
 function BankAccountsSection({ canManage }: { canManage: boolean }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["banking", "accounts"], queryFn: listBankAccounts });
-  const [form, setForm] = useState({ bankName: "", accountNumber: "", accountType: "AHORROS" });
+  const { data: chart } = useQuery({ queryKey: ["accounting", "accounts"], queryFn: listAccounts, retry: false });
+  const emptyForm = { bankName: "", accountNumber: "", accountType: "AHORROS", ledgerAccountId: "" };
+  const [form, setForm] = useState(emptyForm);
+  const [linkingId, setLinkingId] = useState<string | null>(null);
+  const [linkLedgerId, setLinkLedgerId] = useState("");
+
+  // Subcuentas de 1110 Bancos que todavia no estan amarradas a ningun banco.
+  const linkedIds = new Set((data?.data ?? []).map((b) => b.ledgerAccountId).filter(Boolean));
+  const freeBankLedgers = (chart?.data ?? [])
+    .filter((a) => a.code.startsWith("1110") && a.code.length > 4 && a.isActive && !linkedIds.has(a.id))
+    .sort((a, b) => a.code.localeCompare(b.code));
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["banking", "accounts"] });
+    queryClient.invalidateQueries({ queryKey: ["accounting", "accounts"] });
+  };
 
   const createMutation = useMutation({
-    mutationFn: () => createBankAccount(form),
+    mutationFn: () => createBankAccount({ ...form, ledgerAccountId: form.ledgerAccountId || undefined }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["banking", "accounts"] });
-      setForm({ bankName: "", accountNumber: "", accountType: "AHORROS" });
+      refresh();
+      setForm(emptyForm);
     },
   });
+  const linkMutation = useMutation({
+    mutationFn: (id: string) => linkBankLedgerAccount(id, linkLedgerId || undefined),
+    onSuccess: () => {
+      refresh();
+      setLinkingId(null);
+      setLinkLedgerId("");
+    },
+  });
+  const primaryMutation = useMutation({ mutationFn: setPrimaryBankAccount, onSuccess: refresh });
+  const error = createMutation.error ?? linkMutation.error ?? primaryMutation.error;
 
   return (
     <div className="space-y-6">
       {canManage && (
         <Card title="Nueva cuenta bancaria">
+          <p className="mb-3 text-sm text-slate-500">
+            Cada banco queda amarrado a su propia subcuenta contable (111005, 111010...): todo lo que se cobre o pague por ese banco se
+            contabiliza ahi solo, sin comprobantes manuales.
+          </p>
           <form
-            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-5"
             onSubmit={(e) => {
               e.preventDefault();
               createMutation.mutate();
             }}
           >
-            <Input placeholder="Banco" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} required />
-            <Input
-              placeholder="Numero de cuenta"
-              value={form.accountNumber}
-              onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
-              required
-            />
-            <Select value={form.accountType} onChange={(e) => setForm({ ...form, accountType: e.target.value })}>
-              <option value="AHORROS">Ahorros</option>
-              <option value="CORRIENTE">Corriente</option>
-            </Select>
-            <Button type="submit" loading={createMutation.isPending}>
-              Crear
-            </Button>
+            <label className="text-xs font-medium text-slate-600">
+              Banco
+              <Input placeholder="Ej. Bancolombia" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} required />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Numero de cuenta
+              <Input placeholder="Ej. 123-456789-01" value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} required />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Tipo
+              <Select value={form.accountType} onChange={(e) => setForm({ ...form, accountType: e.target.value })}>
+                <option value="AHORROS">Ahorros</option>
+                <option value="CORRIENTE">Corriente</option>
+              </Select>
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Subcuenta contable
+              <Select value={form.ledgerAccountId} onChange={(e) => setForm({ ...form, ledgerAccountId: e.target.value })}>
+                <option value="">Crear una nueva (recomendado)</option>
+                {freeBankLedgers.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    Usar {a.code} {a.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <div className="flex items-end">
+              <Button type="submit" className="w-full" loading={createMutation.isPending}>
+                Crear
+              </Button>
+            </div>
           </form>
         </Card>
       )}
+
+      {error && <Alert tone="danger">{(error as Error).message}</Alert>}
 
       <Card noPadding>
         {isLoading ? (
@@ -101,22 +152,74 @@ function BankAccountsSection({ canManage }: { canManage: boolean }) {
                 <Th>Banco</Th>
                 <Th>Numero</Th>
                 <Th>Tipo</Th>
+                <Th>Subcuenta contable</Th>
                 <Th>Saldo</Th>
+                <Th></Th>
               </tr>
             </TableHead>
             <TableBody>
               {data?.data.map((a) => (
                 <TableRow key={a.id}>
-                  <Td className="font-medium text-slate-900">{a.bankName}</Td>
+                  <Td className="font-medium text-slate-900">
+                    {a.bankName} {a.isPrimary && <Badge tone="success">Principal</Badge>}
+                  </Td>
                   <Td>{a.accountNumber}</Td>
                   <Td>{a.accountType}</Td>
+                  <Td>
+                    {a.ledgerAccountCode ? (
+                      <span>
+                        <span className="font-mono text-slate-500">{a.ledgerAccountCode}</span> {a.ledgerAccountName}
+                      </span>
+                    ) : linkingId === a.id ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Select value={linkLedgerId} onChange={(e) => setLinkLedgerId(e.target.value)}>
+                          <option value="">Crear una nueva</option>
+                          {freeBankLedgers.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              Usar {l.code} {l.name}
+                            </option>
+                          ))}
+                        </Select>
+                        <Button size="sm" loading={linkMutation.isPending} onClick={() => linkMutation.mutate(a.id)}>
+                          Guardar
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => setLinkingId(null)}>
+                          Cancelar
+                        </Button>
+                      </span>
+                    ) : (
+                      <span className="text-amber-700">Sin subcuenta: sus movimientos quedan en 1110 Bancos</span>
+                    )}
+                  </Td>
                   <Td>{formatCOP(a.currentBalance)}</Td>
+                  <Td className="text-right">
+                    {canManage && !a.ledgerAccountId && linkingId !== a.id && (
+                      <Button size="sm" onClick={() => setLinkingId(a.id)}>
+                        Amarrar a subcuenta
+                      </Button>
+                    )}
+                    {canManage && a.ledgerAccountId && !a.isPrimary && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={primaryMutation.isPending && primaryMutation.variables === a.id}
+                        onClick={() => primaryMutation.mutate(a.id)}
+                        title="Ahi caen los movimientos automaticos que no eligen banco (ventas con tarjeta, pago del 350...)"
+                      >
+                        Hacer principal
+                      </Button>
+                    )}
+                  </Td>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
       </Card>
+      <p className="text-xs text-slate-500">
+        El banco <b>principal</b> recibe lo que Contapro contabiliza solo sin elegir banco (ventas con tarjeta, pago de retenciones,
+        comisiones). En cobros, pagos a proveedores y gastos usted elige el banco cuando el pago no es en efectivo.
+      </p>
     </div>
   );
 }

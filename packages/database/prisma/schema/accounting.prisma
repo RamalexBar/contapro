@@ -79,6 +79,9 @@ model ChartOfAccounts {
   level          Int
   isActive       Boolean           @default(true)
   acceptsEntries Boolean           @default(true)
+  // Subcuenta que usan los comprobantes automaticos cuando la cuenta madre tiene varias hijas (ej. el
+  // banco principal entre 111005 Bancolombia y 111010 Davivienda) -- ver resolvePostingAccount.
+  isDefaultPosting Boolean         @default(false)
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -149,6 +152,8 @@ model BankAccount {
   accountNumber  String
   accountType    String
   currentBalance Decimal  @db.Decimal(14, 2) @default(0)
+  // Subcuenta del PUC (1110xx) donde se contabilizan los movimientos de este banco.
+  ledgerAccountId String?
 
   transactions    BankTransaction[]
   reconciliations BankReconciliation[]

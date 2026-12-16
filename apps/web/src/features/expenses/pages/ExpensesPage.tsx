@@ -5,6 +5,7 @@ import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { BankAccountSelect } from "../../../components/ui/BankAccountSelect";
 import { Select } from "../../../components/ui/Select";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
 import { Badge } from "../../../components/ui/Badge";
@@ -225,6 +226,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
     subtotal: "",
     taxPercent: "",
     paymentMethod: "CASH" as "CASH" | "CARD" | "TRANSFER",
+    bankAccountId: "",
     costCenterId: "",
   });
   const subtotal = Number(form.subtotal) || 0;
@@ -284,6 +286,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
         taxTotal,
         total,
         paymentMethod: form.paymentMethod,
+        bankAccountId: form.paymentMethod === "CASH" ? undefined : form.bankAccountId || undefined,
         costCenterId: form.costCenterId || undefined,
       }),
     onSuccess: () => {
@@ -299,6 +302,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
         subtotal: "",
         taxPercent: "",
         paymentMethod: "CASH",
+        bankAccountId: "",
         costCenterId: "",
       });
     },
@@ -427,6 +431,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
             <option value="CARD">Tarjeta</option>
             <option value="TRANSFER">Transferencia</option>
           </Select>
+          <BankAccountSelect method={form.paymentMethod} value={form.bankAccountId} onChange={(bankAccountId) => setForm({ ...form, bankAccountId })} />
           <Select value={form.costCenterId} onChange={(e) => setForm({ ...form, costCenterId: e.target.value })}>
             <option value="">Sin centro de costo</option>
             {costCenters?.data

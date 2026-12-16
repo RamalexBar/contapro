@@ -9,6 +9,8 @@ export interface AccountRecord {
   level: number;
   isActive: boolean;
   acceptsEntries: boolean;
+  /** Subcuenta predeterminada entre sus hermanas para los comprobantes automaticos (ver resolvePostingAccount). */
+  isDefaultPosting?: boolean;
 }
 
 export interface CreateAccountData {
@@ -30,6 +32,15 @@ export interface UpdateAccountData {
  * `acceptsEntries` del padre (CreateAccountUseCase) -- misma frontera para ambas reglas. */
 export const MAX_PRINCIPAL_ACCOUNT_LEVEL = 3;
 
+/**
+ * Marca una subcuenta como la predeterminada para los comprobantes automaticos: ella y cada
+ * ancestro suyo por debajo del nivel de cuenta principal quedan isDefaultPosting, y sus hermanas
+ * dejan de serlo. Asi resolvePostingAccount("1110") llega al banco principal aunque haya varios.
+ */
+export interface IDefaultPostingAccountWriter {
+  setDefaultPosting(accountId: string): Promise<void>;
+}
+
 export interface IChartOfAccountsRepository {
   create(data: CreateAccountData): Promise<AccountRecord>;
   list(): Promise<AccountRecord[]>;
@@ -47,6 +58,8 @@ export interface IChartOfAccountsRepository {
    * acceptsEntries para comprobantes automaticos, solo para MANUAL, asi que esto no rompe la
    * contabilizacion aunque esa cuenta puntual ya no acepte movimientos manuales). */
   resolvePostingAccount(data: CreateAccountData): Promise<AccountRecord>;
+  // Nota: si en un nivel hay varias hijas y una esta marcada isDefaultPosting (ej. el banco
+  // principal), se desciende por esa -- ver IDefaultPostingAccountWriter.
   /** Activa/desactiva una cuenta del catalogo PUC (ver seedDefaultChartOfAccounts en
    * @erp/database) -- una cuenta inactiva no se puede usar en comprobantes nuevos, ver el
    * chequeo en CreateJournalEntryUseCase. */

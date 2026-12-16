@@ -1,4 +1,5 @@
 import type { IChartOfAccountsRepository } from "../../domain/chart-of-accounts.repository";
+import type { IBankLedgerResolver } from "../bank-ledger-accounts";
 import type { JournalEntryRecord } from "../../domain/journal-entry.repository";
 import { CreateJournalEntryUseCase } from "./create-journal-entry.use-case";
 import { PostJournalEntryUseCase } from "./post-journal-entry.use-case";
@@ -18,6 +19,8 @@ export interface ReceivableCollectionJournalEntryInput {
   customerName: string;
   amount: number;
   method: string;
+  /** Banco elegido (modulo Bancos): se postea en su subcuenta 1110xx en vez de en Bancos/banco principal. */
+  bankAccountId?: string;
 }
 
 /**
@@ -30,7 +33,8 @@ export class PostReceivableCollectionJournalEntryUseCase {
   constructor(
     private readonly accountRepo: IChartOfAccountsRepository,
     private readonly createEntry: CreateJournalEntryUseCase,
-    private readonly postEntry: PostJournalEntryUseCase
+    private readonly postEntry: PostJournalEntryUseCase,
+    private readonly bankLedger?: IBankLedgerResolver
   ) {}
 
   async execute(input: ReceivableCollectionJournalEntryInput): Promise<JournalEntryRecord | null> {
@@ -38,6 +42,7 @@ export class PostReceivableCollectionJournalEntryUseCase {
 
     const accounts = await this.ensureAccounts();
     const isCash = input.method === "CASH";
+    const bankAccount = (!isCash && input.bankAccountId && this.bankLedger ? await this.bankLedger.ledgerAccountFor(input.bankAccountId) : null) ?? accounts.bancos;
 
     const entry = await this.createEntry.execute({
       branchId: input.branchId,
@@ -48,7 +53,7 @@ export class PostReceivableCollectionJournalEntryUseCase {
       sourceId: input.accountReceivablePaymentId,
       lines: [
         { accountId: accounts.caja.id, debit: isCash ? input.amount : 0, credit: 0, description: "Efectivo" },
-        { accountId: accounts.bancos.id, debit: isCash ? 0 : input.amount, credit: 0, description: "Bancos" },
+        { accountId: bankAccount.id, debit: isCash ? 0 : input.amount, credit: 0, description: "Bancos" },
         { accountId: accounts.clientes.id, debit: 0, credit: input.amount, description: "Cobro a cliente" },
       ].filter((line) => line.debit > 0 || line.credit > 0),
     });

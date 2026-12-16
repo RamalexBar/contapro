@@ -157,6 +157,16 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
   });
 
   const accounts = data?.data ?? [];
+
+  /** Al escribir el codigo, la cuenta madre es la existente de codigo mas largo que lo antecede
+   * (111005 -> 1110 Bancos) y el tipo sale del primer digito -- asi ninguna cuenta queda suelta. */
+  function onCodeChange(code: string) {
+    const parent = accounts
+      .filter((a) => code.length > a.code.length && code.startsWith(a.code))
+      .sort((a, b) => b.code.length - a.code.length)[0];
+    const typeByClass: Record<string, AccountType> = { "1": "ASSET", "2": "LIABILITY", "3": "EQUITY", "4": "INCOME", "5": "EXPENSE", "6": "EXPENSE", "7": "EXPENSE" };
+    setForm((f) => ({ ...f, code, parentId: parent?.id ?? "", type: parent?.type ?? typeByClass[code[0] ?? ""] ?? f.type }));
+  }
   const filtered = useMemo(() => {
     const sorted = [...accounts].sort((a, b) => a.code.localeCompare(b.code));
     const plain = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -175,38 +185,54 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
       {canManage && (
         <Card title="Nueva cuenta">
           <p className="mb-3 text-sm text-slate-500">
-            El plan de cuentas estandar ya viene precargado abajo -- usa esta seccion solo para agregar una subcuenta o
-            auxiliar que no este en el catalogo. Si eliges como padre una cuenta base (clase/grupo/cuenta) que hoy admite
-            movimientos, al crear su primera subcuenta esa cuenta base deja de admitirlos -- el movimiento pasa al
-            detalle nuevo.
+            Para agregar una subcuenta que no este en el plan (ej. 111005 Bancolombia). Escriba el codigo y Contapro elige sola
+            la cuenta madre y el tipo. Para bancos es mejor crearlos en <b>Bancos</b>: ahi la subcuenta se crea y se amarra
+            sola.
           </p>
           <form
-            className="grid grid-cols-2 gap-3 sm:grid-cols-5"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-5"
             onSubmit={(e) => {
               e.preventDefault();
               createMutation.mutate();
             }}
           >
-            <Input placeholder="Codigo" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
-            <Input placeholder="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as AccountType })}>
-              {ACCOUNT_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </Select>
-            <AccountCombobox
-              accounts={accounts}
-              value={form.parentId}
-              onChange={(id) => setForm({ ...form, parentId: id })}
-              filter={() => true}
-              placeholder="(sin cuenta padre)"
-            />
-            <Button type="submit" loading={createMutation.isPending}>
-              Crear
-            </Button>
+            <label className="text-xs font-medium text-slate-600">
+              Codigo
+              <Input placeholder="Ej. 111005" inputMode="numeric" value={form.code} onChange={(e) => onCodeChange(e.target.value.replace(/\D/g, ""))} required />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Nombre
+              <Input placeholder="Ej. Bancolombia ahorros" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Tipo
+              <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as AccountType })}>
+                {ACCOUNT_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Va dentro de (cuenta madre)
+              <AccountCombobox
+                accounts={accounts}
+                value={form.parentId}
+                onChange={(id) => setForm({ ...form, parentId: id })}
+                filter={() => true}
+                placeholder="Se elige sola al escribir el codigo"
+              />
+            </label>
+            <div className="flex items-end">
+              <Button type="submit" className="w-full" loading={createMutation.isPending}>
+                Crear
+              </Button>
+            </div>
           </form>
+          {form.code && !form.parentId && (
+            <p className="mt-2 text-xs text-amber-700">No hay una cuenta madre para ese codigo: revise el numero (ej. 111005 va dentro de 1110).</p>
+          )}
           {createMutation.isError && (
             <Alert tone="danger" className="mt-3">
               {(createMutation.error as Error).message}

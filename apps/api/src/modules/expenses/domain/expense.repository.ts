@@ -12,6 +12,8 @@ export interface CreateExpenseData {
   paymentMethod: string;
   createdByUserId: string;
   costCenterId?: string | null;
+  /** Solo para el comprobante (subcuenta 1110xx del banco elegido), no se guarda en el gasto. */
+  bankAccountId?: string;
 }
 
 export interface ExpenseRecord {
