@@ -25,6 +25,8 @@ payrollRouter.post("/payrolls/:id/approve", requirePermission("payroll.approve")
 // Emitir (o reintentar) la nomina electronica del mes de esta nomina.
 payrollRouter.post("/payrolls/:id/electronic-payroll", requirePermission("payroll.approve"), payrollController.issueElectronic);
 payrollRouter.post("/payrolls/:id/pay", requirePermission("payroll.pay"), payrollController.pay);
+payrollRouter.post("/payrolls/:id/reopen", requirePermission("payroll.approve"), payrollController.reopen);
+payrollRouter.post("/payrolls/:id/payslips/email", requirePermission("payroll.approve"), payrollController.emailPayslips);
 
 payrollRouter.get("/payslips/:id", requirePermission("payroll.read"), payrollController.getPayslip);
 payrollRouter.get("/payslips/:id/pdf", requirePermission("payroll.read"), payrollController.getPayslipPdf);

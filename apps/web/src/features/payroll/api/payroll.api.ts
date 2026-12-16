@@ -152,6 +152,21 @@ export function registerPaidPayroll(input: {
   return apiFetch("/payrolls/paid-entry", { method: "POST", body: input });
 }
 
+/** "Editar nomina": deshace la aprobacion (anula su comprobante) si no se pago ni se envio a la DIAN. */
+export function reopenPayroll(id: string): Promise<PayrollRecord> {
+  return apiFetch(`/payrolls/${id}/reopen`, { method: "POST" });
+}
+
+export interface SendPayslipsEmailResult {
+  sent: string[];
+  withoutEmail: string[];
+  failed: Array<{ name: string; error: string }>;
+}
+
+export function emailPayslips(id: string): Promise<SendPayslipsEmailResult> {
+  return apiFetch(`/payrolls/${id}/payslips/email`, { method: "POST" });
+}
+
 export function payPayroll(id: string): Promise<PayrollRecord> {
   return apiFetch(`/payrolls/${id}/pay`, { method: "POST" });
 }

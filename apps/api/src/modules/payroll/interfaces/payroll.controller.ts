@@ -21,6 +21,8 @@ import { mapToPayslipPdfData } from "../application/payslip-data-mapper";
 import { renderPayslipPdf } from "../infrastructure/pdfkit-payslip-renderer";
 import { createPayrollDeductionSchema, createPayrollSchema, registerPaidPayrollSchema, updatePayrollSettingsSchema } from "./payroll.validators";
 import { getTenantContext } from "../../../shared/context/request-context";
+import type { ReopenPayrollUseCase } from "../application/use-cases/reopen-payroll.use-case";
+import type { SendPayslipsEmailUseCase } from "../application/use-cases/send-payslips-email.use-case";
 
 export class PayrollController {
   constructor(
@@ -40,8 +42,28 @@ export class PayrollController {
     private readonly sendPayslipWhatsAppUseCase: SendPayslipWhatsAppUseCase,
     private readonly payrollSettingsUseCase: UpdatePayrollSettingsUseCase,
     private readonly issueElectronicPayrollUseCase: IssueElectronicPayrollUseCase,
-    private readonly registerPaidPayrollUseCase: RegisterPaidPayrollUseCase
+    private readonly registerPaidPayrollUseCase: RegisterPaidPayrollUseCase,
+    private readonly reopenPayrollUseCase: ReopenPayrollUseCase,
+    private readonly sendPayslipsEmailUseCase: SendPayslipsEmailUseCase
   ) {}
+
+  /** "Editar nomina": deshace la aprobacion (si no se pago ni se envio a la DIAN). */
+  reopen = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json(await this.reopenPayrollUseCase.execute(req.params.id!));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Envia a cada empleado su desprendible por correo. */
+  emailPayslips = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json(await this.sendPayslipsEmailUseCase.execute(req.params.id!));
+    } catch (err) {
+      next(err);
+    }
+  };
 
   getSettings = async (_req: Request, res: Response, next: NextFunction) => {
     try {

@@ -6,7 +6,13 @@ import { PayrollBonusController } from "./interfaces/payroll-bonus.controller";
 import { PrismaPayrollNoveltyReader } from "./infrastructure/prisma-payroll-novelty.reader";
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../audit/application/audit.service";
-import { postBenefitSettlementJournalEntryUseCase, postPayrollJournalEntryUseCase } from "../accounting/accounting.container";
+import { postBenefitSettlementJournalEntryUseCase, postPayrollJournalEntryUseCase, voidJournalEntryUseCase } from "../accounting/accounting.container";
+import { PrismaJournalEntryRepository } from "../accounting/infrastructure/prisma-journal-entry.repository";
+import { ResendInvoiceEmailSender } from "../electronic-invoicing/infrastructure/resend-invoice-email-sender";
+import { ReopenPayrollUseCase } from "./application/use-cases/reopen-payroll.use-case";
+import { SendPayslipsEmailUseCase } from "./application/use-cases/send-payslips-email.use-case";
+import { PrismaPayrollReopenPorts } from "./infrastructure/prisma-payroll-reopen.ports";
+import { renderPayslipPdf as renderPayslipPdfForEmail } from "./infrastructure/pdfkit-payslip-renderer";
 import { generateElectronicPayrollUseCase, resubmitPayrollUseCase } from "../electronic-invoicing/electronic-invoicing.container";
 import { IssueElectronicPayrollUseCase } from "./application/use-cases/issue-electronic-payroll.use-case";
 import { employeeRepo } from "../employees/employees.container";
@@ -84,7 +90,14 @@ export const payrollController = new PayrollController(
   sendPayslipWhatsAppUseCase,
   new UpdatePayrollSettingsUseCase(companyReader, auditService),
   issueElectronicPayrollUseCase,
-  new RegisterPaidPayrollUseCase(payrollRepo, employeeRepo, postPayrollJournalEntryUseCase, issueElectronicPayrollUseCase, auditService)
+  new RegisterPaidPayrollUseCase(payrollRepo, employeeRepo, postPayrollJournalEntryUseCase, issueElectronicPayrollUseCase, auditService),
+  new ReopenPayrollUseCase(
+    payrollRepo,
+    payrollDeductionRepo,
+    new PrismaPayrollReopenPorts(new PrismaJournalEntryRepository(), voidJournalEntryUseCase, payrollCommissionReader),
+    auditService
+  ),
+  new SendPayslipsEmailUseCase(payrollRepo, employeeRepo, companyReader, new ResendInvoiceEmailSender(), renderPayslipPdfForEmail, auditService)
 );
 
 /** Prima de servicios, consolidacion de cesantias y liquidacion del contrato. */

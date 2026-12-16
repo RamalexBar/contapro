@@ -13,6 +13,8 @@ export interface IPayrollCommissionReader {
   pendingForEmployee(employeeId: string, year: number, month: number): Promise<PendingCommission[]>;
   /** Las marca pagadas dentro de esa nomina (su gasto va en el comprobante de la nomina). */
   markPaidInPayroll(ids: string[], payrollId: string): Promise<void>;
+  /** Reverso de markPaidInPayroll al reabrir la nomina: vuelven a CALCULATED (por pagar). */
+  unmarkPaidInPayroll?(payrollId: string): Promise<void>;
 }
 
 /** En nomina quincenal las comisiones del mes van en la segunda quincena (la que cierra el mes). */

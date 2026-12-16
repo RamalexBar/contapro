@@ -35,7 +35,10 @@ import {
   deleteElectronicPayroll,
   resendPayslipWhatsApp,
   type PayrollItem,
+  reopenPayroll,
+  emailPayslips,
 } from "../api/payroll.api";
+import { downloadPayrollBankFile } from "../lib/payroll-bank-file";
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Borrador",
@@ -166,6 +169,22 @@ export function PayrollPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["payrolls"] }),
   });
   const electronicMutation = useMutation({ mutationFn: (id: string) => issueElectronicPayroll(id) });
+  const reopenMutation = useMutation({
+    mutationFn: (id: string) => reopenPayroll(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["payrolls"] });
+      queryClient.invalidateQueries({ queryKey: ["payroll"] });
+      queryClient.invalidateQueries({ queryKey: ["payroll-deductions"] });
+    },
+  });
+  const emailMutation = useMutation({ mutationFn: (id: string) => emailPayslips(id) });
+  const bankFileMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const payroll = await getPayroll(id);
+      const byId = new Map((employees?.data ?? []).map((e) => [e.id, e]));
+      return downloadPayrollBankFile(payroll, byId);
+    },
+  });
   // Nota de ajuste de eliminacion de la nomina electronica de un empleado.
   const [deleting, setDeleting] = useState<{ detailId: string; number: string; employee: string } | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
@@ -447,6 +466,24 @@ export function PayrollPage() {
         </Card>
       )}
 
+      {(reopenMutation.error || bankFileMutation.error || emailMutation.error) && (
+        <Alert tone="danger" className="mb-3">
+          {((reopenMutation.error ?? bankFileMutation.error ?? emailMutation.error) as Error).message}
+        </Alert>
+      )}
+      {bankFileMutation.data && bankFileMutation.data.missing.length > 0 && (
+        <Alert tone="warning" className="mb-3">
+          Sin cuenta bancaria registrada (no quedaron en el archivo, págueles aparte o complete su cuenta en Empleados):{" "}
+          {bankFileMutation.data.missing.join(", ")}
+        </Alert>
+      )}
+      {emailMutation.data && (
+        <Alert tone={emailMutation.data.failed.length ? "warning" : "success"} className="mb-3">
+          Desprendibles enviados por correo: {emailMutation.data.sent.length}.
+          {emailMutation.data.withoutEmail.length > 0 && <> Sin correo en Empleados: {emailMutation.data.withoutEmail.join(", ")}.</>}
+          {emailMutation.data.failed.length > 0 && <> No se pudo enviar a: {emailMutation.data.failed.map((f) => `${f.name} (${f.error})`).join(", ")}.</>}
+        </Alert>
+      )}
       <Card title="Periodos de nomina" noPadding>
         {isLoading ? (
           <Spinner />
@@ -517,6 +554,41 @@ export function PayrollPage() {
                       {canPay && payroll.status === "APPROVED" && (
                         <Button size="sm" onClick={() => payMutation.mutate(payroll.id)} loading={payMutation.isPending}>
                           Pagar
+                        </Button>
+                      )}
+                      {(payroll.status === "APPROVED" || payroll.status === "PAID") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => bankFileMutation.mutate(payroll.id)}
+                          loading={bankFileMutation.isPending && bankFileMutation.variables === payroll.id}
+                          title="Excel con documento, banco, cuenta y neto de cada empleado, para el pago masivo en el portal del banco"
+                        >
+                          Archivo para el banco
+                        </Button>
+                      )}
+                      {canApprove && (payroll.status === "APPROVED" || payroll.status === "PAID") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => emailMutation.mutate(payroll.id)}
+                          loading={emailMutation.isPending && emailMutation.variables === payroll.id}
+                        >
+                          Enviar desprendibles por correo
+                        </Button>
+                      )}
+                      {canApprove && payroll.status === "APPROVED" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={reopenMutation.isPending && reopenMutation.variables === payroll.id}
+                          onClick={() => {
+                            if (window.confirm("¿Reabrir esta nomina para corregirla? Se anula su comprobante contable y vuelve a quedar calculada.")) {
+                              reopenMutation.mutate(payroll.id);
+                            }
+                          }}
+                        >
+                          Editar (reabrir)
                         </Button>
                       )}
                     </Td>

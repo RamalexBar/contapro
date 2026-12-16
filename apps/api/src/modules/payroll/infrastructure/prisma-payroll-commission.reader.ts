@@ -20,4 +20,11 @@ export class PrismaPayrollCommissionReader implements IPayrollCommissionReader {
       data: { status: "PAID", paidAt: new Date(), payrollId },
     });
   }
+
+  async unmarkPaidInPayroll(payrollId: string): Promise<void> {
+    await prisma.commissionSettlement.updateMany({
+      where: { payrollId, companyId: getTenantContext().companyId, status: "PAID" },
+      data: { status: "CALCULATED", paidAt: null, payrollId: null },
+    });
+  }
 }

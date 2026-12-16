@@ -294,3 +294,16 @@ se reporta a la DIAN tiene que ser exactamente lo que se pago, asi que no se vue
 - Specs: `paid-payroll-entry.spec.ts` (incluye el payload de Factus que sale de lo digitado) y
   `register-paid-payroll.use-case.spec.ts`. Probado en vivo contra la base local (demo, envio directo): validaciones,
   2 empleados, asiento contable y desprendible PDF.
+
+## Lo que tenia Siigo y nos faltaba (2026-12-16)
+
+- **Editar (reabrir) nomina aprobada** (`POST /payrolls/:id/reopen`, `ReopenPayrollUseCase`): deshace la aprobacion --
+  devuelve a cada libranza/embargo lo descontado, anula el comprobante contable (respeta periodo cerrado), devuelve
+  las comisiones a "por pagar" y deja la nomina en CALCULATED para corregir y recalcular. No se permite si ya esta
+  PAID ni si hay nomina electronica del mes (esa correccion es con nota de ajuste). Verificado en vivo: comprobante
+  anulado al reabrir y uno nuevo al volver a aprobar.
+- **Desprendibles por correo** (`POST /payrolls/:id/payslips/email`, `SendPayslipsEmailUseCase`): un correo por
+  empleado con su PDF, por el mismo Resend de las facturas; responde enviados / sin correo / fallidos.
+- **Archivo para el banco** (web, `features/payroll/lib/payroll-bank-file.ts`): Excel con tipo y numero de documento,
+  nombre, banco, cuenta, neto, correo y referencia. Es generico (cada banco tiene su formato propio); avisa los
+  empleados sin cuenta registrada. Falta: tipo de cuenta (ahorros/corriente) no existe en Empleado.
