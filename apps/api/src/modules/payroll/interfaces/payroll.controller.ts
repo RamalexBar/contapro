@@ -21,6 +21,14 @@ import { mapToPayslipPdfData } from "../application/payslip-data-mapper";
 import { renderPayslipPdf } from "../infrastructure/pdfkit-payslip-renderer";
 import { createPayrollDeductionSchema, createPayrollSchema, registerPaidPayrollSchema, updatePayrollSettingsSchema } from "./payroll.validators";
 import { getTenantContext } from "../../../shared/context/request-context";
+import { z } from "zod";
+
+/** Correo opcional por empleado al enviar los desprendibles (vacio = no se le envia). */
+const sendPayslipsEmailSchema = z.object({
+  recipients: z
+    .array(z.object({ employeeId: z.string().uuid(), email: z.union([z.string().trim().email("Correo invalido"), z.literal(""), z.null()]) }))
+    .optional(),
+});
 import type { ReopenPayrollUseCase } from "../application/use-cases/reopen-payroll.use-case";
 import type { SendPayslipsEmailUseCase } from "../application/use-cases/send-payslips-email.use-case";
 
@@ -59,7 +67,8 @@ export class PayrollController {
   /** Envia a cada empleado su desprendible por correo. */
   emailPayslips = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      res.json(await this.sendPayslipsEmailUseCase.execute(req.params.id!));
+      const body = sendPayslipsEmailSchema.parse(req.body ?? {});
+      res.json(await this.sendPayslipsEmailUseCase.execute(req.params.id!, body.recipients));
     } catch (err) {
       next(err);
     }

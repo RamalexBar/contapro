@@ -177,7 +177,25 @@ export function PayrollPage() {
       queryClient.invalidateQueries({ queryKey: ["payroll-deductions"] });
     },
   });
-  const emailMutation = useMutation({ mutationFn: (id: string) => emailPayslips(id) });
+  // Envio de desprendibles: el correo de cada empleado es opcional y se puede escribir aqui mismo.
+  const [emailing, setEmailing] = useState<{ payrollId: string; rows: Array<{ employeeId: string; name: string; email: string }> } | null>(null);
+  const openEmailing = async (payrollId: string) => {
+    const payroll = await getPayroll(payrollId);
+    const byId = new Map((employees?.data ?? []).map((e) => [e.id, e]));
+    setEmailing({
+      payrollId,
+      rows: payroll.details
+        .filter((d) => d.payslip)
+        .map((d) => {
+          const e = byId.get(d.employeeId);
+          return { employeeId: d.employeeId, name: e ? `${e.firstName} ${e.lastName}` : d.employeeId, email: e?.email ?? "" };
+        }),
+    });
+  };
+  const emailMutation = useMutation({
+    mutationFn: () => emailPayslips(emailing!.payrollId, emailing!.rows.map((r) => ({ employeeId: r.employeeId, email: r.email.trim() }))),
+    onSuccess: () => setEmailing(null),
+  });
   const bankFileMutation = useMutation({
     mutationFn: async (id: string) => {
       const payroll = await getPayroll(id);
@@ -477,10 +495,45 @@ export function PayrollPage() {
           {bankFileMutation.data.missing.join(", ")}
         </Alert>
       )}
+      {emailing && (
+        <Card title="Enviar desprendibles por correo" className="mb-3">
+          <p className="mb-3 text-sm text-slate-500">
+            El correo es opcional: escriba o corrija el de cada empleado. A los que deje en blanco no se les envía.
+          </p>
+          <div className="space-y-2">
+            {emailing.rows.map((r, i) => (
+              <div key={r.employeeId} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-3">
+                <span className="text-sm text-slate-800">{r.name}</span>
+                <Input
+                  type="email"
+                  className="sm:col-span-2"
+                  placeholder="Correo (opcional)"
+                  value={r.email}
+                  onChange={(e) =>
+                    setEmailing({ ...emailing, rows: emailing.rows.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)) })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button
+              loading={emailMutation.isPending}
+              disabled={!emailing.rows.some((r) => r.email.trim())}
+              onClick={() => emailMutation.mutate()}
+            >
+              Enviar a {emailing.rows.filter((r) => r.email.trim()).length} empleado(s)
+            </Button>
+            <Button variant="secondary" onClick={() => setEmailing(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </Card>
+      )}
       {emailMutation.data && (
         <Alert tone={emailMutation.data.failed.length ? "warning" : "success"} className="mb-3">
           Desprendibles enviados por correo: {emailMutation.data.sent.length}.
-          {emailMutation.data.withoutEmail.length > 0 && <> Sin correo en Empleados: {emailMutation.data.withoutEmail.join(", ")}.</>}
+          {emailMutation.data.withoutEmail.length > 0 && <> Sin envío (correo en blanco): {emailMutation.data.withoutEmail.join(", ")}.</>}
           {emailMutation.data.failed.length > 0 && <> No se pudo enviar a: {emailMutation.data.failed.map((f) => `${f.name} (${f.error})`).join(", ")}.</>}
         </Alert>
       )}
@@ -571,8 +624,10 @@ export function PayrollPage() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => emailMutation.mutate(payroll.id)}
-                          loading={emailMutation.isPending && emailMutation.variables === payroll.id}
+                          onClick={() => {
+                            emailMutation.reset();
+                            void openEmailing(payroll.id);
+                          }}
                         >
                           Enviar desprendibles por correo
                         </Button>

@@ -30,7 +30,13 @@ export class SendPayslipsEmailUseCase {
     private readonly audit: AuditService
   ) {}
 
-  async execute(payrollId: string): Promise<SendPayslipsEmailResult> {
+  /**
+   * `recipients`: el correo que el usuario escribio para cada empleado al enviar (opcional). Si se
+   * manda la lista, solo se envia a los que tienen correo en ella; vacio = a ese no se le envia.
+   * Sin lista, se usa el correo guardado en Empleados.
+   */
+  async execute(payrollId: string, recipients?: Array<{ employeeId: string; email: string | null }>): Promise<SendPayslipsEmailResult> {
+    const chosen = recipients ? new Map(recipients.map((r) => [r.employeeId, r.email?.trim() || null])) : null;
     const payroll = await this.payrollRepo.findWithDetailsOrThrow(payrollId);
     const company = await this.companyReader.findByIdOrThrow(getTenantContext().companyId);
     const result: SendPayslipsEmailResult = { sent: [], withoutEmail: [], failed: [] };
@@ -39,7 +45,8 @@ export class SendPayslipsEmailUseCase {
       if (!detail.payslip) continue;
       const employee = await this.employeeRepo.findByIdOrThrow(detail.employeeId);
       const name = `${employee.firstName} ${employee.lastName}`.trim();
-      if (!employee.email) {
+      const email = chosen ? (chosen.get(detail.employeeId) ?? null) : employee.email;
+      if (!email) {
         result.withoutEmail.push(name);
         continue;
       }
@@ -47,7 +54,7 @@ export class SendPayslipsEmailUseCase {
         const payslip = await this.payrollRepo.findPayslipByIdOrThrow(detail.payslip.id);
         const pdf = await this.renderPdf(mapToPayslipPdfData(payslip, employee, company));
         await this.emailSender.send({
-          to: [employee.email],
+          to: [email],
           replyTo: null,
           subject: `Desprendible de pago - ${company.name}`,
           html: `<p>Hola ${escapeHtml(employee.firstName)},</p><p>Adjunto encontrara su desprendible de pago de nomina de <b>${escapeHtml(
@@ -60,7 +67,7 @@ export class SendPayslipsEmailUseCase {
           action: "PAYSLIP_EMAIL_SENT",
           entityType: "PayslipDocument",
           entityId: detail.payslip.id,
-          description: `Desprendible enviado por correo a ${name} (${employee.email})`,
+          description: `Desprendible enviado por correo a ${name} (${email})`,
         });
       } catch (err) {
         result.failed.push({ name, error: (err as Error).message });

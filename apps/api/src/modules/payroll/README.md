@@ -307,3 +307,6 @@ se reporta a la DIAN tiene que ser exactamente lo que se pago, asi que no se vue
 - **Archivo para el banco** (web, `features/payroll/lib/payroll-bank-file.ts`): Excel con tipo y numero de documento,
   nombre, banco, cuenta, neto, correo y referencia. Es generico (cada banco tiene su formato propio); avisa los
   empleados sin cuenta registrada. Falta: tipo de cuenta (ahorros/corriente) no existe en Empleado.
+- **Correo opcional por empleado al enviar** (2026-12-16): el boton abre una lista con cada empleado y su correo
+  (precargado del empleado, editable); el que quede en blanco no se le envia. `POST /payrolls/:id/payslips/email` con
+  `{ recipients: [{ employeeId, email }] }`; sin lista usa el correo guardado. Verificado en vivo (sin clave de Resend).

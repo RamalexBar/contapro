@@ -163,8 +163,9 @@ export interface SendPayslipsEmailResult {
   failed: Array<{ name: string; error: string }>;
 }
 
-export function emailPayslips(id: string): Promise<SendPayslipsEmailResult> {
-  return apiFetch(`/payrolls/${id}/payslips/email`, { method: "POST" });
+/** recipients: correo opcional por empleado (vacio = a ese no se le envia). */
+export function emailPayslips(id: string, recipients: Array<{ employeeId: string; email: string }>): Promise<SendPayslipsEmailResult> {
+  return apiFetch(`/payrolls/${id}/payslips/email`, { method: "POST", body: { recipients } });
 }
 
 export function payPayroll(id: string): Promise<PayrollRecord> {
