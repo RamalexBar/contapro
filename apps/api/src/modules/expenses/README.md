@@ -113,3 +113,17 @@ nada: el usuario revisa y registra con `POST /expenses`.
   almacenan los archivos).
 - **Documento del beneficiario** (2026-11-24, `payeeDocumentType`/`payeeDocumentNumber`): opcionales, NIT/CC/CE;
   la lectura del soporte con IA llena el NIT. Se usan para reportar el gasto identificado en la exogena 1001/1005.
+
+## Buscador de cuentas PUC en Categorias (2026-12-15)
+
+Pedido de la contadora: casi nadie tiene el PUC a la mano. El campo "Cuenta PUC" de Gastos →
+Categorias (crear y editar) es ahora un buscador (`apps/web/src/components/ui/PucAccountPicker.tsx`):
+escribir "7" lista la clase 7, "51" los gastos de administracion, "papeleria" las cuentas que lo
+mencionan. Las clases/grupos salen como titulos, no se eligen. Al elegir una cuenta, si el nombre y el
+codigo de la categoria estan vacios se proponen solos. El catalogo (`apps/web/src/lib/puc-catalog.ts`)
+cubre clases 5, 6 y 7 del Decreto 2650 (grupos, cuentas y subcuentas mas usadas por una pyme, no las
+miles de auxiliares); las cuentas propias de la empresa (`GET /chart-of-accounts`) pisan el nombre del
+catalogo porque ese es el que sale en los libros. Se puede seguir escribiendo un codigo a mano. Solo
+web. Ojo: el plan de cuentas sembrado tiene nombres que no son los oficiales del PUC en algunas
+cuentas (5135 "Comisiones", 5155 "Papeleria", 5165 "Publicidad"); el buscador muestra esos nombres
+para esas empresas. Verificado: typecheck y en vivo en la web local ("7", "papeleria", eleccion).

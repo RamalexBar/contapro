@@ -72,7 +72,7 @@ function fileToBase64(file: File): Promise<string> {
 
 /** Valor del selector de proveedor para crear uno rapido (no obligado a facturar) en la misma compra. */
 const QUICK_SUPPLIER = "__nuevo__";
-const EMPTY_QUICK_SUPPLIER = { name: "", nit: "", phone: "", municipalityCode: "", incomeTaxDeclarant: false };
+const EMPTY_QUICK_SUPPLIER = { name: "", nit: "", phone: "", municipalityCode: "", incomeTaxDeclarant: false, simpleTaxRegime: false };
 
 function todayStr(): string {
   const d = new Date();
@@ -384,7 +384,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
   // escombros). La DIAN exige nombre y cedula en el documento soporte; lo demas puede ir vacio.
   const isQuickSupplier = form.supplierId === QUICK_SUPPLIER;
   const selectedSupplier = isQuickSupplier
-    ? { isObligatedToInvoice: false, incomeTaxDeclarant: quickSupplier.incomeTaxDeclarant, simpleTaxRegime: false, selfWithholder: false, largeTaxpayer: false }
+    ? { isObligatedToInvoice: false, incomeTaxDeclarant: quickSupplier.incomeTaxDeclarant, simpleTaxRegime: quickSupplier.simpleTaxRegime, selfWithholder: false, largeTaxpayer: false }
     : suppliers.find((s) => s.id === form.supplierId);
   // Documento soporte de una compra de dias atras: se envia como acumulado semanal con su fecha real.
   // La DIAN lo espera dentro de los ultimos 6 dias; mas antiguo igual queda valido, con una notificacion.
@@ -433,6 +433,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           municipalityCode: quickSupplier.municipalityCode || undefined,
           isObligatedToInvoice: false,
           incomeTaxDeclarant: quickSupplier.incomeTaxDeclarant,
+          simpleTaxRegime: quickSupplier.simpleTaxRegime,
         });
         supplierId = created.id;
         // Si la compra falla, el proveedor ya existe: queda elegido para no crearlo dos veces.
@@ -588,6 +589,14 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
                   onChange={(e) => setQuickSupplier({ ...quickSupplier, incomeTaxDeclarant: e.target.checked })}
                 />
                 Declara renta
+              </label>
+              <label className="mt-1 flex items-center gap-2 text-sm text-slate-700" title="No se le practica retención en la fuente; la ReteIVA sí">
+                <input
+                  type="checkbox"
+                  checked={quickSupplier.simpleTaxRegime}
+                  onChange={(e) => setQuickSupplier({ ...quickSupplier, simpleTaxRegime: e.target.checked })}
+                />
+                Régimen simple (no se le practica retención en la fuente)
               </label>
               <p className="mt-1 text-xs text-slate-500">
                 Se guarda como proveedor no obligado a facturar, así que la compra genera documento soporte. La próxima vez ya aparece en la

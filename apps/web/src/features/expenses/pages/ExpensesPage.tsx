@@ -10,6 +10,7 @@ import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../componen
 import { Badge } from "../../../components/ui/Badge";
 import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
+import { PucAccountPicker } from "../../../components/ui/PucAccountPicker";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { listCostCenters } from "../../accounting/api/accounting.api";
 import {
@@ -42,6 +43,18 @@ const EXPENSE_STATUS_LABEL: Record<string, string> = { REGISTERED: "Registrado",
 function todayStr(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** "Utiles, papeleria y fotocopias" -> "UTILES-PAPELERIA": codigo corto propuesto para la categoria. */
+function categoryCodeFrom(name: string): string {
+  const words = name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+  return words.slice(0, 2).join("-").slice(0, 20);
 }
 
 function CategoriesSection() {
@@ -88,11 +101,18 @@ function CategoriesSection() {
         >
           <Input placeholder="Codigo" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
           <Input placeholder="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <Input
-            placeholder="Cuenta PUC (ej. 5120)"
+          <PucAccountPicker
             value={form.accountCode}
-            onChange={(e) => setForm({ ...form, accountCode: e.target.value })}
             required
+            onChange={(code, entry) =>
+              setForm((prev) => ({
+                ...prev,
+                accountCode: code,
+                // Al elegir de la lista, se proponen nombre y codigo si todavia estan vacios.
+                name: entry && !prev.name ? entry.name : prev.name,
+                code: entry && !prev.code ? categoryCodeFrom(entry.name) : prev.code,
+              }))
+            }
           />
           <Button type="submit" loading={createMutation.isPending}>
             Crear
@@ -128,7 +148,7 @@ function CategoriesSection() {
                       <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                     </Td>
                     <Td>
-                      <Input className="w-24" value={editForm.accountCode} onChange={(e) => setEditForm({ ...editForm, accountCode: e.target.value })} />
+                      <PucAccountPicker className="w-40" value={editForm.accountCode} onChange={(code) => setEditForm((prev) => ({ ...prev, accountCode: code }))} />
                     </Td>
                     <Td>
                       <Badge tone={c.isActive ? "success" : "neutral"}>{c.isActive ? "Activa" : "Inactiva"}</Badge>

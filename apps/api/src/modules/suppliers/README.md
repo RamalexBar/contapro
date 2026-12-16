@@ -322,3 +322,7 @@ renta. Al registrar, la web crea el proveedor con el `POST /suppliers` de siempr
 falla, el proveedor ya creado queda elegido para no duplicarlo. Solo web, sin cambios en el backend.
 No hay "proveedor genérico": la DIAN exige nombre y cédula en el documento soporte. Verificado:
 typecheck y en vivo contra la API local (proveedor con solo nombre/cédula/celular/municipio + compra).
+
+El proveedor rapido tiene tambien la casilla "Regimen simple" (2026-12-15): se guarda en
+`Supplier.simpleTaxRegime` y la retencion en la fuente queda en "No aplica" igual que con un
+proveedor normal de regimen simple. Verificado en vivo en la web local.
