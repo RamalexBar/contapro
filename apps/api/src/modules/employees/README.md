@@ -52,3 +52,9 @@ atrasadas con "Nomina ya pagada", que incluye a quien trabajo en el mes aunque h
 - Vinculacion explicita de un `Employee` existente a un `User` recien creado desde la UI (hoy
   `Employee.userId` se puede setear a mano en la base, pero no hay endpoint dedicado).
 - Reportes/exportables de nomina de personal.
+
+## Ficha de empleado: correo, celular, banco y cuenta opcionales (2026-12-16)
+
+Al crear y al editar un empleado en la web hay casillas opcionales de correo (desprendible por correo),
+celular (WhatsApp), banco y numero de cuenta (archivo de pagos de nomina). Antes solo entraban por Excel.
+Al editar, dejarlas vacias las borra (`null` en `updateEmployeeSchema`).

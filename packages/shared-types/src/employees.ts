@@ -43,8 +43,9 @@ export const updateEmployeeSchema = z.object({
   workerSubtype: z.string().optional(),
   birthDate: z.coerce.date().optional(),
   address: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional(),
+  phone: z.string().nullable().optional(),
+  /** Opcional: si lo tiene, se le envia el desprendible por correo. null lo borra. */
+  email: z.string().email("Correo invalido").nullable().optional(),
   position: z.string().min(1).optional(),
   contractType: z.enum(["FIXED_TERM", "INDEFINITE", "SERVICE", "LEARNING"]).optional(),
   baseSalary: z.number().nonnegative().optional(),
@@ -52,8 +53,8 @@ export const updateEmployeeSchema = z.object({
   arlRiskLevel: z.enum(["I", "II", "III", "IV", "V"]).optional(),
   pensionFund: z.string().optional(),
   compensationFund: z.string().optional(),
-  bankName: z.string().optional(),
-  bankAccountNumber: z.string().optional(),
+  bankName: z.string().nullable().optional(),
+  bankAccountNumber: z.string().nullable().optional(),
   salaryType: z.enum(["ORDINARY", "INTEGRAL"]).optional(),
   /** Tiempo parcial: horas pactadas por semana. Vacio = jornada completa. */
   weeklyHours: z.number().int().min(1).max(47).nullable().optional(),

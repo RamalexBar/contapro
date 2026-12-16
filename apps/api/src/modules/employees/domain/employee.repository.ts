@@ -78,8 +78,8 @@ export interface UpdateEmployeeData {
   workerSubtype?: string;
   birthDate?: Date;
   address?: string;
-  phone?: string;
-  email?: string;
+  phone?: string | null;
+  email?: string | null;
   position?: string;
   contractType?: string;
   baseSalary?: number;
@@ -87,8 +87,8 @@ export interface UpdateEmployeeData {
   arlRiskLevel?: string;
   pensionFund?: string;
   compensationFund?: string;
-  bankName?: string;
-  bankAccountNumber?: string;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
   salaryType?: string;
   weeklyHours?: number | null;
   withholdingDependents?: boolean;

@@ -46,9 +46,17 @@ const EMPTY_FORM = {
   compensationFund: "",
   salaryType: "ORDINARY",
   weeklyHours: "",
+  email: "",
+  phone: "",
+  bankName: "",
+  bankAccountNumber: "",
 };
 
 const EMPTY_EDIT = {
+  email: "",
+  phone: "",
+  bankName: "",
+  bankAccountNumber: "",
   position: "",
   baseSalary: "",
   salaryType: "ORDINARY",
@@ -93,6 +101,11 @@ export function EmployeeListPage() {
         compensationFund: form.compensationFund || undefined,
         salaryType: form.salaryType as "ORDINARY" | "INTEGRAL",
         weeklyHours: form.weeklyHours ? Number(form.weeklyHours) : null,
+        // Opcionales: el correo solo se usa para enviarle el desprendible; banco y cuenta para el archivo de pagos.
+        email: form.email.trim() || undefined,
+        phone: form.phone.trim() || undefined,
+        bankName: form.bankName.trim() || undefined,
+        bankAccountNumber: form.bankAccountNumber.trim() || undefined,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
@@ -113,6 +126,10 @@ export function EmployeeListPage() {
         withholdingHousingInterest: Number(editValues.withholdingHousingInterest || 0),
         withholdingPrepaidHealth: Number(editValues.withholdingPrepaidHealth || 0),
         withholdingVoluntaryPension: Number(editValues.withholdingVoluntaryPension || 0),
+        email: editValues.email.trim() || null,
+        phone: editValues.phone.trim() || null,
+        bankName: editValues.bankName.trim() || null,
+        bankAccountNumber: editValues.bankAccountNumber.trim() || null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
@@ -133,6 +150,10 @@ export function EmployeeListPage() {
   function startEdit(employee: EmployeeRecord) {
     setEditingId(employee.id);
     setEditValues({
+      email: employee.email ?? "",
+      phone: employee.phone ?? "",
+      bankName: employee.bankName ?? "",
+      bankAccountNumber: employee.bankAccountNumber ?? "",
       position: employee.position,
       baseSalary: String(employee.baseSalary),
       salaryType: employee.salaryType,
@@ -233,6 +254,10 @@ export function EmployeeListPage() {
               value={form.compensationFund}
               onChange={(e) => setForm({ ...form, compensationFund: e.target.value })}
             />
+            <Input type="email" placeholder="Correo (opcional)" title="Opcional: para enviarle el desprendible de pago" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Input placeholder="Celular (opcional)" title="Opcional: para enviarle el desprendible por WhatsApp" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Input placeholder="Banco (opcional)" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} />
+            <Input placeholder="Numero de cuenta (opcional)" value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} />
             <Button type="submit" loading={createMutation.isPending}>
               Crear
             </Button>
@@ -380,6 +405,10 @@ export function EmployeeListPage() {
                           />
                           Tiene dependientes (retención)
                         </label>
+                        <Input type="email" placeholder="Correo (opcional)" value={editValues.email} onChange={(e) => setEditValues({ ...editValues, email: e.target.value })} />
+                        <Input placeholder="Celular (opcional)" value={editValues.phone} onChange={(e) => setEditValues({ ...editValues, phone: e.target.value })} />
+                        <Input placeholder="Banco (opcional)" value={editValues.bankName} onChange={(e) => setEditValues({ ...editValues, bankName: e.target.value })} />
+                        <Input placeholder="Numero de cuenta (opcional)" value={editValues.bankAccountNumber} onChange={(e) => setEditValues({ ...editValues, bankAccountNumber: e.target.value })} />
                         <Input
                           type="number"
                           placeholder="Intereses de vivienda / mes"
