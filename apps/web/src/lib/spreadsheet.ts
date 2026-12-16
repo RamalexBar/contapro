@@ -65,9 +65,23 @@ export function createColumnMatcher<F extends string>(fields: readonly F[], alia
   return { detectMapping, isKnownHeader };
 }
 
+function decodePlainText(buffer: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder("windows-1252").decode(buffer);
+  }
+}
+
 export async function readSpreadsheet(file: File, isKnownHeader: (value: unknown) => boolean): Promise<ParsedSheet> {
   const XLSX = await loadXlsx();
-  const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+  // Archivo plano (.csv/.txt): SheetJS decodifica los bytes sin BOM como Windows-1252, asi que un CSV
+  // en UTF-8 llega con las tildes danadas ("IdentificaciÃ³n") y no se reconocen las columnas. Se
+  // decodifica aqui: UTF-8 si es valido, si no Windows-1252 (el "CSV" clasico de Excel en Windows).
+  const isPlainText = /\.(csv|txt)$/i.test(file.name);
+  const workbook = isPlainText
+    ? XLSX.read(decodePlainText(await file.arrayBuffer()), { type: "string", cellDates: false })
+    : XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
   const firstSheetName = workbook.SheetNames[0];
   const sheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined;
   if (!sheet) throw new Error("El archivo no tiene hojas");

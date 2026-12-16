@@ -8,6 +8,7 @@ import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
+import { SupplierImportCard } from "../components/SupplierImportCard";
 import { MunicipalitySelect } from "../../../components/ui/MunicipalitySelect";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
 import { Badge } from "../../../components/ui/Badge";
@@ -152,6 +153,7 @@ function SuppliersSection() {
 
   return (
     <div className="space-y-6">
+      {data && <SupplierImportCard existing={data.data} />}
       <Card title={editingId ? "Editar proveedor" : "Nuevo proveedor"}>
         <form
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"

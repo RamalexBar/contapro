@@ -326,3 +326,20 @@ typecheck y en vivo contra la API local (proveedor con solo nombre/cédula/celul
 El proveedor rapido tiene tambien la casilla "Regimen simple" (2026-12-15): se guarda en
 `Supplier.simpleTaxRegime` y la retencion en la fuente queda en "No aplica" igual que con un
 proveedor normal de regimen simple. Verificado en vivo en la web local.
+
+## Importar proveedores desde Excel o CSV (2026-12-15)
+
+Proveedores -> "Importar proveedores desde Excel" (`components/SupplierImportCard.tsx`,
+`lib/supplier-import.ts`), mismo patron que la importacion de empleados: todo en el navegador, vista
+previa fila por fila y cada proveedor se crea con el `POST /suppliers` de siempre (sin endpoint
+masivo, sin cambios en el backend). Lee la plantilla propia y tambien listados de terceros
+exportados de otros programas (Siigo, World Office): nombre o razon social o nombres + apellidos;
+tipo de documento por sigla, nombre o codigo DIAN (31/13/22); NIT con o sin DV (se valida el DV);
+municipio por codigo DANE o nombre ("Pereira - Risaralda"); responsabilidades del RUT (O-13, O-15,
+O-47); filas de clientes ("Tipo de tercero" = Cliente) se omiten. Documentos ya existentes y
+repetidos en el archivo se saltan. Sin columnas tributarias: NIT = obligado a facturar, cedula = no
+obligado (documento soporte), todos declarantes. Arreglo comun en `lib/spreadsheet.ts`: los .csv en
+UTF-8 sin BOM llegaban con tildes danadas y no se reconocian las columnas; ahora se decodifican
+UTF-8 o Windows-1252. Verificado en vivo con un CSV tipo Siigo (titulos arriba, DV errado detectado,
+cliente omitido, municipios 66001/66170 resueltos). No probado contra un archivo real exportado de
+Siigo: los nombres de columna son por alias, si alguno no se reconoce se ajusta el alias.
