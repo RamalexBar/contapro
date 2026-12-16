@@ -69,7 +69,15 @@ function CategoriesSection() {
   }
 
   const createMutation = useMutation({
-    mutationFn: () => createExpenseCategory(form),
+    // El codigo de la categoria no se le pide al usuario (no tiene uso contable, la cuenta PUC si):
+    // se arma del nombre y se le agrega un numero si ya existe otro igual en la empresa.
+    mutationFn: () => {
+      const taken = new Set((data?.data ?? []).map((c) => c.code));
+      const base = categoryCodeFrom(form.name) || "CATEGORIA";
+      let code = base;
+      for (let i = 2; taken.has(code); i++) code = `${base}-${i}`;
+      return createExpenseCategory({ ...form, code });
+    },
     onSuccess: () => {
       invalidate();
       setForm({ code: "", name: "", accountCode: "" });
@@ -99,21 +107,27 @@ function CategoriesSection() {
             createMutation.mutate();
           }}
         >
-          <Input placeholder="Codigo" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
-          <Input placeholder="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           <PucAccountPicker
+            className="col-span-2 sm:col-span-1"
             value={form.accountCode}
             required
             onChange={(code, entry) =>
               setForm((prev) => ({
                 ...prev,
                 accountCode: code,
-                // Al elegir de la lista, se proponen nombre y codigo si todavia estan vacios.
+                // Al elegir de la lista, se propone el nombre si todavia esta vacio.
                 name: entry && !prev.name ? entry.name : prev.name,
-                code: entry && !prev.code ? categoryCodeFrom(entry.name) : prev.code,
               }))
             }
           />
+          <div className="col-span-2">
+            <Input
+              placeholder="Nombre (como se verá al registrar la compra)"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              required
+            />
+          </div>
           <Button type="submit" loading={createMutation.isPending}>
             Crear
           </Button>
@@ -132,9 +146,8 @@ function CategoriesSection() {
           <Table>
             <TableHead>
               <tr>
-                <Th>Codigo</Th>
-                <Th>Nombre</Th>
                 <Th>Cuenta</Th>
+                <Th>Nombre</Th>
                 <Th>Estado</Th>
                 <Th></Th>
               </tr>
@@ -143,12 +156,11 @@ function CategoriesSection() {
               {data?.data.map((c) =>
                 editingId === c.id ? (
                   <TableRow key={c.id}>
-                    <Td className="font-medium text-slate-900">{c.code}</Td>
-                    <Td>
-                      <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
-                    </Td>
                     <Td>
                       <PucAccountPicker className="w-40" value={editForm.accountCode} onChange={(code) => setEditForm((prev) => ({ ...prev, accountCode: code }))} />
+                    </Td>
+                    <Td>
+                      <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                     </Td>
                     <Td>
                       <Badge tone={c.isActive ? "success" : "neutral"}>{c.isActive ? "Activa" : "Inactiva"}</Badge>
@@ -164,9 +176,8 @@ function CategoriesSection() {
                   </TableRow>
                 ) : (
                   <TableRow key={c.id}>
-                    <Td className="font-medium text-slate-900">{c.code}</Td>
+                    <Td className="font-mono text-slate-900">{c.accountCode}</Td>
                     <Td>{c.name}</Td>
-                    <Td>{c.accountCode}</Td>
                     <Td>
                       <Badge tone={c.isActive ? "success" : "neutral"}>{c.isActive ? "Activa" : "Inactiva"}</Badge>
                     </Td>

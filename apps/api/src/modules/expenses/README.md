@@ -127,3 +127,8 @@ catalogo porque ese es el que sale en los libros. Se puede seguir escribiendo un
 web. Ojo: el plan de cuentas sembrado tiene nombres que no son los oficiales del PUC en algunas
 cuentas (5135 "Comisiones", 5155 "Papeleria", 5165 "Publicidad"); el buscador muestra esos nombres
 para esas empresas. Verificado: typecheck y en vivo en la web local ("7", "papeleria", eleccion).
+
+Codigo de la categoria fuera de la pantalla (2026-12-15): ya no se pide. La web lo arma del nombre
+("Utiles, papeleria..." -> "UTILES-PAPELERIA", con "-2", "-3" si ya existe) y lo manda en el mismo
+`POST /expense-categories` de siempre -- sin cambios en el backend. La tabla muestra Cuenta y Nombre.
+Verificado en vivo en la web local (categoria 519530 creada eligiendo de la lista).
