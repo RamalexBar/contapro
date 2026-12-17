@@ -4,7 +4,7 @@ import type { IChartOfAccountsRepository } from "../domain/chart-of-accounts.rep
 import type { IJournalEntryRepository, PostedLineAggregate } from "../domain/journal-entry.repository";
 import type { IBankTransactionRepository } from "../domain/bank-transaction.repository";
 import type { ICashSessionRepository } from "../../cash/cash-session/domain/cash-session.repository";
-import { THIRD_PARTY_BREAKDOWN_ACCOUNT_CODES, type IThirdPartyResolver } from "../domain/third-party-resolver";
+import { THIRD_PARTY_BREAKDOWN_ACCOUNT_CODES, thirdPartyKeyOf, type IThirdPartyResolver } from "../domain/third-party-resolver";
 import { buildTrialBalanceByThirdParty, type TrialBalanceByThirdParty } from "./trial-balance-by-third-party";
 
 export interface AccountBalance {
@@ -164,7 +164,7 @@ export class AccountingReportsService {
     let unidentifiedCredit = 0;
 
     for (const line of lines) {
-      const key = line.sourceType && line.sourceId ? `${line.sourceType}:${line.sourceId}` : null;
+      const key = thirdPartyKeyOf(line);
       const thirdParty = key ? thirdPartyByKey.get(key) : undefined;
       if (thirdParty) {
         const agg = byThirdPartyId.get(thirdParty.id) ?? { debit: 0, credit: 0, name: thirdParty.name };

@@ -16,6 +16,21 @@ export const THIRD_PARTY_BREAKDOWN_ACCOUNT_CODES = new Set(["1305", "2205"]);
  * Purchase y SupplierPayment -> proveedor; Commission -> vendedor; Expense -> beneficiario (texto libre, sin NIT).
  * Cualquier otro (cierres de caja, nomina global, depreciacion, comprobantes manuales) o una venta sin cliente
  * ("consumidor final") no aparece en el mapa devuelto -- el llamador lo agrupa como "Sin tercero identificado". */
+export interface ThirdPartyLine {
+  sourceType: string | null;
+  sourceId: string | null;
+  thirdPartyType?: string | null;
+  thirdPartyId?: string | null;
+}
+
+/** Clave del mapa de resolveForLines para una linea: su tercero propio si lo tiene ("Customer",
+ * "Supplier" o "Employee", hoy solo en comprobantes importados de Siigo), si no el documento origen
+ * del comprobante. null = sin tercero identificable. */
+export function thirdPartyKeyOf(line: ThirdPartyLine): string | null {
+  if (line.thirdPartyType && line.thirdPartyId) return `${line.thirdPartyType}:${line.thirdPartyId}`;
+  return line.sourceType && line.sourceId ? `${line.sourceType}:${line.sourceId}` : null;
+}
+
 export interface IThirdPartyResolver {
-  resolveForLines(lines: { sourceType: string | null; sourceId: string | null }[]): Promise<Map<string, ThirdPartyRef>>;
+  resolveForLines(lines: ThirdPartyLine[]): Promise<Map<string, ThirdPartyRef>>;
 }

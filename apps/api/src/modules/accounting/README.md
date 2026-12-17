@@ -627,3 +627,31 @@ titulos grises. Solo web. Verificado en vivo en la web local.
 - Migracion `20261216120000_bank_ledger_accounts`. Verificado en vivo: abono por Davivienda -> 111010, cobro sin
   banco -> principal 111005, gasto tras cambiar principal -> 111015.
 - Pendiente: el pago del 350 y las comisiones usan el banco principal (sin selector propio).
+
+## Importar la contabilidad historica desde Siigo (2026-12-17)
+
+`POST /journal-entries/import-siigo` (accounting.manage), `ImportSiigoEntriesUseCase`. Web: Contabilidad > Plan de
+cuentas > "Importar de Siigo" (`SiigoImportCard`, `lib/siigo-import.ts`).
+
+- **Archivos:** de Siigo Nube, Reportes > Contables > "Movimiento auxiliar por cuenta contable en Excel", uno por ano
+  con "Incluye cierre". Opcional un Excel de plan de cuentas (codigo y nombre) para el nombre de los grupos. La web lee
+  todo en el navegador, agrupa las lineas por comprobante (ej. FC-1-305) y manda lotes de 200.
+- **Cuentas:** las que falten (auxiliares, sus grupos y la clase, ej. la 7 que el PUC precargado no trae) se crean con
+  el importador de plan de cuentas antes de los comprobantes. Solo se mandan las que no existen: no renombra nada.
+- **Comprobantes:** tipo `SIIGO`, `sourceType = "SiigoImport"`, `sourceId` = numero de Siigo; contabilizados de una vez.
+  Importar dos veces no duplica. Mismas reglas que un comprobante manual (periodo abierto, partida doble, cuenta
+  activa) salvo "solo auxiliares". Lineas en cero se omiten; el centavo de redondeo se ajusta en la linea mayor.
+  La fecha se guarda a mediodia UTC para que caiga el mismo dia en cualquier reporte.
+- **Tercero por linea:** `JournalEntryLine.thirdPartyType/thirdPartyId` (antes sin uso) = `Customer`/`Supplier`/
+  `Employee`. Empleado si el documento coincide; si no, cliente o proveedor segun el comprobante (FV/RC cliente,
+  FC/RP/DS proveedor, CC por cuenta: 1305/41/2805 cliente). Los que no existen se crean con documento y nombre.
+  El NIT de la propia empresa queda sin tercero. `thirdPartyKeyOf` hace que el balance por tercero y el balance
+  general use el tercero de la linea antes que el del documento origen.
+- **"Importar hasta"**: para no duplicar lo que ya se registro en Contapro.
+- **Verificado en vivo** (demo local, datos reales de TecniNacional 2020-2026, 917 comprobantes, 2.507 lineas):
+  saldo de cada cuenta al cierre de cada ano identico a Siigo; movimientos por tercero y cuenta de 2025 (410) y
+  2026 (294) identicos; segunda importacion = 0 nuevos. Datos de prueba borrados despues.
+- **Limitacion:** Siigo no cierra los anos (las cuentas de resultado se acumulan) y la importacion lo respeta; el
+  cierre anual queda para el contador con el cierre anual de Contapro. El reporte "auxiliar por tercero" de Siigo
+  trae saldos iniciales por tercero que no salen de sus propios movimientos (~50 casos en 2026): en Contapro los
+  saldos por tercero salen de los movimientos, por eso pueden diferir de ese reporte puntual de Siigo.

@@ -32,6 +32,8 @@ import { CreateAccountUseCase } from "./application/use-cases/create-account.use
 import { UpdateAccountUseCase } from "./application/use-cases/update-account.use-case";
 import { SetAccountActiveUseCase } from "./application/use-cases/set-account-active.use-case";
 import { ImportChartOfAccountsUseCase } from "./application/use-cases/import-chart-of-accounts.use-case";
+import { ImportSiigoEntriesUseCase } from "./application/use-cases/import-siigo-entries.use-case";
+import { PrismaSiigoThirdPartyDirectory } from "./infrastructure/prisma-siigo-third-party-directory";
 import { EnableAccountDirectEntriesUseCase } from "./application/use-cases/enable-account-direct-entries.use-case";
 import { CreateJournalEntryUseCase } from "./application/use-cases/create-journal-entry.use-case";
 import { PostJournalEntryUseCase } from "./application/use-cases/post-journal-entry.use-case";
@@ -111,6 +113,13 @@ const importChartOfAccountsUseCase = new ImportChartOfAccountsUseCase(
 const enableAccountDirectEntriesUseCase = new EnableAccountDirectEntriesUseCase(accountRepo, auditService);
 const createEntryUseCase = new CreateJournalEntryUseCase(journalRepo, accountRepo, financialPeriodRepo, costCenterRepo, auditService);
 const postEntryUseCase = new PostJournalEntryUseCase(journalRepo, auditService);
+const importSiigoEntriesUseCase = new ImportSiigoEntriesUseCase(
+  accountRepo,
+  journalRepo,
+  createEntryUseCase,
+  new PrismaSiigoThirdPartyDirectory(),
+  auditService
+);
 
 /** Usado tambien por suppliers.container.ts (CancelPurchaseUseCase) para anular el comprobante de
  * una compra cancelada -- operacion generica, no especifica de ningun modulo. */
@@ -152,7 +161,8 @@ export const accountingController = new AccountingController(
   companyReader,
   importChartOfAccountsUseCase,
   new CorrectJournalEntryUseCase(journalRepo, financialPeriodRepo, createEntryUseCase, auditService),
-  bankLedgerAccounts
+  bankLedgerAccounts,
+  importSiigoEntriesUseCase
 );
 
 /** Usado por sale.container.ts y suppliers.container.ts para resolver los conceptos de retencion

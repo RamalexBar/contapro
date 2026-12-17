@@ -21,6 +21,11 @@ accountingRouter.post(
   requirePermission("accounting.manage"),
   accountingController.importChartOfAccounts
 );
+accountingRouter.post(
+  "/journal-entries/import-siigo",
+  requirePermission("accounting.manage"),
+  accountingController.importSiigoEntries
+);
 accountingRouter.patch(
   "/chart-of-accounts/:id",
   requirePermission("accounting.manage"),

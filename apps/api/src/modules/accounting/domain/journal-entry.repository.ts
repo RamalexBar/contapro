@@ -34,6 +34,11 @@ export interface CreateJournalEntryLineData {
   debit: number;
   credit: number;
   description?: string;
+  /** Tercero propio de la linea ("Customer" | "Supplier" | "Employee" + id), hoy solo lo llenan los
+   * comprobantes importados de Siigo, donde cada linea trae su tercero. Si falta, el tercero sale
+   * del documento origen del comprobante (ver third-party-resolver.ts). */
+  thirdPartyType?: string;
+  thirdPartyId?: string;
 }
 
 export interface CreateJournalEntryData {
@@ -61,6 +66,9 @@ export interface PostedLineAggregate {
   // desglosar el Balance General por tercero (item nuevo, ver third-party-resolver.ts).
   sourceType: string | null;
   sourceId: string | null;
+  /** Tercero propio de la linea (ver CreateJournalEntryLineData); opcional para los repos fake. */
+  thirdPartyType?: string | null;
+  thirdPartyId?: string | null;
 }
 
 export interface IJournalEntryRepository {

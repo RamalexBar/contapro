@@ -1,6 +1,6 @@
 import { round2 } from "@erp/shared-utils";
 import type { AccountType } from "../domain/chart-of-accounts.repository";
-import type { ThirdPartyRef } from "../domain/third-party-resolver";
+import { thirdPartyKeyOf, type ThirdPartyRef } from "../domain/third-party-resolver";
 
 export interface TrialBalanceLine {
   accountId: string;
@@ -9,6 +9,8 @@ export interface TrialBalanceLine {
   credit: number;
   sourceType: string | null;
   sourceId: string | null;
+  thirdPartyType?: string | null;
+  thirdPartyId?: string | null;
 }
 
 export interface TrialBalanceAmounts {
@@ -65,7 +67,7 @@ function signed(nature: "DEBIT" | "CREDIT", debit: number, credit: number): numb
  * genera asiento de cierre formal (ver README de contabilidad).
  *
  * @param lines lineas POSTED hasta `to` inclusive (todo el historico; esta funcion separa saldo inicial y periodo)
- * @param thirdPartyByKey tercero de cada documento origen, clave `${sourceType}:${sourceId}`
+ * @param thirdPartyByKey tercero de cada linea, clave segun thirdPartyKeyOf (tercero propio de la linea o documento origen)
  */
 export function buildTrialBalanceByThirdParty(params: {
   from: Date;
@@ -89,7 +91,8 @@ export function buildTrialBalanceByThirdParty(params: {
     const inPeriod = line.date >= from;
     if (!inPeriod && NOMINAL_TYPES.has(account.type) && line.date < fiscalYearStart) continue;
 
-    const ref = line.sourceType && line.sourceId ? thirdPartyByKey.get(`${line.sourceType}:${line.sourceId}`) : undefined;
+    const lineKey = thirdPartyKeyOf(line);
+    const ref = lineKey ? thirdPartyByKey.get(lineKey) : undefined;
     const key = ref ? ref.id : "";
     const parties = byAccount.get(account.id) ?? new Map<string, Acc>();
     const acc = parties.get(key) ?? { openDebit: 0, openCredit: 0, debit: 0, credit: 0, name: ref?.name ?? UNIDENTIFIED, document: ref?.document ?? null };

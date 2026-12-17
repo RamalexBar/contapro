@@ -923,3 +923,8 @@ cuando se implemente, mismo criterio que la lista de arriba:
     «Copiar de una cotización» en Factura electrónica (de Contapro o leyendo un PDF/foto con IA). Varios correos por
     cliente (pagaduría, contador...) que reciben PDF + XML de la factura por Resend, con reenvío desde «Facturas
     emitidas». También el DV del NIT visible y validado en clientes/proveedores. Ver `modules/manual-invoicing/README.md`.
+60. ~~Traer la contabilidad histórica desde Siigo~~ — 2026-12-17. Contabilidad › «Importar de Siigo»: sube los
+    auxiliares por cuenta de cada año (y opcional el plan de cuentas); crea las cuentas que falten, los terceros
+    (cliente/proveedor/empleado en cada línea) y cada comprobante de Siigo contabilizado, sin duplicar si se repite.
+    Verificado con los datos reales de TecniNacional 2020-2026 (917 comprobantes): saldos idénticos a Siigo año por
+    año. Ver `modules/accounting/README.md`.

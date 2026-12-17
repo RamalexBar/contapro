@@ -123,6 +123,8 @@ export class PrismaJournalEntryRepository implements IJournalEntryRepository {
             debit: l.debit,
             credit: l.credit,
             description: l.description,
+            thirdPartyType: l.thirdPartyType,
+            thirdPartyId: l.thirdPartyId,
           })),
         },
       },
@@ -207,6 +209,8 @@ export class PrismaJournalEntryRepository implements IJournalEntryRepository {
       description: r.description,
       sourceType: r.journalEntry.sourceType,
       sourceId: r.journalEntry.sourceId,
+      thirdPartyType: r.thirdPartyType,
+      thirdPartyId: r.thirdPartyId,
     }));
   }
 

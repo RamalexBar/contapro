@@ -16,6 +16,7 @@ import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { AccountCombobox } from "../components/AccountCombobox";
 import { CorrectEntryCard } from "../components/CorrectEntryCard";
 import { ChartOfAccountsImportCard } from "../components/ChartOfAccountsImportCard";
+import { SiigoImportCard } from "../components/SiigoImportCard";
 import { VatSummaryReport } from "../components/VatSummaryReport";
 import { NiifStatementsReport } from "../components/NiifStatementsReport";
 import { TrialBalanceByThirdPartyReport } from "../components/TrialBalanceByThirdPartyReport";
@@ -181,6 +182,7 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-6">
       {canManage && <ChartOfAccountsImportCard />}
+      {canManage && <SiigoImportCard />}
 
       {canManage && (
         <Card title="Nueva cuenta">

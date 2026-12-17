@@ -4,6 +4,7 @@ export {
   createAccountSchema,
   updateAccountSchema,
   importChartOfAccountsSchema,
+  importSiigoEntriesSchema,
   createJournalEntrySchema,
   createBankAccountSchema,
   linkBankLedgerAccountSchema,

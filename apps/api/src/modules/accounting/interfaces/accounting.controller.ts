@@ -7,6 +7,7 @@ import type { BankLedgerAccounts } from "../application/bank-ledger-accounts";
 import type { CreateAccountUseCase } from "../application/use-cases/create-account.use-case";
 import type { UpdateAccountUseCase } from "../application/use-cases/update-account.use-case";
 import type { ImportChartOfAccountsUseCase } from "../application/use-cases/import-chart-of-accounts.use-case";
+import type { ImportSiigoEntriesUseCase } from "../application/use-cases/import-siigo-entries.use-case";
 import type { SetAccountActiveUseCase } from "../application/use-cases/set-account-active.use-case";
 import type { EnableAccountDirectEntriesUseCase } from "../application/use-cases/enable-account-direct-entries.use-case";
 import type { CreateJournalEntryUseCase } from "../application/use-cases/create-journal-entry.use-case";
@@ -45,6 +46,7 @@ import {
   createAccountSchema,
   updateAccountSchema,
   importChartOfAccountsSchema,
+  importSiigoEntriesSchema,
   createBankAccountSchema,
   linkBankLedgerAccountSchema,
   createJournalEntrySchema,
@@ -103,7 +105,8 @@ export class AccountingController {
     private readonly companyReader: ICompanyReader,
     private readonly importChartOfAccountsUseCase: ImportChartOfAccountsUseCase,
     private readonly correctEntryUseCase: CorrectJournalEntryUseCase,
-    private readonly bankLedgerAccounts: BankLedgerAccounts
+    private readonly bankLedgerAccounts: BankLedgerAccounts,
+    private readonly importSiigoEntriesUseCase: ImportSiigoEntriesUseCase
   ) {}
 
   listAccounts = async (_req: Request, res: Response, next: NextFunction) => {
@@ -119,6 +122,16 @@ export class AccountingController {
     try {
       const body = importChartOfAccountsSchema.parse(req.body);
       res.json(await this.importChartOfAccountsUseCase.execute(body));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Vista previa (dryRun) o carga real de comprobantes historicos exportados de Siigo. */
+  importSiigoEntries = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = importSiigoEntriesSchema.parse(req.body);
+      res.json(await this.importSiigoEntriesUseCase.execute(body));
     } catch (err) {
       next(err);
     }

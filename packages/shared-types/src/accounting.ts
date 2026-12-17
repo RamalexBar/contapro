@@ -44,6 +44,48 @@ export interface ImportChartOfAccountsResult {
   errors: { rowNumber: number; messages: string[] }[];
 }
 
+/** Importacion de comprobantes historicos desde Siigo (reporte "Movimiento auxiliar por cuenta
+ * contable en Excel"): la web agrupa las lineas por comprobante (ej. FC-1-305) y las manda por lotes. */
+export const siigoEntryLineSchema = z.object({
+  accountCode: z.string().min(1).max(20),
+  debit: z.number().nonnegative(),
+  credit: z.number().nonnegative(),
+  description: z.string().max(300).optional(),
+  thirdPartyDocument: z.string().max(30).optional(),
+  thirdPartyName: z.string().max(200).optional(),
+});
+
+export const importSiigoEntriesSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        reference: z.string().min(1).max(40),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha AAAA-MM-DD"),
+        description: z.string().max(300).optional(),
+        lines: z.array(siigoEntryLineSchema).min(2).max(500),
+      })
+    )
+    .min(1, "No hay comprobantes para importar")
+    .max(1000, "Maximo 1.000 comprobantes por lote"),
+  dryRun: z.boolean().default(false),
+});
+export type ImportSiigoEntriesInput = z.infer<typeof importSiigoEntriesSchema>;
+
+export interface ImportSiigoEntriesResult {
+  dryRun: boolean;
+  total: number;
+  /** Comprobantes nuevos (o que se crearian, en dryRun). */
+  created: number;
+  /** Ya importados antes (mismo numero de comprobante Siigo): no se duplican. */
+  alreadyImported: number;
+  /** Terceros nuevos (o por crear, en dryRun) en Contapro. */
+  customersCreated: number;
+  suppliersCreated: number;
+  /** Cuentas del archivo que no existen en el plan de cuentas: hay que crearlas antes. */
+  missingAccounts: string[];
+  errors: { reference: string; message: string }[];
+}
+
 export const updateAccountSchema = z.object({
   name: z.string().min(1),
 });

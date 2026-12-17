@@ -1,4 +1,4 @@
-import type { ImportChartOfAccountsResult } from "@erp/shared-types";
+import type { ImportChartOfAccountsResult, ImportSiigoEntriesInput, ImportSiigoEntriesResult } from "@erp/shared-types";
 import { apiFetch, openPdfInNewTab } from "../../../lib/api-client";
 
 export type AccountType = "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
@@ -145,6 +145,10 @@ export function importChartOfAccounts(input: {
   dryRun: boolean;
 }): Promise<ImportChartOfAccountsResult> {
   return apiFetch("/chart-of-accounts/import", { method: "POST", body: input });
+}
+
+export function importSiigoEntries(input: ImportSiigoEntriesInput): Promise<ImportSiigoEntriesResult> {
+  return apiFetch("/journal-entries/import-siigo", { method: "POST", body: input });
 }
 
 export function updateAccount(id: string, input: UpdateAccountInput): Promise<AccountRecord> {

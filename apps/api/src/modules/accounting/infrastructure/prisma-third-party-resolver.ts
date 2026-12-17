@@ -1,16 +1,18 @@
 import { prisma } from "../../../shared/prisma/prisma-client";
 import { getTenantContext } from "../../../shared/context/request-context";
-import type { IThirdPartyResolver, ThirdPartyRef } from "../domain/third-party-resolver";
+import type { IThirdPartyResolver, ThirdPartyLine, ThirdPartyRef } from "../domain/third-party-resolver";
 
 function sourceKey(sourceType: string, sourceId: string): string {
   return `${sourceType}:${sourceId}`;
 }
 
-function uniqueIds(
-  lines: { sourceType: string | null; sourceId: string | null }[],
-  sourceType: string
-): string[] {
+function uniqueIds(lines: ThirdPartyLine[], sourceType: string): string[] {
   return [...new Set(lines.filter((l) => l.sourceType === sourceType && l.sourceId).map((l) => l.sourceId as string))];
+}
+
+/** Ids de las lineas que traen su propio tercero de este tipo (comprobantes importados de Siigo). */
+function lineThirdPartyIds(lines: ThirdPartyLine[], type: string): string[] {
+  return [...new Set(lines.filter((l) => l.thirdPartyType === type && l.thirdPartyId).map((l) => l.thirdPartyId as string))];
 }
 
 /** Clave estable para un beneficiario de gasto (texto libre): mismo nombre = mismo tercero. */
@@ -19,7 +21,7 @@ function payeeId(name: string): string {
 }
 
 export class PrismaThirdPartyResolver implements IThirdPartyResolver {
-  async resolveForLines(lines: { sourceType: string | null; sourceId: string | null }[]): Promise<Map<string, ThirdPartyRef>> {
+  async resolveForLines(lines: ThirdPartyLine[]): Promise<Map<string, ThirdPartyRef>> {
     const companyId = getTenantContext().companyId;
     const result = new Map<string, ThirdPartyRef>();
 
@@ -78,15 +80,24 @@ export class PrismaThirdPartyResolver implements IThirdPartyResolver {
     for (const sp of supplierPayments) if (sp.accountPayable?.supplierId) supplierIds.add(sp.accountPayable.supplierId);
     for (const rp of receivablePayments) if (rp.accountReceivable?.customerId) customerIds.add(rp.accountReceivable.customerId);
     for (const c of commissions) userIds.add(c.sellerUserId);
+    for (const id of lineThirdPartyIds(lines, "Customer")) customerIds.add(id);
+    for (const id of lineThirdPartyIds(lines, "Supplier")) supplierIds.add(id);
+    const lineEmployeeIds = lineThirdPartyIds(lines, "Employee");
 
-    const [customers, suppliers, users] = await Promise.all([
+    const [customers, suppliers, users, employees] = await Promise.all([
       customerIds.size
-        ? prisma.customer.findMany({ where: { id: { in: [...customerIds] } }, select: { id: true, name: true, documentNumber: true } })
+        ? prisma.customer.findMany({ where: { id: { in: [...customerIds] }, companyId }, select: { id: true, name: true, documentNumber: true } })
         : [],
       supplierIds.size
-        ? prisma.supplier.findMany({ where: { id: { in: [...supplierIds] } }, select: { id: true, name: true, nit: true } })
+        ? prisma.supplier.findMany({ where: { id: { in: [...supplierIds] }, companyId }, select: { id: true, name: true, nit: true } })
         : [],
       userIds.size ? prisma.user.findMany({ where: { id: { in: [...userIds] }, companyId }, select: { id: true, fullName: true } }) : [],
+      lineEmployeeIds.length
+        ? prisma.employee.findMany({
+            where: { id: { in: lineEmployeeIds }, companyId },
+            select: { id: true, firstName: true, lastName: true, documentNumber: true },
+          })
+        : [],
     ]);
     const customerById = new Map<string, ThirdPartyRef>(customers.map((c) => [c.id, { id: c.id, name: c.name, document: c.documentNumber }]));
     const supplierById = new Map<string, ThirdPartyRef>(suppliers.map((s) => [s.id, { id: s.id, name: s.name, document: s.nit }]));
@@ -109,6 +120,12 @@ export class PrismaThirdPartyResolver implements IThirdPartyResolver {
       put("AccountReceivablePayment", rp.id, customerId ? customerById.get(customerId) : undefined);
     }
     for (const c of commissions) put("Commission", c.id, userById.get(c.sellerUserId));
+    // Lineas con tercero propio (Siigo): clave "Customer:<id>" / "Supplier:<id>" / "Employee:<id>", ver thirdPartyKeyOf.
+    for (const id of lineThirdPartyIds(lines, "Customer")) put("Customer", id, customerById.get(id));
+    for (const id of lineThirdPartyIds(lines, "Supplier")) put("Supplier", id, supplierById.get(id));
+    for (const e of employees) {
+      put("Employee", e.id, { id: e.id, name: `${e.firstName} ${e.lastName}`.trim(), document: e.documentNumber });
+    }
     for (const e of expenses) {
       if (e.payeeName.trim()) put("Expense", e.id, { id: payeeId(e.payeeName), name: e.payeeName.trim(), document: null });
     }
