@@ -1,5 +1,5 @@
 import { ANNUAL_CLOSING_SOURCE } from "./use-cases/annual-closing.use-case";
-import { round2 } from "@erp/shared-utils";
+import { round2, startOfDayInBogota } from "@erp/shared-utils";
 import type { IChartOfAccountsRepository } from "../domain/chart-of-accounts.repository";
 import type { IJournalEntryRepository, PostedLineAggregate } from "../domain/journal-entry.repository";
 import type { IBankTransactionRepository } from "../domain/bank-transaction.repository";
@@ -27,7 +27,12 @@ export interface BalanceSheet {
   totalLiabilities: number;
   equity: AccountBalance[];
   totalEquity: number;
+  /** Ingresos menos costos y gastos sin cerrar, de todos los años (= currentYearIncome + priorYearsIncome). */
   netIncome: number;
+  /** Utilidad del ejercicio: del 1 de enero del año del corte hasta el corte. */
+  currentYearIncome: number;
+  /** Resultados de años anteriores que no tienen comprobante de cierre anual. */
+  priorYearsIncome: number;
 }
 
 export interface IncomeStatement {
@@ -107,6 +112,12 @@ export class AccountingReportsService {
     const equity: AccountBalance[] = [];
     let totalIncome = 0;
     let totalExpense = 0;
+    // Utilidad del año del corte, separada de lo que quedo sin cerrar de años anteriores (ej. historia
+    // importada de Siigo, que nunca cerro): asi el balance muestra la utilidad de cada año.
+    const cutYear = asOf.toLocaleDateString("en-CA", { timeZone: "America/Bogota" }).slice(0, 4);
+    const yearStart = startOfDayInBogota(`${cutYear}-01-01`);
+    const currentYear = this.aggregateByAccount(lines.filter((l) => l.date >= yearStart));
+    let currentYearIncome = 0;
 
     for (const account of accounts) {
       if (options.byThirdParty && THIRD_PARTY_BREAKDOWN_ACCOUNT_CODES.has(account.code)) continue;
@@ -121,8 +132,12 @@ export class AccountingReportsService {
         this.pushIfNonZero(equity, account, round2(agg.credit - agg.debit));
       } else if (account.type === "INCOME") {
         totalIncome += agg.credit - agg.debit;
+        const cur = currentYear.get(account.id);
+        if (cur) currentYearIncome += cur.credit - cur.debit;
       } else if (account.type === "EXPENSE") {
         totalExpense += agg.debit - agg.credit;
+        const cur = currentYear.get(account.id);
+        if (cur) currentYearIncome -= cur.debit - cur.credit;
       }
     }
 
@@ -150,6 +165,8 @@ export class AccountingReportsService {
       equity,
       totalEquity: round2(equity.reduce((sum, a) => sum + a.balance, 0) + netIncome),
       netIncome,
+      currentYearIncome: round2(currentYearIncome),
+      priorYearsIncome: round2(netIncome - round2(currentYearIncome)),
     };
   }
 

@@ -90,6 +90,10 @@ export interface BalanceSheet {
   equity: AccountBalance[];
   totalEquity: number;
   netIncome: number;
+  /** Utilidad del año del corte (desde el 1 de enero). */
+  currentYearIncome: number;
+  /** Resultados de años anteriores sin comprobante de cierre anual. */
+  priorYearsIncome: number;
 }
 
 export interface IncomeStatement {

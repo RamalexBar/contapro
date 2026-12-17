@@ -28,6 +28,8 @@ const balanceSheet: BalanceSheet = {
   equity: [acc("3105", "Capital", 8_000_000)],
   totalEquity: 9_620_000,
   netIncome: 1_620_000,
+  currentYearIncome: 1_500_000,
+  priorYearsIncome: 120_000,
 };
 
 describe("Estado de Situacion Financiera NIIF", () => {
@@ -49,7 +51,8 @@ describe("Estado de Situacion Financiera NIIF", () => {
 
   it("nada se pierde y cuadra igual que el Balance General (incluido el resultado sin cerrar)", () => {
     expect(line("currentAssets", "Otros activos (sin clasificar)")?.amount).toBe(10_000);
-    expect(line("equity", "Resultados acumulados sin cerrar")?.amount).toBe(1_620_000);
+    expect(line("equity", "Resultado del ejercicio")?.amount).toBe(1_500_000);
+    expect(line("equity", "Resultados de ejercicios anteriores sin cerrar")?.amount).toBe(120_000);
     expect(fp.totalAssets).toBe(balanceSheet.totalAssets);
     expect(fp.totalLiabilities).toBe(balanceSheet.totalLiabilities);
     expect(fp.totalEquity).toBe(balanceSheet.totalEquity);

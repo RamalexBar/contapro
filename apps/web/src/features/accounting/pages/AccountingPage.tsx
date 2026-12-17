@@ -1113,7 +1113,7 @@ function ReportsSection() {
               </div>
               <div>
                 <h3 className="mb-2 text-sm font-semibold text-slate-900">
-                  Patrimonio ({formatCOP(balanceQuery.data.totalEquity)}) — Utilidad: {formatCOP(balanceQuery.data.netIncome)}
+                  Patrimonio ({formatCOP(balanceQuery.data.totalEquity)})
                 </h3>
                 {balanceQuery.data.equity.map((a) => (
                   <p key={a.accountId} className="text-sm text-slate-600">
@@ -1121,6 +1121,15 @@ function ReportsSection() {
                     {a.name}: {formatCOP(a.balance)}
                   </p>
                 ))}
+                {balanceQuery.data.priorYearsIncome !== 0 && (
+                  <p className="text-sm text-slate-600">
+                    Resultados de años anteriores sin cerrar: {formatCOP(balanceQuery.data.priorYearsIncome)}
+                  </p>
+                )}
+                <p className="text-sm font-medium text-slate-700">
+                  Utilidad del ejercicio {balanceQuery.data.asOf ? new Date(balanceQuery.data.asOf).toLocaleDateString("en-CA", { timeZone: "America/Bogota" }).slice(0, 4) : ""}:{" "}
+                  {formatCOP(balanceQuery.data.currentYearIncome)}
+                </p>
               </div>
             </div>
           )}

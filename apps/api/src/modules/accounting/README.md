@@ -690,3 +690,11 @@ movimientos de banco se quitan aparte (no hay reverso automático todavía).
 Clientes. Motivos y cuentas por defecto (no validadas con contador): descuento por pronto pago 530535, diferencia
 menor/ajuste al peso 539595, castigo de cartera 519910; se crean bajo 5305/5395/5199 la primera vez. Acepta otra
 cuenta (`accountId`, ej. 1399 si se lleva provisión de cartera) desde la API; la web todavía no la ofrece.
+
+## Balance General: utilidad de cada año aunque no haya cierre (2026-12-17)
+
+`BalanceSheet.currentYearIncome` (del 1 de enero del año del corte, hora Colombia, hasta el corte) y
+`priorYearsIncome` (lo que quedo sin cierre anual de años anteriores, ej. la historia de Siigo, que nunca cerro);
+`netIncome` sigue siendo la suma. La web y el estado de situacion NIIF muestran "Utilidad del ejercicio" y
+"Resultados de años anteriores sin cerrar" por separado. Pedido de la contadora de TecniNacional: cada año debe
+mostrar sus propios ingresos aunque los años anteriores no esten cerrados.

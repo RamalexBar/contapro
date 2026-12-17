@@ -122,3 +122,27 @@ describe("AccountingReportsService.getBalanceSheet", () => {
     expect(byThirdParty.totalLiabilities).toBe(normal.totalLiabilities);
   });
 });
+
+describe("AccountingReportsService.getBalanceSheet - utilidad por año", () => {
+  it("separates the cut-off year's income from prior unclosed years (Siigo history never closed)", async () => {
+    const lines = [
+      ...LINES, // 2026: ingresos 100, gastos 100 -> 0
+      line({ accountId: "acc-ingresos", credit: 500, date: new Date("2025-06-15T12:00:00Z") }),
+      line({ accountId: "acc-gastos", debit: 200, date: new Date("2025-06-15T12:00:00Z") }),
+      line({ accountId: "acc-caja", debit: 300, date: new Date("2025-06-15T12:00:00Z") }),
+      line({ accountId: "acc-ingresos", credit: 70, date: new Date("2026-01-01T12:00:00Z") }),
+      line({ accountId: "acc-caja", debit: 70, date: new Date("2026-01-01T12:00:00Z") }),
+    ];
+    const service = new AccountingReportsService(
+      { listPostedLines: async () => lines } as unknown as IJournalEntryRepository,
+      new FakeChartOfAccountsRepository() as unknown as IChartOfAccountsRepository,
+      {} as never,
+      {} as never,
+      new FakeThirdPartyResolver()
+    );
+    const sheet = await service.getBalanceSheet(new Date("2026-12-31T23:00:00-05:00"));
+    expect(sheet.netIncome).toBe(370);
+    expect(sheet.currentYearIncome).toBe(70);
+    expect(sheet.priorYearsIncome).toBe(300);
+  });
+});

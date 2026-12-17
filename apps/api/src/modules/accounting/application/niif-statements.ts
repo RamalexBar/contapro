@@ -165,11 +165,19 @@ export function buildNiifFinancialPosition(bs: BalanceSheet): NiifFinancialPosit
   bs.assets.forEach((a) => place(a, "currentAssets", "Otros activos (sin clasificar)"));
   bs.liabilities.forEach((a) => place(a, "currentLiabilities", "Otros pasivos (sin clasificar)"));
   bs.equity.forEach((a) => place(a, "equity", "Otras partidas de patrimonio (sin clasificar)"));
-  if (bs.netIncome !== 0) {
-    items.push({ key: "equity", line: "Resultados acumulados sin cerrar", account: { code: "", name: "Ingresos menos costos y gastos aun no cerrados", amount: bs.netIncome } });
+  // Resultado del año del corte y, aparte, lo que quedo sin cerrar de años anteriores.
+  if (bs.currentYearIncome !== 0) {
+    items.push({ key: "equity", line: "Resultado del ejercicio", account: { code: "", name: "Ingresos menos costos y gastos del año", amount: bs.currentYearIncome } });
+  }
+  if (bs.priorYearsIncome !== 0) {
+    items.push({ key: "equity", line: "Resultados de ejercicios anteriores sin cerrar", account: { code: "", name: "Años anteriores sin comprobante de cierre", amount: bs.priorYearsIncome } });
   }
 
-  const grouped = group(items, [...POSITION_RULES, { prefix: "", key: "equity", line: "Resultados acumulados sin cerrar" }]);
+  const grouped = group(items, [
+    ...POSITION_RULES,
+    { prefix: "", key: "equity", line: "Resultados de ejercicios anteriores sin cerrar" },
+    { prefix: "", key: "equity", line: "Resultado del ejercicio" },
+  ]);
   const sections = (Object.keys(SECTION_TITLES) as Section[]).map((key) => {
     const lines = grouped.get(key) ?? [];
     return { key, title: SECTION_TITLES[key], lines, total: round2(lines.reduce((s, l) => s + l.amount, 0)) };
