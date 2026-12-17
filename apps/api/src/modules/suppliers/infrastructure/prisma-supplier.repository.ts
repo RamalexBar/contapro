@@ -74,7 +74,9 @@ export class PrismaSupplierRepository implements ISupplierRepository {
     const rows = await prisma.supplier.findMany({
       where: { isActive: true, ...(search ? { name: { contains: search, mode: "insensitive" } } : {}) },
       orderBy: { name: "asc" },
-      take: 100,
+      // Los selectores de compras/ventas cargan la lista completa: con 100 se perdian los ultimos por
+      // orden alfabetico (paso con los 135 proveedores importados de Siigo).
+      take: 5000,
     });
     return rows.map(toRecord);
   }
