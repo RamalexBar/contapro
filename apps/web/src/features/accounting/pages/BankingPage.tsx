@@ -1,4 +1,9 @@
-import { Fragment, useRef, useState, type ChangeEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ArrowRight, Download, Landmark, Plus, ScanLine } from "lucide-react";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -11,7 +16,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
 import { EmptyState } from "../../../components/ui/EmptyState";
-import { listAccounts } from "../api/accounting.api";
+import { getTrialBalanceByThirdParty, listAccounts } from "../api/accounting.api";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import {
   closeBankReconciliation,
@@ -50,14 +55,29 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-function BankAccountsSection({ canManage }: { canManage: boolean }) {
+const ACCOUNT_TYPE_LABEL: Record<string, string> = { AHORROS: "Ahorros", CORRIENTE: "Corriente" };
+
+function BankAccountsSection({ canManage, onOpenAccount }: { canManage: boolean; onOpenAccount: (id: string) => void }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["banking", "accounts"], queryFn: listBankAccounts });
   const { data: chart } = useQuery({ queryKey: ["accounting", "accounts"], queryFn: listAccounts, retry: false });
+  // BankAccount.currentBalance no lo actualiza nada (siempre 0): el saldo real es el de la
+  // subcuenta contable 1110xx de cada banco, desde el balance de prueba de toda la historia
+  // (misma consulta que el estado de cuenta por tercero, asi se comparte la cache).
+  const today = todayStr();
+  const { data: balances, isLoading: loadingBalances } = useQuery({
+    queryKey: ["accounting", "trial-balance-third-party", "2000-01-01", today, ""],
+    queryFn: () => getTrialBalanceByThirdParty("2000-01-01", today),
+  });
+  const ledgerBalance = (ledgerAccountId: string | null): number | null => {
+    if (!ledgerAccountId || !balances) return null;
+    return balances.accounts.find((r) => r.accountId === ledgerAccountId)?.closing ?? 0;
+  };
   const emptyForm = { bankName: "", accountNumber: "", accountType: "AHORROS", ledgerAccountId: "" };
   const [form, setForm] = useState(emptyForm);
   const [linkingId, setLinkingId] = useState<string | null>(null);
   const [linkLedgerId, setLinkLedgerId] = useState("");
+  const [showForm, setShowForm] = useState(false);
 
   // Subcuentas de 1110 Bancos que todavia no estan amarradas a ningun banco.
   const linkedIds = new Set((data?.data ?? []).map((b) => b.ledgerAccountId).filter(Boolean));
@@ -75,6 +95,7 @@ function BankAccountsSection({ canManage }: { canManage: boolean }) {
     onSuccess: () => {
       refresh();
       setForm(emptyForm);
+      setShowForm(false);
     },
   });
   const linkMutation = useMutation({
@@ -88,10 +109,25 @@ function BankAccountsSection({ canManage }: { canManage: boolean }) {
   const primaryMutation = useMutation({ mutationFn: setPrimaryBankAccount, onSuccess: refresh });
   const error = createMutation.error ?? linkMutation.error ?? primaryMutation.error;
 
+  const accounts = data?.data ?? [];
+  const totalBalance = accounts.reduce((sum, a) => sum + (ledgerBalance(a.ledgerAccountId) ?? 0), 0);
+
   return (
     <div className="space-y-6">
-      {canManage && (
-        <Card title="Nueva cuenta bancaria">
+      <PageHeader
+        title="Cuentas bancarias"
+        subtitle={accounts.length > 0 && balances ? `Saldo contable total ${formatCOP(totalBalance)} en ${accounts.length} ${accounts.length === 1 ? "cuenta" : "cuentas"}` : undefined}
+        actions={
+          canManage && (
+            <Button onClick={() => setShowForm((v) => !v)}>
+              <Plus size={16} aria-hidden="true" />
+              Nueva cuenta bancaria
+            </Button>
+          )
+        }
+      />
+      {canManage && showForm && (
+        <Card title="Nueva cuenta bancaria" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
           <p className="mb-3 text-sm text-slate-500">
             Cada banco queda amarrado a su propia subcuenta contable (111005, 111010...): todo lo que se cobre o pague por ese banco se
             contabiliza ahi solo, sin comprobantes manuales.
@@ -140,82 +176,100 @@ function BankAccountsSection({ canManage }: { canManage: boolean }) {
 
       {error && <Alert tone="danger">{(error as Error).message}</Alert>}
 
-      <Card noPadding>
-        {isLoading ? (
-          <Spinner />
-        ) : data?.data.length === 0 ? (
+      {isLoading ? (
+        <Spinner />
+      ) : accounts.length === 0 ? (
+        <Card>
           <EmptyState title="No hay cuentas bancarias registradas" />
-        ) : (
-          <Table>
-            <TableHead>
-              <tr>
-                <Th>Banco</Th>
-                <Th>Numero</Th>
-                <Th>Tipo</Th>
-                <Th>Subcuenta contable</Th>
-                <Th>Saldo</Th>
-                <Th></Th>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {data?.data.map((a) => (
-                <TableRow key={a.id}>
-                  <Td className="font-medium text-slate-900">
-                    {a.bankName} {a.isPrimary && <Badge tone="success">Principal</Badge>}
-                  </Td>
-                  <Td>{a.accountNumber}</Td>
-                  <Td>{a.accountType}</Td>
-                  <Td>
-                    {a.ledgerAccountCode ? (
-                      <span>
-                        <span className="font-mono text-slate-500">{a.ledgerAccountCode}</span> {a.ledgerAccountName}
-                      </span>
-                    ) : linkingId === a.id ? (
-                      <span className="inline-flex items-center gap-2">
-                        <Select value={linkLedgerId} onChange={(e) => setLinkLedgerId(e.target.value)}>
-                          <option value="">Crear una nueva</option>
-                          {freeBankLedgers.map((l) => (
-                            <option key={l.id} value={l.id}>
-                              Usar {l.code} {l.name}
-                            </option>
-                          ))}
-                        </Select>
-                        <Button size="sm" loading={linkMutation.isPending} onClick={() => linkMutation.mutate(a.id)}>
-                          Guardar
-                        </Button>
-                        <Button size="sm" variant="secondary" onClick={() => setLinkingId(null)}>
-                          Cancelar
-                        </Button>
-                      </span>
-                    ) : (
-                      <span className="text-amber-700">Sin subcuenta: sus movimientos quedan en 1110 Bancos</span>
-                    )}
-                  </Td>
-                  <Td>{formatCOP(a.currentBalance)}</Td>
-                  <Td className="text-right">
-                    {canManage && !a.ledgerAccountId && linkingId !== a.id && (
-                      <Button size="sm" onClick={() => setLinkingId(a.id)}>
-                        Amarrar a subcuenta
-                      </Button>
-                    )}
-                    {canManage && a.ledgerAccountId && !a.isPrimary && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={primaryMutation.isPending && primaryMutation.variables === a.id}
-                        onClick={() => primaryMutation.mutate(a.id)}
-                        title="Ahi caen los movimientos automaticos que no eligen banco (ventas con tarjeta, pago del 350...)"
-                      >
-                        Hacer principal
-                      </Button>
-                    )}
-                  </Td>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {accounts.map((a) => (
+            <div key={a.id} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                    <Landmark size={20} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900">{a.bankName}</div>
+                    <div className="text-xs text-slate-600">
+                      {ACCOUNT_TYPE_LABEL[a.accountType] ?? a.accountType} · {a.accountNumber}
+                    </div>
+                  </div>
+                </div>
+                {a.isPrimary && <Badge tone="success">Principal</Badge>}
+              </div>
+              <div className="mt-4">
+                <div className="text-xs text-slate-600" title="Saldo de la subcuenta contable del banco a hoy, según los comprobantes registrados">
+                  Saldo en libros
+                </div>
+                {(() => {
+                  const balance = ledgerBalance(a.ledgerAccountId);
+                  if (balance === null)
+                    return <div className="text-sm text-slate-500">{loadingBalances && a.ledgerAccountId ? "Calculando…" : "Sin subcuenta propia"}</div>;
+                  return (
+                    <div className={`text-2xl font-semibold tabular-nums ${balance < 0 ? "text-danger-700" : "text-slate-900"}`}>{formatCOP(balance)}</div>
+                  );
+                })()}
+              </div>
+              <div className="mt-3 text-xs">
+                {a.ledgerAccountCode ? (
+                  <span className="text-slate-600">
+                    Cuenta contable <span className="font-mono">{a.ledgerAccountCode}</span> {a.ledgerAccountName}
+                  </span>
+                ) : linkingId === a.id ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Select value={linkLedgerId} onChange={(e) => setLinkLedgerId(e.target.value)}>
+                      <option value="">Crear una nueva</option>
+                      {freeBankLedgers.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          Usar {l.code} {l.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button size="sm" loading={linkMutation.isPending} onClick={() => linkMutation.mutate(a.id)}>
+                      Guardar
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => setLinkingId(null)}>
+                      Cancelar
+                    </Button>
+                  </span>
+                ) : (
+                  <span className="text-warning-700">Sin subcuenta: sus movimientos quedan en 1110 Bancos</span>
+                )}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="whitespace-nowrap !bg-brand-50 !text-brand-700 hover:!bg-brand-100"
+                  onClick={() => onOpenAccount(a.id)}
+                >
+                  Ver movimientos
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Button>
+                {canManage && !a.ledgerAccountId && linkingId !== a.id && (
+                  <Button size="sm" variant="secondary" onClick={() => setLinkingId(a.id)}>
+                    Amarrar a subcuenta
+                  </Button>
+                )}
+                {canManage && a.ledgerAccountId && !a.isPrimary && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={primaryMutation.isPending && primaryMutation.variables === a.id}
+                    onClick={() => primaryMutation.mutate(a.id)}
+                    title="Ahí caen los movimientos automáticos que no eligen banco (ventas con tarjeta, pago del 350...)"
+                  >
+                    Hacer principal
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-slate-500">
         El banco <b>principal</b> recibe lo que Contapro contabiliza solo sin elegir banco (ventas con tarjeta, pago de retenciones,
         comisiones). En cobros, pagos a proveedores y gastos usted elige el banco cuando el pago no es en efectivo.
@@ -224,11 +278,30 @@ function BankAccountsSection({ canManage }: { canManage: boolean }) {
   );
 }
 
-function BankTransactionsSection({ canManage }: { canManage: boolean }) {
+function BankTransactionsSection({
+  canManage,
+  bankAccountId,
+  setBankAccountId,
+}: {
+  canManage: boolean;
+  bankAccountId: string;
+  setBankAccountId: (id: string) => void;
+}) {
   const queryClient = useQueryClient();
   const { data: accounts } = useQuery({ queryKey: ["banking", "accounts"], queryFn: listBankAccounts });
-  const [bankAccountId, setBankAccountId] = useState("");
-  const { data: transactions } = useQuery({
+  // Sin cuenta elegida: se abre la principal (o la unica), en vez de una pantalla vacia.
+  useEffect(() => {
+    if (bankAccountId || !accounts?.data.length) return;
+    setBankAccountId((accounts.data.find((a) => a.isPrimary) ?? accounts.data[0]!).id);
+  }, [accounts, bankAccountId, setBankAccountId]);
+  const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<"" | "CREDIT" | "DEBIT">("");
+  const [reconciledFilter, setReconciledFilter] = useState<"" | "yes" | "no">("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const { data: transactions, isLoading: loadingTransactions } = useQuery({
     queryKey: ["banking", "transactions", bankAccountId],
     queryFn: () => listBankTransactions(bankAccountId),
     enabled: !!bankAccountId,
@@ -240,6 +313,7 @@ function BankTransactionsSection({ canManage }: { canManage: boolean }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["banking", "transactions", bankAccountId] });
       setForm({ date: todayStr(), description: "", amount: "", type: "CREDIT" });
+      setShowForm(false);
     },
   });
 
@@ -299,19 +373,95 @@ function BankTransactionsSection({ canManage }: { canManage: boolean }) {
     },
   });
 
+  const account = accounts?.data.find((a) => a.id === bankAccountId);
+  const allTx = transactions?.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filteredTx = allTx.filter((t) => {
+    if (term && !t.description.toLowerCase().includes(term) && !String(t.amount).includes(term)) return false;
+    if (typeFilter && t.type !== typeFilter) return false;
+    if (reconciledFilter === "yes" && !t.reconciled) return false;
+    if (reconciledFilter === "no" && t.reconciled) return false;
+    const day = t.date.slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  });
+  const totalIn = filteredTx.filter((t) => t.type === "CREDIT").reduce((sum, t) => sum + t.amount, 0);
+  const totalOut = filteredTx.filter((t) => t.type === "DEBIT").reduce((sum, t) => sum + t.amount, 0);
+  const pendingCount = allTx.filter((t) => !t.reconciled).length;
+  const activeFilters: ActiveFilter[] = [];
+  if (typeFilter) activeFilters.push({ label: typeFilter === "CREDIT" ? "Entradas" : "Salidas", onRemove: () => setTypeFilter("") });
+  if (reconciledFilter) activeFilters.push({ label: reconciledFilter === "yes" ? "Conciliados" : "Sin conciliar", onRemove: () => setReconciledFilter("") });
+  if (from) activeFilters.push({ label: `Desde ${from}`, onRemove: () => setFrom("") });
+  if (to) activeFilters.push({ label: `Hasta ${to}`, onRemove: () => setTo("") });
+
+  function exportTransactions() {
+    const rows: unknown[][] = [
+      ["Fecha", "Descripción", "Entrada", "Salida", "Conciliado"],
+      ...filteredTx.map((t) => [
+        t.date.slice(0, 10),
+        t.description,
+        t.type === "CREDIT" ? t.amount : "",
+        t.type === "DEBIT" ? t.amount : "",
+        t.reconciled ? "Sí" : "No",
+      ]),
+    ];
+    const name = account ? `movimientos-${account.bankName}-${account.accountNumber}`.replace(/[^\w-]+/g, "-") : "movimientos";
+    return downloadWorkbook(`${name}.xlsx`, "Movimientos", rows, [11, 50, 15, 15, 11]);
+  }
+
   return (
     <div className="space-y-6">
-      <Card title="Movimientos bancarios">
-        <Select className="mb-4" value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}>
-          <option value="">Seleccionar cuenta bancaria...</option>
-          {accounts?.data.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.bankName} {a.accountNumber}
-            </option>
-          ))}
-        </Select>
+      <PageHeader
+        title="Movimientos bancarios"
+        subtitle={
+          account ? (
+            <>
+              {account.bankName} {account.accountNumber} · {allTx.length} movimientos registrados
+              {pendingCount > 0 && <span className="text-warning-700"> · {pendingCount} sin conciliar</span>}
+            </>
+          ) : undefined
+        }
+        actions={
+          bankAccountId && (
+            <>
+              <Button variant="secondary" onClick={() => void exportTransactions()} disabled={filteredTx.length === 0}>
+                <Download size={16} className="text-success-700" aria-hidden="true" />
+                Descargar Excel
+              </Button>
+              {canManage && (
+                <Button
+                  variant="secondary"
+                  loading={extractMutation.isPending}
+                  onClick={() => statementFileInputRef.current?.click()}
+                  title="Foto o PDF del extracto: se listan los movimientos encontrados para revisarlos antes de registrarlos"
+                >
+                  <ScanLine size={16} aria-hidden="true" />
+                  Leer extracto (foto/PDF)
+                </Button>
+              )}
+              {canManage && (
+                <Button onClick={() => setShowForm((v) => !v)}>
+                  <Plus size={16} aria-hidden="true" />
+                  Registrar movimiento
+                </Button>
+              )}
+            </>
+          )
+        }
+      />
+      <Select label="Cuenta bancaria" className="max-w-md" value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)}>
+        <option value="">Seleccionar cuenta bancaria...</option>
+        {accounts?.data.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.bankName} {a.accountNumber}
+            {a.isPrimary ? " (principal)" : ""}
+          </option>
+        ))}
+      </Select>
 
-        {bankAccountId && canManage && (
+      {bankAccountId && canManage && showForm && (
+        <Card title="Registrar movimiento" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
           <form
             className="grid grid-cols-2 gap-3 sm:grid-cols-5"
             onSubmit={(e) => {
@@ -334,32 +484,26 @@ function BankTransactionsSection({ canManage }: { canManage: boolean }) {
               required
             />
             <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as "DEBIT" | "CREDIT" })}>
-              <option value="CREDIT">Credito (entrada)</option>
-              <option value="DEBIT">Debito (salida)</option>
+              <option value="CREDIT">Entrada (crédito)</option>
+              <option value="DEBIT">Salida (débito)</option>
             </Select>
             <Button type="submit" loading={createMutation.isPending}>
               Registrar
             </Button>
           </form>
-        )}
-      </Card>
+        </Card>
+      )}
 
-      {bankAccountId && canManage && (
-        <Card title="Leer extracto bancario automaticamente">
-          <p className="mb-3 text-sm text-slate-500">
-            Sube una foto o el PDF del extracto de la cuenta seleccionada y se listan abajo los movimientos encontrados. Revisa, desmarca
-            los que no correspondan y confirma para registrarlos.
-          </p>
-          <input
-            ref={statementFileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            className="hidden"
-            onChange={handleStatementFileSelected}
-          />
-          <Button type="button" loading={extractMutation.isPending} onClick={() => statementFileInputRef.current?.click()}>
-            Leer extracto (foto/PDF)
-          </Button>
+      <input
+        ref={statementFileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,application/pdf"
+        className="hidden"
+        onChange={handleStatementFileSelected}
+      />
+      {bankAccountId && canManage && (fileTypeError || extractMutation.isError || extractResult) && (
+        <Card title="Movimientos leídos del extracto">
+          <p className="mb-3 text-sm text-slate-600">Revise, desmarque los que no correspondan y confirme para registrarlos.</p>
 
           {fileTypeError && (
             <Alert tone="danger" className="mt-3">
@@ -402,7 +546,7 @@ function BankTransactionsSection({ canManage }: { canManage: boolean }) {
                           </Td>
                           <Td>{t.date}</Td>
                           <Td>{t.description}</Td>
-                          <Td>{t.type}</Td>
+                          <Td>{t.type === "CREDIT" ? "Entrada" : "Salida"}</Td>
                           <Td>{formatCOP(t.amount)}</Td>
                         </TableRow>
                       ))}
@@ -431,35 +575,82 @@ function BankTransactionsSection({ canManage }: { canManage: boolean }) {
 
       {bankAccountId && (
         <Card noPadding>
-          {transactions?.data.length === 0 ? (
-            <EmptyState title="Sin movimientos" />
+          <ListToolbar
+            search={search}
+            onSearch={setSearch}
+            placeholder="Buscar por descripción o valor…"
+            activeFilters={activeFilters}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen((v) => !v)}
+            filters={
+              <>
+                <Select label="Tipo" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
+                  <option value="">Entradas y salidas</option>
+                  <option value="CREDIT">Solo entradas</option>
+                  <option value="DEBIT">Solo salidas</option>
+                </Select>
+                <Select label="Conciliación" value={reconciledFilter} onChange={(e) => setReconciledFilter(e.target.value as typeof reconciledFilter)}>
+                  <option value="">Todos</option>
+                  <option value="no">Sin conciliar</option>
+                  <option value="yes">Conciliados</option>
+                </Select>
+                <Input type="date" label="Desde" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <Input type="date" label="Hasta" value={to} onChange={(e) => setTo(e.target.value)} />
+              </>
+            }
+          />
+          {loadingTransactions ? (
+            <Spinner />
+          ) : filteredTx.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-600">
+              {allTx.length === 0 ? "Esta cuenta no tiene movimientos registrados." : "Ningún movimiento coincide con la búsqueda."}
+            </p>
           ) : (
             <Table>
               <TableHead>
                 <tr>
                   <Th>Fecha</Th>
-                  <Th>Descripcion</Th>
-                  <Th>Tipo</Th>
-                  <Th>Monto</Th>
+                  <Th>Descripción</Th>
+                  <Th className="text-right">Entrada</Th>
+                  <Th className="text-right">Salida</Th>
                   <Th>Conciliado</Th>
-                  <Th>Id</Th>
                 </tr>
               </TableHead>
               <TableBody>
-                {transactions?.data.map((t) => (
+                {filteredTx.map((t) => (
                   <TableRow key={t.id}>
-                    <Td>{t.date.slice(0, 10)}</Td>
-                    <Td>{t.description}</Td>
-                    <Td>{t.type}</Td>
-                    <Td>{formatCOP(t.amount)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums text-slate-600">{t.date.slice(0, 10)}</Td>
                     <Td>
-                      <Badge tone={t.reconciled ? "success" : "neutral"}>{t.reconciled ? "Si" : "No"}</Badge>
+                      <div className="text-slate-900">{t.description}</div>
+                      {/* El id se pide al conciliar a mano (Conciliaciones -> emparejar). */}
+                      <div className="font-mono text-[11px] text-slate-400" title="Id del movimiento, para emparejarlo a mano en Conciliaciones">
+                        {t.id}
+                      </div>
                     </Td>
-                    <Td className="font-mono text-xs text-slate-400">{t.id}</Td>
+                    <Td className="whitespace-nowrap text-right font-medium tabular-nums text-success-700">
+                      {t.type === "CREDIT" ? formatCOP(t.amount) : ""}
+                    </Td>
+                    <Td className="whitespace-nowrap text-right font-medium tabular-nums text-slate-900">
+                      {t.type === "DEBIT" ? formatCOP(t.amount) : ""}
+                    </Td>
+                    <Td>
+                      <Badge tone={t.reconciled ? "success" : "neutral"}>{t.reconciled ? "Sí" : "No"}</Badge>
+                    </Td>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
+          )}
+          {allTx.length > 0 && (
+            <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+              <span>
+                Mostrando {filteredTx.length} de {allTx.length} movimientos
+              </span>
+              <span>
+                Entradas <span className="font-medium text-success-700">{formatCOP(totalIn)}</span> · Salidas{" "}
+                <span className="font-medium text-slate-800">{formatCOP(totalOut)}</span>
+              </span>
+            </div>
           )}
         </Card>
       )}
@@ -711,6 +902,7 @@ type BankSection = "accounts" | "transactions" | "reconciliations";
 
 export function BankingPage() {
   const [section, setSection] = useState<BankSection>("accounts");
+  const [selectedAccountId, setSelectedAccountId] = useState("");
   const canRead = useAuthStore((s) => s.hasPermission("accounting.read"));
   const canManage = useAuthStore((s) => s.hasPermission("accounting.manage"));
 
@@ -725,21 +917,30 @@ export function BankingPage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Bancos</h1>
-      <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <Button size="sm" variant={section === "accounts" ? "primary" : "secondary"} onClick={() => setSection("accounts")}>
-          Cuentas bancarias
-        </Button>
-        <Button size="sm" variant={section === "transactions" ? "primary" : "secondary"} onClick={() => setSection("transactions")}>
-          Movimientos
-        </Button>
-        <Button size="sm" variant={section === "reconciliations" ? "primary" : "secondary"} onClick={() => setSection("reconciliations")}>
-          Conciliaciones
-        </Button>
-      </div>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Bancos</h1>
+      <ModuleTabs
+        label="Bancos"
+        value={section}
+        onChange={setSection}
+        tabs={[
+          { value: "accounts", label: "Cuentas bancarias" },
+          { value: "transactions", label: "Movimientos" },
+          { value: "reconciliations", label: "Conciliaciones" },
+        ]}
+      />
 
-      {section === "accounts" && <BankAccountsSection canManage={canManage} />}
-      {section === "transactions" && <BankTransactionsSection canManage={canManage} />}
+      {section === "accounts" && (
+        <BankAccountsSection
+          canManage={canManage}
+          onOpenAccount={(id) => {
+            setSelectedAccountId(id);
+            setSection("transactions");
+          }}
+        />
+      )}
+      {section === "transactions" && (
+        <BankTransactionsSection canManage={canManage} bankAccountId={selectedAccountId} setBankAccountId={setSelectedAccountId} />
+      )}
       {section === "reconciliations" && <ReconciliationsSection canManage={canManage} />}
     </AppLayout>
   );
