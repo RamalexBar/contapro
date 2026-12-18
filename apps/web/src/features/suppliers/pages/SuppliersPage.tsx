@@ -15,6 +15,12 @@ import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../componen
 import { Badge } from "../../../components/ui/Badge";
 import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { Download, Plus, ScanLine, Upload } from "lucide-react";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
+import { SupplierStatementDrawer } from "../components/SupplierStatementDrawer";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
 import { listExpenseCategories } from "../../expenses/api/expense.api";
@@ -35,6 +41,7 @@ import {
   registerSupplierPayment,
   type ExtractPurchaseInvoiceResult,
   type PurchaseRecord,
+  type AccountPayableRecord,
   type PurchaseWithholdingInput,
   type SupplierRecord,
 } from "../api/supplier.api";
@@ -112,6 +119,15 @@ function SuppliersSection() {
   const [form, setForm] = useState(emptyForm);
   // Proveedor que se esta editando (null = crear uno nuevo).
   const [editingId, setEditingId] = useState<string | null>(null);
+  // El formulario y el importador se abren con sus botones del encabezado (antes siempre visibles
+  // encima de la lista).
+  const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<SupplierTypeFilter>("all");
+  const [onlyWithoutMunicipality, setOnlyWithoutMunicipality] = useState(false);
+  const [statementFor, setStatementFor] = useState<SupplierRecord | null>(null);
 
   const createMutation = useMutation({
     mutationFn: () => {
@@ -129,6 +145,7 @@ function SuppliersSection() {
       queryClient.invalidateQueries({ queryKey: ["suppliers"] });
       setForm(emptyForm);
       setEditingId(null);
+      setShowForm(false);
     },
   });
 
@@ -150,11 +167,86 @@ function SuppliersSection() {
       documentType: s.documentType,
       municipalityCode: s.municipalityCode ?? "",
     });
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeForm() {
+    setEditingId(null);
+    setForm(emptyForm);
+    setShowForm(false);
+  }
+
+  const all = data?.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filtered = all.filter((s) => {
+    if (term && !s.name.toLowerCase().includes(term) && !s.nit.includes(term)) return false;
+    if (typeFilter === "invoice" && !s.isObligatedToInvoice) return false;
+    if (typeFilter === "support" && s.isObligatedToInvoice) return false;
+    if (onlyWithoutMunicipality && s.municipalityCode) return false;
+    return true;
+  });
+  const supportCount = all.filter((s) => !s.isObligatedToInvoice).length;
+  const activeFilters: ActiveFilter[] = [];
+  if (typeFilter !== "all") {
+    activeFilters.push({
+      label: `Tipo: ${typeFilter === "invoice" ? "Factura electrónica" : "Documento soporte"}`,
+      onRemove: () => setTypeFilter("all"),
+    });
+  }
+  if (onlyWithoutMunicipality) activeFilters.push({ label: "Sin municipio", onRemove: () => setOnlyWithoutMunicipality(false) });
+
+  function exportSuppliers() {
+    const rows: unknown[][] = [
+      ["NIT / Documento", "Tipo doc.", "Nombre", "Contacto", "Teléfono", "Correo", "Dirección", "Municipio (DANE)", "Obligado a facturar", "Declarante", "Calidad tributaria"],
+      ...filtered.map((s) => [
+        s.nit,
+        s.documentType,
+        s.name,
+        s.contactName ?? "",
+        s.phone ?? "",
+        s.email ?? "",
+        s.address ?? "",
+        s.municipalityCode ?? "",
+        s.isObligatedToInvoice ? "Sí" : "No",
+        s.incomeTaxDeclarant ? "Sí" : "No",
+        taxStatusLabel(s),
+      ]),
+    ];
+    return downloadWorkbook("proveedores.xlsx", "Proveedores", rows, [16, 8, 38, 24, 14, 28, 30, 14, 12, 10, 22]);
   }
 
   return (
     <div className="space-y-6">
-      {data && <SupplierImportCard existing={data.data} />}
+      <PageHeader
+        title="Proveedores"
+        subtitle={`${all.length} proveedores · ${supportCount} sin obligación de facturar (se les hace documento soporte)`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void exportSuppliers()} disabled={filtered.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            <Button variant="secondary" onClick={() => setShowImport((v) => !v)}>
+              <Upload size={16} aria-hidden="true" />
+              Importar
+            </Button>
+            <Button
+              onClick={() => {
+                createMutation.reset();
+                setEditingId(null);
+                setForm(emptyForm);
+                setShowForm(true);
+              }}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Nuevo proveedor
+            </Button>
+          </>
+        }
+      />
+      {showImport && data && <SupplierImportCard existing={data.data} />}
+      {showForm && (
       <Card title={editingId ? "Editar proveedor" : "Nuevo proveedor"}>
         <form
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
@@ -223,18 +315,9 @@ function SuppliersSection() {
             <Button type="submit" loading={createMutation.isPending}>
               {editingId ? "Guardar cambios" : "Crear"}
             </Button>
-            {editingId && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setEditingId(null);
-                  setForm(emptyForm);
-                }}
-              >
-                Cancelar
-              </Button>
-            )}
+            <Button type="button" variant="secondary" onClick={closeForm}>
+              Cancelar
+            </Button>
           </div>
         </form>
         {createMutation.isError && (
@@ -243,53 +326,103 @@ function SuppliersSection() {
           </Alert>
         )}
       </Card>
+      )}
 
       <Card noPadding>
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Buscar por nombre o NIT…"
+          activeFilters={activeFilters}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          filters={
+            <>
+              <label className="text-xs font-medium text-slate-700">
+                Tipo
+                <Select className="mt-1" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as SupplierTypeFilter)}>
+                  <option value="all">Todos</option>
+                  <option value="invoice">Factura electrónica</option>
+                  <option value="support">Documento soporte</option>
+                </Select>
+              </label>
+              <label className="flex h-10 items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={onlyWithoutMunicipality} onChange={(e) => setOnlyWithoutMunicipality(e.target.checked)} />
+                Solo sin municipio asignado
+              </label>
+            </>
+          }
+        />
         {isLoading ? (
           <Spinner />
+        ) : filtered.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-slate-600">
+            {all.length === 0 ? "Todavía no hay proveedores." : "Ningún proveedor coincide con la búsqueda."}
+          </p>
         ) : (
           <Table>
             <TableHead>
               <tr>
-                <Th>Nombre</Th>
-                <Th>NIT</Th>
-                <Th>Contacto</Th>
-                <Th>Obligado a facturar</Th>
-                <Th>Declarante</Th>
+                <Th>NIT / Cédula</Th>
+                <Th>Proveedor</Th>
+                <Th>Tipo</Th>
                 <Th>Calidad tributaria</Th>
-                <Th>Municipio (DANE)</Th>
-                <Th />
+                <Th>Municipio</Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
-              {data?.data.map((s) => (
+              {filtered.map((s) => (
                 <TableRow key={s.id}>
-                  <Td className="font-medium text-slate-900">{s.name}</Td>
-                  <Td>{s.nit}</Td>
-                  <Td>{s.contactName ?? "-"}</Td>
-                  <Td>{s.isObligatedToInvoice ? "Si" : "No"}</Td>
-                  <Td>{s.incomeTaxDeclarant ? "Si" : "No"}</Td>
-                  <Td>{taxStatusLabel(s)}</Td>
-                  <Td>
-                    {s.municipalityCode ?? <Badge tone="warning">Sin asignar</Badge>}
+                  <Td className="tabular-nums text-slate-600">
+                    {s.documentType} {s.nit}
                   </Td>
+                  <Td>
+                    <div className="font-medium text-slate-900">{s.name}</div>
+                    {(s.contactName || s.phone) && (
+                      <div className="text-xs text-slate-600">{[s.contactName, s.phone].filter(Boolean).join(" · ")}</div>
+                    )}
+                  </Td>
+                  <Td>
+                    {s.isObligatedToInvoice ? <Badge tone="info">Factura electrónica</Badge> : <Badge tone="warning">Documento soporte</Badge>}
+                  </Td>
+                  <Td>
+                    <div>{taxStatusLabel(s)}</div>
+                    <div className="text-xs text-slate-600">{s.incomeTaxDeclarant ? "Declarante" : "No declarante"}</div>
+                  </Td>
+                  <Td>{s.municipalityCode ?? <Badge tone="warning">Sin asignar</Badge>}</Td>
                   <Td className="text-right">
-                    <Button size="sm" variant="secondary" onClick={() => startEdit(s)}>
-                      Editar
-                    </Button>
+                    <div className="flex justify-end gap-1.5">
+                      <Button size="sm" variant="ghost" className="!bg-brand-50 !text-brand-700 hover:!bg-brand-100" onClick={() => setStatementFor(s)}>
+                        Estado de cuenta
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => startEdit(s)}>
+                        Editar
+                      </Button>
+                    </div>
                   </Td>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
+        {!isLoading && all.length > 0 && <ListFooter shown={filtered.length} total={all.length} noun="proveedores" />}
       </Card>
+      <SupplierStatementDrawer supplier={statementFor} onClose={() => setStatementFor(null)} />
     </div>
   );
 }
 
-function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
+type SupplierTypeFilter = "all" | "invoice" | "support";
+
+function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]; openForm: boolean }) {
   const queryClient = useQueryClient();
+  // Desde el menu "Registrar compra" el formulario arranca abierto; desde la pestana, la lista primero.
+  const [showForm, setShowForm] = useState(openForm);
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "REGISTERED" | "CANCELLED">("all");
+  const [supportFilter, setSupportFilter] = useState<"all" | "with" | "pending">("all");
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const { data, isLoading } = useQuery({ queryKey: ["purchases"], queryFn: listPurchases });
@@ -352,6 +485,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
     },
     onSuccess: (result) => {
       setExtractResult(result);
+      setShowForm(true);
       setTaxPercentHelper("");
       const { extracted, matchedSupplier, suggestedDueDate } = result;
       setForm((prev) => ({
@@ -491,13 +625,87 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
     return suppliers.find((s) => s.id === id)?.name ?? id;
   }
 
+  const allPurchases = data?.data ?? [];
+  // Pendiente = proveedor no obligado a facturar cuya compra activa no tiene documento soporte aceptado
+  // (no se genero, quedo rechazado o sin respuesta) -- mismo criterio que SupportDocumentCell.
+  const supportPending = (p: PurchaseRecord) => {
+    if (p.status === "CANCELLED") return false;
+    if (p.supportDocument) return p.supportDocument.status !== "ACCEPTED";
+    return !(suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true);
+  };
+  const pendingSupportCount = allPurchases.filter(supportPending).length;
+  const purchaseTerm = search.trim().toLowerCase();
+  const filteredPurchases = allPurchases.filter((p) => {
+    if (purchaseTerm) {
+      const supplier = suppliers.find((s) => s.id === p.supplierId);
+      const haystack = `${p.invoiceNumber} ${supplier?.name ?? ""} ${supplier?.nit ?? ""} ${p.supportDocument?.fullNumber ?? ""}`.toLowerCase();
+      if (!haystack.includes(purchaseTerm)) return false;
+    }
+    if (statusFilter !== "all" && p.status !== statusFilter) return false;
+    if (supportFilter === "with" && !p.supportDocument) return false;
+    if (supportFilter === "pending" && !supportPending(p)) return false;
+    return true;
+  });
+  const purchaseFilters: ActiveFilter[] = [];
+  if (statusFilter !== "all") purchaseFilters.push({ label: `Estado: ${PURCHASE_STATUS_LABEL[statusFilter]}`, onRemove: () => setStatusFilter("all") });
+  if (supportFilter !== "all") {
+    purchaseFilters.push({
+      label: supportFilter === "with" ? "Con documento soporte" : "Doc. soporte pendiente",
+      onRemove: () => setSupportFilter("all"),
+    });
+  }
+
+  function exportPurchases() {
+    const rows: unknown[][] = [
+      ["Fecha", "Factura", "Proveedor", "NIT", "Subtotal", "IVA", "Total", "Retenciones", "Neto a pagar", "Estado", "Documento soporte"],
+      ...filteredPurchases.map((p) => {
+        const supplier = suppliers.find((s) => s.id === p.supplierId);
+        return [
+          p.createdAt.slice(0, 10),
+          p.invoiceNumber,
+          supplier?.name ?? "",
+          supplier?.nit ?? "",
+          p.subtotal,
+          p.taxTotal,
+          p.total,
+          p.retentionTotal,
+          p.total - p.retentionTotal,
+          PURCHASE_STATUS_LABEL[p.status] ?? p.status,
+          p.supportDocument ? `${p.supportDocument.fullNumber} (${SUPPORT_DOCUMENT_STATUS[p.supportDocument.status]?.label ?? p.supportDocument.status})` : "",
+        ];
+      }),
+    ];
+    return downloadWorkbook("compras.xlsx", "Compras", rows, [11, 16, 36, 14, 14, 12, 14, 13, 14, 11, 26]);
+  }
+
   return (
     <div className="space-y-6">
-      <Card title="Leer factura automaticamente">
-        <p className="mb-3 text-sm text-slate-500">
-          Sube una foto o el PDF de la factura del proveedor: se llenan los datos de la factura y sus productos. Al registrarla, la
-          mercancia entra al inventario y la compra queda contabilizada en un solo paso. Siempre revisa los datos antes.
-        </p>
+      <PageHeader
+        title="Compras"
+        subtitle={`${allPurchases.length} compras registradas · ${pendingSupportCount} con documento soporte pendiente`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void exportPurchases()} disabled={filteredPurchases.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            <Button
+              variant="secondary"
+              loading={extractMutation.isPending}
+              onClick={() => invoiceFileInputRef.current?.click()}
+              title="Sube una foto o el PDF de la factura del proveedor: se llenan los datos y sus productos. Revise siempre antes de registrar."
+            >
+              <ScanLine size={16} aria-hidden="true" />
+              Leer factura (foto/PDF)
+            </Button>
+            <Button onClick={() => setShowForm((v) => !v)}>
+              <Plus size={16} aria-hidden="true" />
+              Registrar compra
+            </Button>
+          </>
+        }
+      />
+      <div>
         <input
           ref={invoiceFileInputRef}
           type="file"
@@ -505,9 +713,6 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           className="hidden"
           onChange={handleInvoiceFileSelected}
         />
-        <Button type="button" loading={extractMutation.isPending} onClick={() => invoiceFileInputRef.current?.click()}>
-          Leer factura (foto/PDF)
-        </Button>
 
         {fileTypeError && (
           <Alert tone="danger" className="mt-3">
@@ -533,9 +738,10 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
             ))}
           </div>
         )}
-      </Card>
+      </div>
 
-      <Card title="Registrar compra">
+      {showForm && (
+      <Card title="Registrar compra" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
         <form
           id="purchase-form"
           className="grid grid-cols-2 gap-3 sm:grid-cols-6"
@@ -822,14 +1028,48 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
           </Alert>
         )}
       </Card>
+      )}
 
       <Card noPadding>
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Buscar por factura, proveedor o NIT…"
+          activeFilters={purchaseFilters}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          filters={
+            <>
+              <label className="text-xs font-medium text-slate-700">
+                Estado
+                <Select className="mt-1" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+                  <option value="all">Todos</option>
+                  <option value="REGISTERED">Registradas</option>
+                  <option value="CANCELLED">Anuladas</option>
+                </Select>
+              </label>
+              <label className="text-xs font-medium text-slate-700">
+                Documento soporte
+                <Select className="mt-1" value={supportFilter} onChange={(e) => setSupportFilter(e.target.value as typeof supportFilter)}>
+                  <option value="all">Todas</option>
+                  <option value="with">Con documento soporte</option>
+                  <option value="pending">Pendiente, rechazado o sin generar</option>
+                </Select>
+              </label>
+            </>
+          }
+        />
         {isLoading ? (
           <Spinner />
+        ) : filteredPurchases.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-slate-600">
+            {allPurchases.length === 0 ? "Todavía no hay compras registradas." : "Ninguna compra coincide con la búsqueda."}
+          </p>
         ) : (
           <Table>
             <TableHead>
               <tr>
+                <Th>Fecha</Th>
                 <Th>Factura</Th>
                 <Th>Proveedor</Th>
                 <Th>Total</Th>
@@ -840,8 +1080,9 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
               </tr>
             </TableHead>
             <TableBody>
-              {data?.data.map((p) => (
+              {filteredPurchases.map((p) => (
                 <TableRow key={p.id}>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{p.createdAt.slice(0, 10)}</Td>
                   <Td className="font-medium text-slate-900">{p.invoiceNumber}</Td>
                   <Td>{supplierName(p.supplierId)}</Td>
                   <Td>
@@ -889,6 +1130,7 @@ function PurchasesSection({ suppliers }: { suppliers: SupplierRecord[] }) {
             </TableBody>
           </Table>
         )}
+        {!isLoading && allPurchases.length > 0 && <ListFooter shown={filteredPurchases.length} total={allPurchases.length} noun="compras" />}
       </Card>
       {(supportPdfMutation.isError || supportResubmitMutation.isError) && (
         <Alert tone="danger" className="mt-3">
@@ -919,38 +1161,120 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
     },
   });
   const printMutation = useMutation({ mutationFn: printSupplierPaymentPdf });
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Por defecto solo lo que se debe: lo pagado y anulado queda a un clic (quitando la etiqueta).
+  const [statusFilter, setStatusFilter] = useState<"open" | "overdue" | "PAID" | "all">("open");
 
   function supplierName(id: string): string {
     return suppliers.find((s) => s.id === id)?.name ?? id;
   }
 
+  const today = todayStr();
+  const isOpen = (ap: AccountPayableRecord) => ap.status !== "PAID" && ap.status !== "CANCELLED";
+  const isOverdue = (ap: AccountPayableRecord) => isOpen(ap) && ap.dueDate.slice(0, 10) < today;
+  const allPayables = data?.data ?? [];
+  const openPayables = allPayables.filter(isOpen);
+  const totalOwed = openPayables.reduce((sum, ap) => sum + ap.balance, 0);
+  const overdueTotal = openPayables.filter(isOverdue).reduce((sum, ap) => sum + ap.balance, 0);
+  const term = search.trim().toLowerCase();
+  const filtered = allPayables.filter((ap) => {
+    if (term) {
+      const supplier = suppliers.find((s) => s.id === ap.supplierId);
+      if (!`${supplier?.name ?? ""} ${supplier?.nit ?? ""}`.toLowerCase().includes(term)) return false;
+    }
+    if (statusFilter === "open") return isOpen(ap);
+    if (statusFilter === "overdue") return isOverdue(ap);
+    if (statusFilter === "PAID") return ap.status === "PAID";
+    return true;
+  });
+  const STATUS_FILTER_LABEL = { open: "Pendientes de pago", overdue: "Vencidas", PAID: "Pagadas", all: "" };
+  const activeFilters: ActiveFilter[] =
+    statusFilter === "all" ? [] : [{ label: `Estado: ${STATUS_FILTER_LABEL[statusFilter]}`, onRemove: () => setStatusFilter("all") }];
+
+  function exportPayables() {
+    const rows: unknown[][] = [
+      ["Proveedor", "NIT", "Valor original", "Saldo", "Vencimiento", "Estado"],
+      ...filtered.map((ap) => {
+        const supplier = suppliers.find((s) => s.id === ap.supplierId);
+        return [supplier?.name ?? "", supplier?.nit ?? "", ap.amount, ap.balance, ap.dueDate.slice(0, 10), isOverdue(ap) ? "Vencida" : ACCOUNT_PAYABLE_STATUS_LABEL[ap.status] ?? ap.status];
+      }),
+    ];
+    return downloadWorkbook("cuentas-por-pagar.xlsx", "Cuentas por pagar", rows, [36, 14, 15, 15, 12, 14]);
+  }
+
   return (
+    <div className="mb-6">
+    <PageHeader
+      title="Cuentas por pagar"
+      subtitle={
+        <>
+          Se debe {formatCOP(totalOwed)} a proveedores
+          {overdueTotal > 0 && <span className="font-medium text-danger-700"> · {formatCOP(overdueTotal)} vencido</span>}
+        </>
+      }
+      actions={
+        <Button variant="secondary" onClick={() => void exportPayables()} disabled={filtered.length === 0}>
+          <Download size={16} className="text-success-700" aria-hidden="true" />
+          Descargar Excel
+        </Button>
+      }
+    />
     <Card noPadding>
+      <ListToolbar
+        search={search}
+        onSearch={setSearch}
+        placeholder="Buscar por proveedor o NIT…"
+        activeFilters={activeFilters}
+        filtersOpen={filtersOpen}
+        onToggleFilters={() => setFiltersOpen((v) => !v)}
+        filters={
+          <label className="text-xs font-medium text-slate-700">
+            Estado
+            <Select className="mt-1" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+              <option value="open">Pendientes de pago</option>
+              <option value="overdue">Vencidas</option>
+              <option value="PAID">Pagadas</option>
+              <option value="all">Todas</option>
+            </Select>
+          </label>
+        }
+      />
       {isLoading ? (
         <Spinner />
+      ) : filtered.length === 0 ? (
+        <p className="px-4 py-8 text-center text-sm text-slate-600">
+          {allPayables.length === 0 ? "No hay cuentas por pagar." : "Ninguna cuenta por pagar coincide con el filtro."}
+        </p>
       ) : (
         <Table>
           <TableHead>
             <tr>
               <Th>Proveedor</Th>
-              <Th>Saldo</Th>
+              <Th className="text-right">Valor original</Th>
+              <Th className="text-right">Saldo</Th>
               <Th>Vencimiento</Th>
               <Th>Estado</Th>
-              <Th></Th>
+              <Th className="text-right">Acciones</Th>
             </tr>
           </TableHead>
           <TableBody>
-            {data?.data.map((ap) => {
+            {filtered.map((ap) => {
               const lastPaymentId = lastPaymentByAccountPayable[ap.id];
               return (
               <TableRow key={ap.id}>
                 <Td className="font-medium text-slate-900">{supplierName(ap.supplierId)}</Td>
-                <Td>{formatCOP(ap.balance)}</Td>
-                <Td>{ap.dueDate.slice(0, 10)}</Td>
+                <Td className="text-right tabular-nums">{formatCOP(ap.amount)}</Td>
+                <Td className="text-right font-medium tabular-nums text-slate-900">{formatCOP(ap.balance)}</Td>
+                <Td className={`tabular-nums ${isOverdue(ap) ? "font-medium text-danger-700" : ""}`}>{ap.dueDate.slice(0, 10)}</Td>
                 <Td>
-                  <Badge tone={ap.status === "PAID" ? "success" : ap.status === "CANCELLED" ? "danger" : "neutral"}>
+                  {isOverdue(ap) ? (
+                    <Badge tone="danger">Vencida</Badge>
+                  ) : (
+                  <Badge tone={ap.status === "PAID" ? "success" : ap.status === "CANCELLED" ? "danger" : ap.status === "PARTIAL" ? "info" : "warning"}>
                     {ACCOUNT_PAYABLE_STATUS_LABEL[ap.status] ?? ap.status}
                   </Badge>
+                  )}
                 </Td>
                 <Td className="text-right">
                   {ap.status !== "PAID" && ap.status !== "CANCELLED" && payingId !== ap.id && (
@@ -999,7 +1323,9 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
           </TableBody>
         </Table>
       )}
+      {!isLoading && allPayables.length > 0 && <ListFooter shown={filtered.length} total={allPayables.length} noun="cuentas por pagar" />}
     </Card>
+    </div>
   );
 }
 
@@ -1011,21 +1337,20 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Proveedores / Compras</h1>
-      <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <Button size="sm" variant={section === "suppliers" ? "primary" : "secondary"} onClick={() => setSection("suppliers")}>
-          Proveedores
-        </Button>
-        <Button size="sm" variant={section === "purchases" ? "primary" : "secondary"} onClick={() => setSection("purchases")}>
-          Compras
-        </Button>
-        <Button size="sm" variant={section === "payable" ? "primary" : "secondary"} onClick={() => setSection("payable")}>
-          Cuentas por pagar
-        </Button>
-      </div>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Compras y proveedores</h1>
+      <ModuleTabs
+        label="Compras y proveedores"
+        value={section}
+        onChange={setSection}
+        tabs={[
+          { value: "suppliers", label: "Proveedores" },
+          { value: "purchases", label: "Compras" },
+          { value: "payable", label: "Cuentas por pagar" },
+        ]}
+      />
 
       {section === "suppliers" && <SuppliersSection />}
-      {section === "purchases" && <PurchasesSection suppliers={suppliers?.data ?? []} />}
+      {section === "purchases" && <PurchasesSection suppliers={suppliers?.data ?? []} openForm={initialSection === "purchases"} />}
       {section === "payable" && (
         <>
           <AccountsPayableSection suppliers={suppliers?.data ?? []} />
