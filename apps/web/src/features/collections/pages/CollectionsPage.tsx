@@ -11,7 +11,11 @@ import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../componen
 import { Badge } from "../../../components/ui/Badge";
 import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
-import { EmptyState } from "../../../components/ui/EmptyState";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { Download } from "lucide-react";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
+import { ThirdPartyStatementDrawer, type StatementParty } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { listCustomers } from "../../customers/api/customer.api";
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
 import {
@@ -20,7 +24,28 @@ import {
   printReceivablePaymentPdf,
   listReceivablePayments,
   registerReceivablePayment,
+  type AccountReceivableRecord,
 } from "../api/collections.api";
+
+function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Dias de mora a hoy (0 = al dia). */
+function daysOverdue(dueDate: string, today: string): number {
+  const diff = (Date.parse(today) - Date.parse(dueDate.slice(0, 10))) / 86_400_000;
+  return Math.max(0, Math.round(diff));
+}
+
+const AGING = [
+  { key: "current", label: "Al día", test: (d: number) => d === 0 },
+  { key: "1-30", label: "1 a 30 días", test: (d: number) => d >= 1 && d <= 30 },
+  { key: "31-60", label: "31 a 60 días", test: (d: number) => d >= 31 && d <= 60 },
+  { key: "61-90", label: "61 a 90 días", test: (d: number) => d >= 61 && d <= 90 },
+  { key: "90+", label: "Más de 90 días", test: (d: number) => d > 90 },
+] as const;
+type AgingKey = (typeof AGING)[number]["key"];
 
 function statusTone(status: string): "success" | "danger" | "warning" | "neutral" {
   if (status === "PAID") return "success";
@@ -74,17 +99,109 @@ export function CollectionsPage() {
     onError: (err: Error) => setCheckoutError(err.message),
   });
 
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Por defecto solo lo que falta por cobrar; pagadas y anuladas a un clic (quitando la etiqueta).
+  const [statusFilter, setStatusFilter] = useState<"open" | "overdue" | "PAID" | "all">("open");
+  const [agingFilter, setAgingFilter] = useState<AgingKey | null>(null);
+  const [statementFor, setStatementFor] = useState<StatementParty | null>(null);
+
+  const customerOf = (id: string) => customers?.data.find((c) => c.id === id);
   function customerName(id: string): string {
-    return customers?.data.find((c) => c.id === id)?.name ?? id;
+    return customerOf(id)?.name ?? id;
+  }
+
+  const today = todayStr();
+  const isOpen = (ar: AccountReceivableRecord) => ar.status !== "PAID" && ar.status !== "CANCELLED";
+  const overdueDays = (ar: AccountReceivableRecord) => (isOpen(ar) ? daysOverdue(ar.dueDate, today) : 0);
+  const all = data?.data ?? [];
+  const open = all.filter(isOpen);
+  const totalOwed = open.reduce((sum, ar) => sum + ar.balance, 0);
+  const overdueTotal = open.filter((ar) => overdueDays(ar) > 0).reduce((sum, ar) => sum + ar.balance, 0);
+  const agingTotals = AGING.map((a) => ({ ...a, total: open.filter((ar) => a.test(overdueDays(ar))).reduce((sum, ar) => sum + ar.balance, 0) }));
+
+  const term = search.trim().toLowerCase();
+  const filtered = all.filter((ar) => {
+    if (term) {
+      const c = customerOf(ar.customerId);
+      if (!`${c?.name ?? ""} ${c?.documentNumber ?? ""} ${ar.documentLabel}`.toLowerCase().includes(term)) return false;
+    }
+    if (statusFilter === "open" && !isOpen(ar)) return false;
+    if (statusFilter === "overdue" && !(isOpen(ar) && overdueDays(ar) > 0)) return false;
+    if (statusFilter === "PAID" && ar.status !== "PAID") return false;
+    if (agingFilter && !(isOpen(ar) && AGING.find((a) => a.key === agingFilter)!.test(overdueDays(ar)))) return false;
+    return true;
+  });
+  const STATUS_FILTER_LABEL = { open: "Por cobrar", overdue: "Vencidas", PAID: "Pagadas", all: "" };
+  const activeFilters: ActiveFilter[] = [];
+  if (statusFilter !== "all") activeFilters.push({ label: `Estado: ${STATUS_FILTER_LABEL[statusFilter]}`, onRemove: () => setStatusFilter("all") });
+  if (agingFilter) activeFilters.push({ label: `Mora: ${AGING.find((a) => a.key === agingFilter)!.label}`, onRemove: () => setAgingFilter(null) });
+
+  function exportReceivables() {
+    const rows: unknown[][] = [
+      ["Cliente", "Documento", "Factura / venta", "Valor original", "Saldo", "Vencimiento", "Días de mora", "Estado"],
+      ...filtered.map((ar) => {
+        const c = customerOf(ar.customerId);
+        return [
+          c?.name ?? "",
+          c ? `${c.documentType} ${c.documentNumber}` : "",
+          ar.saleId ? `Venta ${ar.documentLabel}` : ar.documentLabel,
+          ar.amount,
+          ar.balance,
+          ar.dueDate.slice(0, 10),
+          overdueDays(ar),
+          RECEIVABLE_STATUS_LABEL[ar.status] ?? ar.status,
+        ];
+      }),
+    ];
+    return downloadWorkbook("cuentas-por-cobrar.xlsx", "Cuentas por cobrar", rows, [36, 16, 16, 15, 15, 12, 11, 13]);
   }
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Cuentas por cobrar</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        Ventas a credito (metodo de pago CREDIT en el punto de venta) y facturas manuales con cliente. Se pueden cobrar en persona
-        (abono) o generando un link de pago en linea (Wompi) para que el cliente pague directo.
-      </p>
+      <PageHeader
+        title="Cuentas por cobrar"
+        subtitle={
+          <>
+            Le deben {formatCOP(totalOwed)}
+            {overdueTotal > 0 && <span className="font-medium text-danger-700"> · {formatCOP(overdueTotal)} vencido</span>}
+            <span className="block text-xs text-slate-500">
+              Ventas a crédito y facturas con cliente. Se cobran con un abono o con un link de pago en línea (Wompi).
+            </span>
+          </>
+        }
+        actions={
+          <Button variant="secondary" onClick={() => void exportReceivables()} disabled={filtered.length === 0}>
+            <Download size={16} className="text-success-700" aria-hidden="true" />
+            Descargar Excel
+          </Button>
+        }
+      />
+
+      {open.length > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Cartera por edades">
+          {agingTotals.map((a) => {
+            const active = agingFilter === a.key;
+            const late = a.key !== "current";
+            return (
+              <button
+                key={a.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setAgingFilter(active ? null : a.key)}
+                className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  active ? "border-brand-400 bg-brand-50" : "border-slate-200 bg-white hover:bg-slate-50"
+                }`}
+              >
+                <span className="block text-xs font-medium text-slate-600">{a.label}</span>
+                <span className={`block text-base font-semibold tabular-nums ${late && a.total > 0 ? "text-danger-700" : "text-slate-900"}`}>
+                  {formatCOP(a.total)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {checkoutResult && (
         <Alert tone="info" className="mb-4">
@@ -104,35 +221,81 @@ export function CollectionsPage() {
       )}
 
       <Card noPadding>
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Buscar por cliente, NIT o factura…"
+          activeFilters={activeFilters}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          filters={
+            <Select label="Estado" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+              <option value="open">Por cobrar</option>
+              <option value="overdue">Vencidas</option>
+              <option value="PAID">Pagadas</option>
+              <option value="all">Todas</option>
+            </Select>
+          }
+        />
         {isLoading ? (
           <Spinner />
-        ) : data?.data.length === 0 ? (
-          <EmptyState title="No hay cuentas por cobrar todavia." />
+        ) : filtered.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-slate-600">
+            {all.length === 0 ? "No hay cuentas por cobrar todavía." : "Ninguna cuenta por cobrar coincide con el filtro."}
+          </p>
         ) : (
           <Table>
             <TableHead>
               <tr>
                 <Th>Cliente</Th>
                 <Th>Factura</Th>
-                <Th>Saldo</Th>
+                <Th className="text-right">Valor original</Th>
+                <Th className="text-right">Saldo</Th>
                 <Th>Vencimiento</Th>
                 <Th>Estado</Th>
-                <Th></Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
-              {data?.data.map((ar) => {
+              {filtered.map((ar) => {
                 const lastPaymentId = lastPaymentByReceivable[ar.id];
+                const c = customerOf(ar.customerId);
+                const days = overdueDays(ar);
                 return (
                 <TableRow key={ar.id}>
-                  <Td>{customerName(ar.customerId)}</Td>
-                  <Td>{ar.saleId ? `Venta ${ar.documentLabel}` : `Factura ${ar.documentLabel}`}</Td>
-                  <Td>{formatCOP(ar.balance)}</Td>
-                  <Td>{ar.dueDate.slice(0, 10)}</Td>
                   <Td>
-                    <Badge tone={statusTone(ar.status)}>{RECEIVABLE_STATUS_LABEL[ar.status] ?? ar.status}</Badge>
+                    <div className="font-medium text-slate-900">{customerName(ar.customerId)}</div>
+                    {c && (
+                      <div className="text-xs text-slate-600">
+                        {c.documentType} {c.documentNumber}
+                      </div>
+                    )}
+                  </Td>
+                  <Td className="whitespace-nowrap">{ar.saleId ? `Venta ${ar.documentLabel}` : ar.documentLabel}</Td>
+                  <Td className="whitespace-nowrap text-right tabular-nums">{formatCOP(ar.amount)}</Td>
+                  <Td className="whitespace-nowrap text-right font-medium tabular-nums text-slate-900">{formatCOP(ar.balance)}</Td>
+                  <Td className="whitespace-nowrap">
+                    <span className={`tabular-nums ${days > 0 ? "font-medium text-danger-700" : ""}`}>{ar.dueDate.slice(0, 10)}</span>
+                    {days > 0 && <div className="text-xs text-danger-700">{days} días de mora</div>}
+                  </Td>
+                  <Td>
+                    {days > 0 ? (
+                      <Badge tone="danger">Vencida</Badge>
+                    ) : (
+                      <Badge tone={statusTone(ar.status)}>{RECEIVABLE_STATUS_LABEL[ar.status] ?? ar.status}</Badge>
+                    )}
                   </Td>
                   <Td className="text-right">
+                    {c && payingId !== ar.id && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mb-1 mr-1 whitespace-nowrap !bg-brand-50 !text-brand-700 hover:!bg-brand-100"
+                        onClick={() => setStatementFor({ name: c.name, documentType: c.documentType, document: c.documentNumber })}
+                      >
+                        Estado de cuenta
+                      </Button>
+                    )}
                     {ar.status !== "PAID" && ar.status !== "CANCELLED" && payingId !== ar.id && (
                       <span className="inline-flex items-center gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setPayingId(ar.id)}>
@@ -189,7 +352,9 @@ export function CollectionsPage() {
             </TableBody>
           </Table>
         )}
+        {!isLoading && all.length > 0 && <ListFooter shown={filtered.length} total={all.length} noun="cuentas por cobrar" />}
       </Card>
+      <ThirdPartyStatementDrawer party={statementFor} onClose={() => setStatementFor(null)} />
 
       <PaymentHistoryCard
         title="Historial de recibos de caja"

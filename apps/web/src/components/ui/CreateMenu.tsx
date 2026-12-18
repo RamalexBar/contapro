@@ -28,7 +28,7 @@ const ITEMS: CreateItem[] = [
   { label: "Venta (punto de venta)", hint: "Venta rápida con productos", to: "/pos", icon: ShoppingCart, permissions: ["sale.create"] },
   { label: "Cotización", hint: "Propuesta para un cliente", to: "/quotes-notes", icon: FileText, permissions: ["quote.create"] },
   { label: "Compra", hint: "Factura o cuenta de cobro de un proveedor", to: "/purchases", icon: PackagePlus, permissions: ["suppliers.manage"] },
-  { label: "Gasto", hint: "Pago de un gasto del negocio", to: "/expenses", icon: Receipt, permissions: ["expense.manage"] },
+  { label: "Gasto", hint: "Pago de un gasto del negocio", to: "/expenses?new=1", icon: Receipt, permissions: ["expense.manage"] },
   { label: "Comprobante contable", hint: "Asiento manual", to: "/accounting", icon: BookOpen, permissions: ["accounting.manage"] },
   { label: "Cliente", hint: "Nuevo cliente", to: "/customers?new=1", icon: UserRound, permissions: ["customer.manage"] },
   { label: "Proveedor", hint: "Nuevo proveedor", to: "/suppliers?new=1", icon: Truck, permissions: ["suppliers.manage"] },

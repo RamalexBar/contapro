@@ -1,4 +1,10 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Download, Plus, ScanLine } from "lucide-react";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calculateTax, formatCOP, round2 } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -40,6 +46,7 @@ function fileToBase64(file: File): Promise<string> {
 }
 
 const EXPENSE_STATUS_LABEL: Record<string, string> = { REGISTERED: "Registrado", CANCELLED: "Anulado" };
+const PAYMENT_METHOD_LABEL: Record<string, string> = { CASH: "Efectivo", CARD: "Tarjeta", TRANSFER: "Transferencia", CREDIT: "Crédito" };
 
 function todayStr(): string {
   const d = new Date();
@@ -214,6 +221,21 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const { data, isLoading } = useQuery({ queryKey: ["expenses"], queryFn: listExpenses });
+  // Formulario detras de "+ Registrar gasto" (abierto si se llega con ?new=1 desde "+ Crear").
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showForm, setShowForm] = useState(searchParams.get("new") === "1");
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setShowForm(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "REGISTERED" | "CANCELLED">("REGISTERED");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const { data: costCenters } = useQuery({ queryKey: ["cost-centers"], queryFn: listCostCenters });
 
   const [form, setForm] = useState({
@@ -241,6 +263,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
     mutationFn: async (file: File) => extractExpenseReceipt(await fileToBase64(file), file.type),
     onSuccess: (result) => {
       setReceiptResult(result);
+      setShowForm(true);
       const { extracted, suggestedCategory, taxRatePercent } = result;
       const details = [
         extracted.description,
@@ -292,6 +315,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
       setReceiptResult(null);
+      setShowForm(false);
       setForm({
         expenseCategoryId: "",
         payeeName: "",
@@ -323,17 +347,78 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
     return costCenters?.data.find((c) => c.id === id)?.name ?? id;
   }
 
+  const all = data?.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filtered = all.filter((e) => {
+    if (term) {
+      const haystack = `${e.payeeName} ${e.payeeDocumentNumber ?? ""} ${e.description ?? ""} ${categoryName(e.expenseCategoryId)}`.toLowerCase();
+      if (!haystack.includes(term)) return false;
+    }
+    if (categoryFilter && e.expenseCategoryId !== categoryFilter) return false;
+    if (statusFilter !== "all" && e.status !== statusFilter) return false;
+    const day = e.date.slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  });
+  const monthPrefix = todayStr().slice(0, 7);
+  const monthTotal = all.filter((e) => e.status === "REGISTERED" && e.date.slice(0, 7) === monthPrefix).reduce((sum, e) => sum + e.total, 0);
+  const filteredTotal = filtered.filter((e) => e.status === "REGISTERED").reduce((sum, e) => sum + e.total, 0);
+  const activeFilters: ActiveFilter[] = [];
+  if (statusFilter !== "all") activeFilters.push({ label: `Estado: ${statusFilter === "REGISTERED" ? "Registrados" : "Anulados"}`, onRemove: () => setStatusFilter("all") });
+  if (categoryFilter) activeFilters.push({ label: `Categoría: ${categoryName(categoryFilter)}`, onRemove: () => setCategoryFilter("") });
+  if (from) activeFilters.push({ label: `Desde ${from}`, onRemove: () => setFrom("") });
+  if (to) activeFilters.push({ label: `Hasta ${to}`, onRemove: () => setTo("") });
+
+  function exportExpenses() {
+    const rows: unknown[][] = [
+      ["Fecha", "Categoría", "Pagado a", "Documento", "Descripción", "Subtotal", "IVA", "Total", "Método", "Centro de costo", "Estado"],
+      ...filtered.map((e) => [
+        e.date.slice(0, 10),
+        categoryName(e.expenseCategoryId),
+        e.payeeName,
+        e.payeeDocumentNumber ? `${e.payeeDocumentType ?? ""} ${e.payeeDocumentNumber}`.trim() : "",
+        e.description ?? "",
+        e.subtotal,
+        e.taxTotal,
+        e.total,
+        PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod,
+        e.costCenterId ? costCenterName(e.costCenterId) : "",
+        EXPENSE_STATUS_LABEL[e.status] ?? e.status,
+      ]),
+    ];
+    return downloadWorkbook("gastos.xlsx", "Gastos", rows, [11, 24, 32, 16, 36, 14, 12, 14, 13, 18, 11]);
+  }
+
   return (
     <div className="space-y-6">
-      <Card title="Leer soporte automáticamente">
-        <p className="mb-3 text-sm text-slate-500">
-          Sube una foto o el PDF del recibo o la factura del gasto (servicios públicos, arriendo, transporte, papelería...): se
-          llenan el formulario de abajo y la categoría sugerida. Siempre revisa los datos antes de registrar.
-        </p>
+      <PageHeader
+        title="Gastos"
+        subtitle={`${formatCOP(monthTotal)} en gastos este mes · ${all.length} gastos registrados`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void exportExpenses()} disabled={filtered.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            <Button
+              variant="secondary"
+              loading={extractMutation.isPending}
+              onClick={() => receiptInputRef.current?.click()}
+              title="Foto o PDF del recibo o factura del gasto: se llena el formulario y la categoría sugerida. Revise siempre antes de registrar."
+            >
+              <ScanLine size={16} aria-hidden="true" />
+              Leer soporte (foto/PDF)
+            </Button>
+            <Button onClick={() => setShowForm((v) => !v)}>
+              <Plus size={16} aria-hidden="true" />
+              Registrar gasto
+            </Button>
+          </>
+        }
+      />
+      <div>
         <input ref={receiptInputRef} type="file" accept={ACCEPTED_RECEIPT_TYPES.join(",")} className="hidden" onChange={handleReceiptSelected} />
-        <Button type="button" loading={extractMutation.isPending} onClick={() => receiptInputRef.current?.click()}>
-          Leer soporte (foto/PDF)
-        </Button>
         {receiptTypeError && (
           <Alert tone="danger" className="mt-3">
             Ese tipo de archivo no se puede leer. Sube una foto (JPG/PNG/WEBP) o un PDF.
@@ -374,9 +459,10 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
             )}
           </div>
         )}
-      </Card>
+      </div>
 
-      <Card title="Registrar gasto">
+      {showForm && (
+      <Card title="Registrar gasto" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
         <form
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
           onSubmit={(e) => {
@@ -455,32 +541,70 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
           </Alert>
         )}
       </Card>
+      )}
 
       <Card noPadding>
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Buscar por beneficiario, NIT, descripción o categoría…"
+          activeFilters={activeFilters}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          filters={
+            <>
+              <Select label="Categoría" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="">Todas</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+              <Select label="Estado" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+                <option value="all">Todos</option>
+                <option value="REGISTERED">Registrados</option>
+                <option value="CANCELLED">Anulados</option>
+              </Select>
+              <Input type="date" label="Desde" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <Input type="date" label="Hasta" value={to} onChange={(e) => setTo(e.target.value)} />
+            </>
+          }
+        />
         {isLoading ? (
           <Spinner />
+        ) : filtered.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-slate-600">
+            {all.length === 0 ? "Todavía no hay gastos registrados." : "Ningún gasto coincide con la búsqueda."}
+          </p>
         ) : (
           <Table>
             <TableHead>
               <tr>
                 <Th>Fecha</Th>
-                <Th>Categoria</Th>
                 <Th>Pagado a</Th>
-                <Th>Total</Th>
-                <Th>Metodo</Th>
+                <Th>Categoría</Th>
+                <Th className="text-right">Total</Th>
+                <Th>Método</Th>
                 <Th>Centro de costo</Th>
                 <Th>Estado</Th>
-                <Th></Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
-              {data?.data.map((e) => (
+              {filtered.map((e) => (
                 <TableRow key={e.id}>
-                  <Td>{e.date.slice(0, 10)}</Td>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{e.date.slice(0, 10)}</Td>
+                  <Td>
+                    <div className="font-medium text-slate-900">{e.payeeName}</div>
+                    {e.description && <div className="max-w-xs truncate text-xs text-slate-600">{e.description}</div>}
+                  </Td>
                   <Td>{categoryName(e.expenseCategoryId)}</Td>
-                  <Td>{e.payeeName}</Td>
-                  <Td>{formatCOP(e.total)}</Td>
-                  <Td>{e.paymentMethod}</Td>
+                  <Td className="whitespace-nowrap text-right font-medium tabular-nums text-slate-900">
+                    {formatCOP(e.total)}
+                    {e.taxTotal > 0 && <div className="text-xs font-normal text-slate-600">IVA {formatCOP(e.taxTotal)}</div>}
+                  </Td>
+                  <Td>{PAYMENT_METHOD_LABEL[e.paymentMethod] ?? e.paymentMethod}</Td>
                   <Td>{costCenterName(e.costCenterId)}</Td>
                   <Td>
                     <Badge tone={e.status === "CANCELLED" ? "danger" : "neutral"}>{EXPENSE_STATUS_LABEL[e.status] ?? e.status}</Badge>
@@ -505,6 +629,14 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
             </TableBody>
           </Table>
         )}
+        {!isLoading && all.length > 0 && (
+          <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+            <span>
+              Mostrando {filtered.length} de {all.length} gastos
+            </span>
+            <span className="font-medium text-slate-800">Total registrado del filtro: {formatCOP(filteredTotal)}</span>
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -518,15 +650,16 @@ export function ExpensesPage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Gastos operativos</h1>
-      <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <Button size="sm" variant={section === "expenses" ? "primary" : "secondary"} onClick={() => setSection("expenses")}>
-          Gastos
-        </Button>
-        <Button size="sm" variant={section === "categories" ? "primary" : "secondary"} onClick={() => setSection("categories")}>
-          Categorias
-        </Button>
-      </div>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Gastos operativos</h1>
+      <ModuleTabs
+        label="Gastos operativos"
+        value={section}
+        onChange={setSection}
+        tabs={[
+          { value: "expenses", label: "Gastos" },
+          { value: "categories", label: "Categorías" },
+        ]}
+      />
 
       {section === "expenses" && <ExpensesSection categories={categories?.data ?? []} />}
       {section === "categories" && <CategoriesSection />}

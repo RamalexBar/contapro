@@ -21,7 +21,7 @@ const ACTIONS: QuickAction[] = [
     permissions: ["suppliers.manage"],
   },
   { label: "Registra una compra", hint: "Factura de un proveedor", to: "/purchases", icon: PackagePlus, permissions: ["suppliers.manage"] },
-  { label: "Registra un gasto", hint: "Arriendo, servicios, papelería…", to: "/expenses", icon: Receipt, permissions: ["expense.manage"] },
+  { label: "Registra un gasto", hint: "Arriendo, servicios, papelería…", to: "/expenses?new=1", icon: Receipt, permissions: ["expense.manage"] },
   { label: "Liquida la nómina", hint: "Nómina del mes y desprendibles", to: "/payroll", icon: Banknote, permissions: ["payroll.read"] },
   { label: "Revisa la cartera", hint: "Cuentas por cobrar y cobranza", to: "/collections", icon: Wallet2, permissions: ["collection.read"] },
   { label: "Consulta el Libro Diario", hint: "Comprobantes y cuentas", to: "/accounting/journal", icon: BookOpen, permissions: ["accounting.read"] },
