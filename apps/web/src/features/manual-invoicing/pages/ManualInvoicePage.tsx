@@ -28,6 +28,7 @@ import {
   type CreatedManualInvoice,
 } from "../api/manual-invoicing.api";
 import { IssuedManualInvoicesCard } from "../components/IssuedManualInvoicesCard";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
 
 interface LineItem {
   description: string;
@@ -96,6 +97,8 @@ export function ManualInvoicePage() {
   const [quoteSource, setQuoteSource] = useState<{ label: string; warnings: string[] } | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
+  // Lista primero (como en Siigo); "Facturar" desde una cotizacion abre directo el formulario.
+  const [tab, setTab] = useState<"list" | "new">(searchParams.get("quoteId") ? "new" : "list");
   const canManageCustomers = useAuthStore((s) => s.hasPermission("customer.manage"));
   const queryClient = useQueryClient();
   const { data: quotes } = useQuery({ queryKey: ["quotes"], queryFn: listQuotes, enabled: profile?.complete });
@@ -352,7 +355,19 @@ export function ManualInvoicePage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Factura electrónica</h1>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Factura electrónica</h1>
+      <ModuleTabs
+        label="Factura electrónica"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "list", label: "Facturas emitidas" },
+          { value: "new", label: "Nueva factura" },
+        ]}
+      />
+      {tab === "list" && <IssuedManualInvoicesCard onNew={() => setTab("new")} />}
+      {tab === "new" && (
+      <>
       <p className="mb-4 max-w-2xl text-sm text-slate-500">
         Crea una factura electrónica DIAN con líneas de descripción libre, sin pasar por el punto de
         venta ni el catálogo de inventario.
@@ -670,6 +685,9 @@ export function ManualInvoicePage() {
                 La factura quedó emitida, pero no se pudo enviar la copia por correo: {emailOutcome.error}. Puede reenviarla desde «Facturas emitidas».
               </Alert>
             )}
+            <Button variant="ghost" className="mr-2 mt-2" onClick={() => setTab("list")}>
+              Ver facturas emitidas
+            </Button>
             {invoice.electronic && (
               <Button
                 variant="secondary"
@@ -688,7 +706,8 @@ export function ManualInvoicePage() {
           </div>
         )}
       </Card>
-      <IssuedManualInvoicesCard />
+      </>
+      )}
     </AppLayout>
   );
 }

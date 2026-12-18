@@ -8,6 +8,11 @@ import { Alert } from "../../../components/ui/Alert";
 import { Badge } from "../../../components/ui/Badge";
 import { Spinner } from "../../../components/ui/Spinner";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
+import { Select } from "../../../components/ui/Select";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { Download, Plus } from "lucide-react";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, resubmitManualInvoice, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
 import { listCustomers } from "../../customers/api/customer.api";
 import { invalidEmails, parseEmailList } from "../../../lib/email-list";
@@ -20,11 +25,34 @@ const STATUS_LABEL: Record<string, { label: string; tone: "success" | "warning" 
   REJECTED: { label: "Rechazada", tone: "danger" },
 };
 
+type StatusFilter = "all" | "accepted" | "pending" | "voided" | "not-issued";
+
+const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
+  all: "Todas",
+  accepted: "Aceptadas DIAN",
+  pending: "Rechazadas o sin respuesta",
+  voided: "Anuladas",
+  "not-issued": "No emitidas a la DIAN",
+};
+
+function statusKey(r: ManualInvoiceListRow): Exclude<StatusFilter, "all"> {
+  if (r.voidNote) return "voided";
+  if (!r.electronic) return "not-issued";
+  return r.electronic.status === "ACCEPTED" ? "accepted" : "pending";
+}
+
+function statusText(r: ManualInvoiceListRow): string {
+  if (r.voidNote) return `Anulada${r.voidNote.fullNumber ? ` (${r.voidNote.fullNumber})` : ""}`;
+  if (!r.electronic) return "No emitida a la DIAN";
+  return STATUS_LABEL[r.electronic.status]?.label ?? r.electronic.status;
+}
+
 /**
  * Facturas emitidas desde «Factura electrónica», con su PDF y la opción de anularlas: nota crédito por
  * el total con el concepto DIAN 2 (POST /manual-invoices/:id/void, ver void-manual-invoice.use-case.ts).
+ * Lista con el mismo diseño de Proveedores/Clientes: buscador, filtros como etiquetas y Excel.
  */
-export function IssuedManualInvoicesCard() {
+export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["manual-invoices"], queryFn: listIssuedManualInvoices });
   const [voiding, setVoiding] = useState<ManualInvoiceListRow | null>(null);
@@ -79,31 +107,162 @@ export function IssuedManualInvoicesCard() {
     emailMutation.reset();
   }
 
-  const rows = data?.data ?? [];
+  const all = data?.data ?? [];
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [paymentFilter, setPaymentFilter] = useState<"all" | "CASH" | "CREDIT">("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  const customerOf = (r: ManualInvoiceListRow) => customers?.data.find((c) => c.id === r.customerId);
+  const term = search.trim().toLowerCase();
+  const rows = all.filter((r) => {
+    if (term) {
+      const c = customerOf(r);
+      const haystack = `${r.electronic?.fullNumber ?? ""} ${c?.name ?? "consumidor final"} ${c?.documentNumber ?? ""}`.toLowerCase();
+      if (!haystack.includes(term)) return false;
+    }
+    if (statusFilter !== "all" && statusKey(r) !== statusFilter) return false;
+    if (paymentFilter !== "all" && r.paymentForm !== paymentFilter) return false;
+    const day = r.issueDate.slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  });
+  const valid = all.filter((r) => statusKey(r) === "accepted");
+  const needsAttention = all.filter((r) => statusKey(r) === "pending" || statusKey(r) === "not-issued").length;
+
+  const activeFilters: ActiveFilter[] = [];
+  if (statusFilter !== "all") activeFilters.push({ label: `Estado: ${STATUS_FILTER_LABEL[statusFilter]}`, onRemove: () => setStatusFilter("all") });
+  if (paymentFilter !== "all") {
+    activeFilters.push({ label: paymentFilter === "CASH" ? "Contado" : "Crédito", onRemove: () => setPaymentFilter("all") });
+  }
+  if (from) activeFilters.push({ label: `Desde ${from}`, onRemove: () => setFrom("") });
+  if (to) activeFilters.push({ label: `Hasta ${to}`, onRemove: () => setTo("") });
+
+  function exportInvoices() {
+    const sheet: unknown[][] = [
+      ["Número", "Fecha", "Cliente", "Documento", "Forma de pago", "Subtotal", "IVA", "Total", "Estado", "CUFE"],
+      ...rows.map((r) => {
+        const c = customerOf(r);
+        return [
+          r.electronic?.fullNumber ?? "",
+          r.issueDate.slice(0, 10),
+          c?.name ?? "Consumidor final",
+          c ? `${c.documentType} ${c.documentNumber}` : "",
+          r.paymentForm === "CREDIT" ? "Crédito" : "Contado",
+          r.subtotal,
+          r.taxTotal,
+          r.total,
+          statusText(r),
+          r.cufe ?? "",
+        ];
+      }),
+    ];
+    return downloadWorkbook("facturas-emitidas.xlsx", "Facturas", sheet, [12, 11, 36, 16, 12, 15, 13, 15, 22, 40]);
+  }
 
   return (
-    <Card title="Facturas emitidas" className="mt-6 max-w-5xl">
+    <div>
+      <PageHeader
+        title="Facturas emitidas"
+        subtitle={
+          <>
+            {valid.length} aceptadas por la DIAN por {formatCOP(valid.reduce((sum, r) => sum + r.total, 0))}
+            {needsAttention > 0 && <span className="font-medium text-danger-700"> · {needsAttention} por revisar (rechazadas o sin emitir)</span>}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void exportInvoices()} disabled={rows.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            {onNew && (
+              <Button onClick={onNew}>
+                <Plus size={16} aria-hidden="true" />
+                Nueva factura
+              </Button>
+            )}
+          </>
+        }
+      />
+    <Card noPadding>
+      <ListToolbar
+        search={search}
+        onSearch={setSearch}
+        placeholder="Buscar por número, cliente o NIT…"
+        activeFilters={activeFilters}
+        filtersOpen={filtersOpen}
+        onToggleFilters={() => setFiltersOpen((v) => !v)}
+        filters={
+          <>
+            <label className="text-xs font-medium text-slate-700">
+              Estado
+              <Select className="mt-1" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
+                {(Object.keys(STATUS_FILTER_LABEL) as StatusFilter[]).map((k) => (
+                  <option key={k} value={k}>
+                    {STATUS_FILTER_LABEL[k]}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="text-xs font-medium text-slate-700">
+              Forma de pago
+              <Select className="mt-1" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value as typeof paymentFilter)}>
+                <option value="all">Todas</option>
+                <option value="CASH">Contado</option>
+                <option value="CREDIT">Crédito</option>
+              </Select>
+            </label>
+            <Input type="date" label="Desde" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input type="date" label="Hasta" value={to} onChange={(e) => setTo(e.target.value)} />
+          </>
+        }
+      />
       {isLoading && <Spinner />}
-      {!isLoading && rows.length === 0 && <p className="text-sm text-slate-500">Todavía no hay facturas.</p>}
+      {!isLoading && rows.length === 0 && (
+        <p className="px-4 py-8 text-center text-sm text-slate-600">
+          {all.length === 0 ? "Todavía no hay facturas." : "Ninguna factura coincide con la búsqueda."}
+        </p>
+      )}
       {rows.length > 0 && (
         <Table>
           <TableHead>
             <tr>
               <Th>Número</Th>
               <Th>Fecha</Th>
-              <Th>Total</Th>
+              <Th>Cliente</Th>
+              <Th>Pago</Th>
+              <Th className="text-right">Total</Th>
               <Th>Estado</Th>
-              <Th></Th>
+              <Th className="text-right">Acciones</Th>
             </tr>
           </TableHead>
           <TableBody>
             {rows.map((r) => {
               const status = r.electronic ? (STATUS_LABEL[r.electronic.status] ?? { label: r.electronic.status, tone: "warning" as const }) : null;
+              const c = customerOf(r);
               return (
                 <TableRow key={r.id}>
-                  <Td>{r.electronic?.fullNumber ?? "—"}</Td>
-                  <Td>{r.issueDate.slice(0, 10)}</Td>
-                  <Td>{formatCOP(r.total)}</Td>
+                  <Td className="whitespace-nowrap font-medium text-slate-900">{r.electronic?.fullNumber ?? "—"}</Td>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{r.issueDate.slice(0, 10)}</Td>
+                  <Td>
+                    <div className="font-medium text-slate-900">{c?.name ?? "Consumidor final"}</div>
+                    {c && (
+                      <div className="text-xs text-slate-600">
+                        {c.documentType} {c.documentNumber}
+                      </div>
+                    )}
+                  </Td>
+                  <Td>
+                    <Badge tone={r.paymentForm === "CREDIT" ? "warning" : "neutral"}>{r.paymentForm === "CREDIT" ? "Crédito" : "Contado"}</Badge>
+                  </Td>
+                  <Td className="whitespace-nowrap text-right font-medium tabular-nums text-slate-900">
+                    {formatCOP(r.total)}
+                    {r.taxTotal > 0 && <div className="text-xs font-normal text-slate-600">IVA {formatCOP(r.taxTotal)}</div>}
+                  </Td>
                   <Td>
                     {r.voidNote ? (
                       <Badge tone="neutral">
@@ -164,7 +323,10 @@ export function IssuedManualInvoicesCard() {
           </TableBody>
         </Table>
       )}
+      {!isLoading && all.length > 0 && <ListFooter shown={rows.length} total={all.length} noun="facturas" />}
+    </Card>
 
+      <div className="max-w-5xl">
       {fixing && (
         <form
           className="mt-4 space-y-3 rounded-lg border border-warning-200 bg-warning-50 p-4"
@@ -275,6 +437,7 @@ export function IssuedManualInvoicesCard() {
           {(pdfMutation.error as Error).message}
         </Alert>
       )}
-    </Card>
+      </div>
+    </div>
   );
 }
