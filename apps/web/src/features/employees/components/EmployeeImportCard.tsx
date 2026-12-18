@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../../../components/ui/ConfirmDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { formatCOP } from "@erp/shared-utils";
@@ -24,6 +25,7 @@ export function EmployeeImportCard({ branchId, existing }: { branchId: string; e
   const [rows, setRows] = useState<EmployeeImportRow[] | null>(null);
   const [readError, setReadError] = useState("");
   const [running, setRunning] = useState(false);
+  const [confirmDialog, confirm] = useConfirm();
   const [results, setResults] = useState<Map<number, RowResult>>(new Map());
 
   const existingDocs = new Set(existing.map((e) => e.documentNumber));
@@ -48,7 +50,12 @@ export function EmployeeImportCard({ branchId, existing }: { branchId: string; e
   }
 
   async function runImport() {
-    if (!window.confirm(`Se van a crear ${toCreate.length} empleados. ¿Continuar?`)) return;
+    const ok = await confirm({
+      title: `¿Crear ${toCreate.length} empleados?`,
+      message: "Se crean con los datos del archivo. Las filas con errores no se importan.",
+      confirmLabel: `Crear ${toCreate.length} empleados`,
+    });
+    if (!ok) return;
     setRunning(true);
     const next = new Map(results);
     for (const row of toCreate) {
@@ -98,6 +105,8 @@ export function EmployeeImportCard({ branchId, existing }: { branchId: string; e
   }
 
   return (
+    <>
+    {confirmDialog}
     <Card
       className="mb-6"
       title="Importar empleados desde Excel"
@@ -186,5 +195,6 @@ export function EmployeeImportCard({ branchId, existing }: { branchId: string; e
         )}
       </div>
     </Card>
+    </>
   );
 }

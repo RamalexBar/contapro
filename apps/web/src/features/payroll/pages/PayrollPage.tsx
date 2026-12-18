@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { useConfirm } from "../../../components/ui/ConfirmDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -137,6 +138,7 @@ export function PayrollPage() {
 
 
   const [payrollForm, setPayrollForm] = useState<PayrollPeriodForm>(emptyPayrollForm);
+  const [confirmDialog, confirm] = useConfirm();
   const updatePeriod = (changes: Partial<{ year: number; month: number; preset: PeriodPreset }>) => {
     const next = { ...payrollForm, ...changes };
     setPayrollForm({ ...next, ...periodDates(next.year, next.month, next.preset) });
@@ -254,6 +256,7 @@ export function PayrollPage() {
   return (
     <AppLayout>
       <h1 className="mb-4 text-lg font-semibold text-slate-900">Nomina</h1>
+      {confirmDialog}
 
       {canManageParameters && settings && (
         <Card className="mb-6">
@@ -637,10 +640,14 @@ export function PayrollPage() {
                           size="sm"
                           variant="ghost"
                           loading={reopenMutation.isPending && reopenMutation.variables === payroll.id}
-                          onClick={() => {
-                            if (window.confirm("¿Reabrir esta nomina para corregirla? Se anula su comprobante contable y vuelve a quedar calculada.")) {
-                              reopenMutation.mutate(payroll.id);
-                            }
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: "¿Reabrir esta nómina para corregirla?",
+                              message: "Se anula su comprobante contable y la nómina vuelve a quedar calculada, lista para editar y aprobar de nuevo.",
+                              confirmLabel: "Reabrir nómina",
+                              tone: "danger",
+                            });
+                            if (ok) reopenMutation.mutate(payroll.id);
                           }}
                         >
                           Editar (reabrir)

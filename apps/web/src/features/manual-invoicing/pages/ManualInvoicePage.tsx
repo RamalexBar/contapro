@@ -98,7 +98,14 @@ export function ManualInvoicePage() {
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
   // Lista primero (como en Siigo); "Facturar" desde una cotizacion abre directo el formulario.
-  const [tab, setTab] = useState<"list" | "new">(searchParams.get("quoteId") ? "new" : "list");
+  const [tab, setTab] = useState<"list" | "new">(searchParams.get("quoteId") || searchParams.get("new") ? "new" : "list");
+  // Tambien si ya se estaba en esta pantalla (la ruta no cambia, el componente no se vuelve a montar).
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setTab("new");
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const canManageCustomers = useAuthStore((s) => s.hasPermission("customer.manage"));
   const queryClient = useQueryClient();
   const { data: quotes } = useQuery({ queryKey: ["quotes"], queryFn: listQuotes, enabled: profile?.complete });

@@ -1,6 +1,7 @@
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { calculateTax, formatCOP, formatCurrency, round2 } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -121,7 +122,16 @@ function SuppliersSection() {
   const [editingId, setEditingId] = useState<string | null>(null);
   // El formulario y el importador se abren con sus botones del encabezado (antes siempre visibles
   // encima de la lista).
-  const [showForm, setShowForm] = useState(false);
+  // "+ Crear > Proveedor" llega con ?new=1: el formulario arranca abierto.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showForm, setShowForm] = useState(searchParams.get("new") === "1");
+  // Tambien si ya se estaba en esta pantalla (la ruta no cambia, el componente no se vuelve a montar).
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setShowForm(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [showImport, setShowImport] = useState(false);
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);

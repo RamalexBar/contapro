@@ -3,6 +3,7 @@ import { formatCOP } from "@erp/shared-utils";
 import { AlertCircle, Banknote, DollarSign, PackageX, ReceiptText, TrendingUp, UserPlus, Wallet } from "lucide-react";
 import { getDashboardMetrics } from "../api/dashboard.api";
 import { StatCard } from "../components/StatCard";
+import { QuickActions } from "../components/QuickActions";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Spinner } from "../../../components/ui/Spinner";
 import { Alert } from "../../../components/ui/Alert";
@@ -15,6 +16,7 @@ export function DashboardPage() {
     <AppLayout>
       <h1 className="mb-4 text-lg font-semibold text-slate-900">Dashboard</h1>
       <TimeOffNotices showPending />
+      <QuickActions />
       {isLoading && <Spinner />}
       {error && (
         <Alert tone="danger">
@@ -22,6 +24,9 @@ export function DashboardPage() {
             <AlertCircle size={14} /> No se pudo cargar el dashboard
           </span>
         </Alert>
+      )}
+      {data && (
+        <h2 className="mb-3 text-sm font-semibold text-slate-700">Cómo va el negocio</h2>
       )}
       {data && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

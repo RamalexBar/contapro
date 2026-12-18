@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../../../components/ui/ConfirmDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { Card } from "../../../components/ui/Card";
@@ -24,6 +25,7 @@ export function SupplierImportCard({ existing }: { existing: SupplierRecord[] })
   const [rows, setRows] = useState<SupplierImportRow[] | null>(null);
   const [readError, setReadError] = useState("");
   const [running, setRunning] = useState(false);
+  const [confirmDialog, confirm] = useConfirm();
   const [results, setResults] = useState<Map<number, RowResult>>(new Map());
 
   const existingDocs = new Set(existing.map((s) => normalizeSupplierNit(s.documentType, s.nit)));
@@ -48,7 +50,12 @@ export function SupplierImportCard({ existing }: { existing: SupplierRecord[] })
   }
 
   async function runImport() {
-    if (!window.confirm(`Se van a crear ${toCreate.length} proveedores. ¿Continuar?`)) return;
+    const ok = await confirm({
+      title: `¿Crear ${toCreate.length} proveedores?`,
+      message: "Se crean con los datos del archivo. Las filas con errores no se importan.",
+      confirmLabel: `Crear ${toCreate.length} proveedores`,
+    });
+    if (!ok) return;
     setRunning(true);
     const next = new Map(results);
     for (const row of toCreate) {
@@ -117,6 +124,8 @@ export function SupplierImportCard({ existing }: { existing: SupplierRecord[] })
   }
 
   return (
+    <>
+    {confirmDialog}
     <Card
       title="Importar proveedores desde Excel"
       actions={
@@ -205,5 +214,6 @@ export function SupplierImportCard({ existing }: { existing: SupplierRecord[] })
         )}
       </div>
     </Card>
+    </>
   );
 }

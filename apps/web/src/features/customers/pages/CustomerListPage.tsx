@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
@@ -53,7 +54,16 @@ export function CustomerListPage() {
   // cada tecla): asi el buscador, los filtros y el Excel trabajan sobre lo mismo.
   const { data, isLoading } = useQuery({ queryKey: ["customers", ""], queryFn: () => listCustomers() });
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  // "+ Crear > Cliente" llega con ?new=1: el formulario arranca abierto.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showForm, setShowForm] = useState(searchParams.get("new") === "1");
+  // Tambien si ya se estaba en esta pantalla (la ruta no cambia, el componente no se vuelve a montar).
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setShowForm(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [onlyWithBalance, setOnlyWithBalance] = useState(false);

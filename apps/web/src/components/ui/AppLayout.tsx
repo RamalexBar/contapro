@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "../../features/auth/hooks/useAuthStore";
 import { BranchSwitcher } from "./BranchSwitcher";
+import { CreateMenu } from "./CreateMenu";
 import { getSubscriptionAccess } from "../../features/billing/api/billing.api";
 import { Button } from "./Button";
 import { Logo } from "./Logo";
@@ -311,6 +312,7 @@ export function AppLayout({ children }: PropsWithChildren) {
           </div>
           <div className="hidden md:block" />
           <div className="flex min-w-0 items-center gap-4">
+            <CreateMenu />
             <BranchSwitcher />
             <div className="hidden items-center gap-2 text-sm font-medium text-slate-700 sm:flex">
               <UserCircle size={20} className="text-slate-400" />
