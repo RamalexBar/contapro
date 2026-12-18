@@ -1,5 +1,10 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Download, Plus } from "lucide-react";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -100,9 +105,23 @@ function QuoteSection() {
   const { data: customers } = useQuery({
     queryKey: ["customers"],
     queryFn: () => listCustomers(),
-    enabled: canCreate,
+    enabled: canCreate || canRead,
   });
-  const { data: quotes } = useQuery({ queryKey: ["quotes"], queryFn: listQuotes, enabled: canRead });
+  const { data: quotes, isLoading } = useQuery({ queryKey: ["quotes"], queryFn: listQuotes, enabled: canRead });
+
+  // Formulario detras de "+ Nueva cotizacion" (abre con ?new=1 desde "+ Crear").
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showForm, setShowForm] = useState(searchParams.get("new") === "1");
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setShowForm(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+  const [productSearch, setProductSearch] = useState("");
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
 
   const [customerId, setCustomerId] = useState("");
   const [validUntil, setValidUntil] = useState("");
@@ -127,14 +146,77 @@ function QuoteSection() {
       queryClient.invalidateQueries({ queryKey: ["quotes"] });
       setLines([]);
       setValidUntil("");
+      setShowForm(false);
     },
   });
   const printMutation = useMutation({ mutationFn: printQuotePdf });
 
+  const today = localToday();
+  const customerOf = (id: string | null) => (id ? customers?.data.find((c) => c.id === id) : undefined);
+  /** Una cotizacion borrador/enviada cuya fecha de validez ya paso se muestra como vencida. */
+  const effectiveStatus = (q: { status: string; validUntil: string }) =>
+    (q.status === "DRAFT" || q.status === "SENT") && q.validUntil.slice(0, 10) < today ? "EXPIRED" : q.status;
+  const all = quotes?.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filtered = all.filter((q) => {
+    if (term) {
+      const c = customerOf(q.customerId);
+      if (!`${c?.name ?? "sin cliente"} ${c?.documentNumber ?? ""}`.toLowerCase().includes(term)) return false;
+    }
+    if (statusFilter && effectiveStatus(q) !== statusFilter) return false;
+    return true;
+  });
+  const openValue = all.filter((q) => ["DRAFT", "SENT", "ACCEPTED"].includes(effectiveStatus(q))).reduce((s, q) => s + q.total, 0);
+  const activeFilters: ActiveFilter[] = statusFilter
+    ? [{ label: `Estado: ${QUOTE_STATUS_LABEL[statusFilter] ?? statusFilter}`, onRemove: () => setStatusFilter("") }]
+    : [];
+  const productTerm = productSearch.trim().toLowerCase();
+  const productMatches = (products?.data ?? []).filter((p) => !productTerm || `${p.name} ${p.sku}`.toLowerCase().includes(productTerm)).slice(0, 30);
+
+  function exportQuotes() {
+    const rows: unknown[][] = [
+      ["Fecha", "Cliente", "Documento", "Estado", "Subtotal", "Total", "Válida hasta"],
+      ...filtered.map((q) => {
+        const c = customerOf(q.customerId);
+        return [
+          q.createdAt.slice(0, 10),
+          c?.name ?? "Sin cliente",
+          c ? `${c.documentType} ${c.documentNumber}` : "",
+          QUOTE_STATUS_LABEL[effectiveStatus(q)] ?? q.status,
+          q.subtotal,
+          q.total,
+          q.validUntil.slice(0, 10),
+        ];
+      }),
+    ];
+    return downloadWorkbook("cotizaciones.xlsx", "Cotizaciones", rows, [11, 36, 16, 18, 14, 14, 12]);
+  }
+
   return (
-    <Card title="Cotizaciones" className="mb-6">
-      {canCreate && (
-        <div className="mb-4 space-y-3">
+    <div className="space-y-6">
+      <PageHeader
+        title="Cotizaciones"
+        subtitle={`${all.length} cotizaciones · ${formatCOP(openValue)} en cotizaciones vigentes`}
+        actions={
+          <>
+            {canRead && (
+              <Button variant="secondary" onClick={() => void exportQuotes()} disabled={filtered.length === 0}>
+                <Download size={16} className="text-success-700" aria-hidden="true" />
+                Descargar Excel
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => setShowForm((v) => !v)}>
+                <Plus size={16} aria-hidden="true" />
+                Nueva cotización
+              </Button>
+            )}
+          </>
+        }
+      />
+      {canCreate && showForm && (
+        <Card title="Nueva cotización" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
+        <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-3">
             <Select label="Cliente (opcional)" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
               <option value="">Sin cliente</option>
@@ -144,11 +226,17 @@ function QuoteSection() {
                 </option>
               ))}
             </Select>
-            <Input label="Valida hasta" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+            <Input label="Válida hasta" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
           </div>
 
+          <Input
+            label="Agregar productos"
+            placeholder="Buscar producto por nombre o SKU…"
+            value={productSearch}
+            onChange={(e) => setProductSearch(e.target.value)}
+          />
           <div className="flex flex-wrap gap-2">
-            {products?.data.map((p) => (
+            {productMatches.map((p) => (
               <button
                 key={p.id}
                 type="button"
@@ -191,36 +279,77 @@ function QuoteSection() {
           )}
 
           <Button disabled={lines.length === 0 || !validUntil} loading={createMutation.isPending} onClick={() => createMutation.mutate()}>
-            Crear cotizacion
+            Crear cotización
           </Button>
           {createMutation.isError && <Alert tone="danger">{(createMutation.error as Error).message}</Alert>}
         </div>
+        </Card>
       )}
 
-      {canRead &&
-        (quotes?.data.length === 0 ? (
-          <EmptyState title="Sin cotizaciones todavia" />
-        ) : (
+      {canRead && (
+        <Card noPadding>
+          <ListToolbar
+            search={search}
+            onSearch={setSearch}
+            placeholder="Buscar por cliente o NIT…"
+            activeFilters={activeFilters}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen((v) => !v)}
+            filters={
+              <Select label="Estado" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">Todos</option>
+                {Object.entries(QUOTE_STATUS_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
+            }
+          />
+          {isLoading ? null : filtered.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-600">
+              {all.length === 0 ? "Todavía no hay cotizaciones." : "Ninguna cotización coincide con la búsqueda."}
+            </p>
+          ) : (
           <Table>
             <TableHead>
               <tr>
+                <Th>Fecha</Th>
+                <Th>Cliente</Th>
                 <Th>Estado</Th>
-                <Th>Subtotal</Th>
-                <Th>Total</Th>
-                <Th>Valida hasta</Th>
-                <Th></Th>
+                <Th className="text-right">Total</Th>
+                <Th>Válida hasta</Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
-              {quotes?.data.map((q) => (
+              {filtered.map((q) => {
+                const c = customerOf(q.customerId);
+                const status = effectiveStatus(q);
+                return (
                 <TableRow key={q.id}>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{q.createdAt.slice(0, 10)}</Td>
                   <Td>
-                    <Badge tone={QUOTE_STATUS_TONE[q.status] ?? "neutral"}>{QUOTE_STATUS_LABEL[q.status] ?? q.status}</Badge>
+                    {c ? (
+                      <>
+                        <div className="font-medium text-slate-900">{c.name}</div>
+                        <div className="text-xs text-slate-600">
+                          {c.documentType} {c.documentNumber}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-slate-600">Sin cliente</span>
+                    )}
                   </Td>
-                  <Td>{formatCOP(q.subtotal)}</Td>
-                  <Td>{formatCOP(q.total)}</Td>
-                  <Td>{q.validUntil.slice(0, 10)}</Td>
-                  <Td className="text-right">
+                  <Td>
+                    <Badge tone={QUOTE_STATUS_TONE[status] ?? "neutral"}>{QUOTE_STATUS_LABEL[status] ?? status}</Badge>
+                  </Td>
+                  <Td className="whitespace-nowrap text-right font-medium tabular-nums text-slate-900">
+                    {formatCOP(q.total)}
+                    {q.subtotal !== q.total && <div className="text-xs font-normal text-slate-600">Subtotal {formatCOP(q.subtotal)}</div>}
+                  </Td>
+                  <Td className="whitespace-nowrap tabular-nums">{q.validUntil.slice(0, 10)}</Td>
+                  <Td className="whitespace-nowrap text-right">
                     <Button
                       size="sm"
                       variant="secondary"
@@ -240,12 +369,21 @@ function QuoteSection() {
                     )}
                   </Td>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
-        ))}
-    </Card>
+          )}
+          {!isLoading && all.length > 0 && <ListFooter shown={filtered.length} total={all.length} noun="cotizaciones" />}
+        </Card>
+      )}
+    </div>
   );
+}
+
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** Estado ante la DIAN de una nota o de la nota credito de una devolucion. */
@@ -617,11 +755,26 @@ function ReturnSection() {
   );
 }
 
+type QuotesTab = "quotes" | "credit" | "debit" | "returns";
+
 export function QuotesAndNotesPage() {
+  const [tab, setTab] = useState<QuotesTab>("quotes");
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Cotizaciones, notas y devoluciones</h1>
-      <QuoteSection />
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Cotizaciones, notas y devoluciones</h1>
+      <ModuleTabs
+        label="Cotizaciones, notas y devoluciones"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "quotes", label: "Cotizaciones" },
+          { value: "credit", label: "Notas crédito" },
+          { value: "debit", label: "Notas débito" },
+          { value: "returns", label: "Devoluciones" },
+        ]}
+      />
+      {tab === "quotes" && <QuoteSection />}
+      {tab === "credit" && (
       <NoteSection
         kind="credit"
         title="Notas crédito"
@@ -632,6 +785,8 @@ export function QuotesAndNotesPage() {
         listFn={listCreditNotes}
         help="Para un descuento o ajuste de precio sobre una venta ya facturada. Si el cliente devuelve productos, use Devoluciones: genera la nota crédito y además reintegra inventario y dinero."
       />
+      )}
+      {tab === "debit" && (
       <NoteSection
         kind="debit"
         title="Notas débito"
@@ -642,7 +797,8 @@ export function QuotesAndNotesPage() {
         listFn={listDebitNotes}
         help="Para cobrar un valor adicional sobre una venta ya facturada (intereses, gastos de cobranza, cambio de precio). Solo el cambio del valor lleva IVA."
       />
-      <ReturnSection />
+      )}
+      {tab === "returns" && <ReturnSection />}
     </AppLayout>
   );
 }

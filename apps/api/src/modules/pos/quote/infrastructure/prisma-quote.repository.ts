@@ -4,7 +4,7 @@ import { applyDiscount, round2 } from "@erp/shared-utils";
 import { NotFoundError } from "../../../../shared/errors/app-error";
 import type { IPriceListRepository } from "../../../inventory/price-list/domain/price-list.repository";
 import { resolveEffectivePrice } from "../../../inventory/price-list/application/resolve-effective-price";
-import type { CreateQuoteData, IQuoteRepository, QuoteDetail, QuoteRecord } from "../domain/quote.repository";
+import type { CreateQuoteData, IQuoteRepository, QuoteDetail, QuoteListItem, QuoteRecord } from "../domain/quote.repository";
 
 export class PrismaQuoteRepository implements IQuoteRepository {
   constructor(private readonly priceListRepo: IPriceListRepository) {}
@@ -93,7 +93,7 @@ export class PrismaQuoteRepository implements IQuoteRepository {
     };
   }
 
-  async list(): Promise<QuoteRecord[]> {
+  async list(): Promise<QuoteListItem[]> {
     const rows = await prisma.quote.findMany({ orderBy: { createdAt: "desc" }, take: 50 });
     return rows.map((row) => ({
       id: row.id,
@@ -103,6 +103,7 @@ export class PrismaQuoteRepository implements IQuoteRepository {
       validUntil: row.validUntil,
       createdAt: row.createdAt,
       priceListId: row.priceListId,
+      customerId: row.customerId,
     }));
   }
 }

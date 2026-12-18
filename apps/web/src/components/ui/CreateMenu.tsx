@@ -27,7 +27,7 @@ interface CreateItem {
 const ITEMS: CreateItem[] = [
   { label: "Factura electrónica", hint: "Factura DIAN con líneas libres", to: "/manual-invoices?new=1", icon: FileText, permissions: ["sale.create"] },
   { label: "Venta (punto de venta)", hint: "Venta rápida con productos", to: "/pos", icon: ShoppingCart, permissions: ["sale.create"] },
-  { label: "Cotización", hint: "Propuesta para un cliente", to: "/quotes-notes", icon: FileText, permissions: ["quote.create"] },
+  { label: "Cotización", hint: "Propuesta para un cliente", to: "/quotes-notes?new=1", icon: FileText, permissions: ["quote.create"] },
   { label: "Compra", hint: "Factura o cuenta de cobro de un proveedor", to: "/purchases", icon: PackagePlus, permissions: ["suppliers.manage"] },
   { label: "Gasto", hint: "Pago de un gasto del negocio", to: "/expenses?new=1", icon: Receipt, permissions: ["expense.manage"] },
   { label: "Comprobante contable", hint: "Asiento manual", to: "/accounting", icon: BookOpen, permissions: ["accounting.manage"] },

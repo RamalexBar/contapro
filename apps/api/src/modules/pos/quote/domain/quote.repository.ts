@@ -36,6 +36,11 @@ export interface QuoteItemDetail {
   total: number;
 }
 
+/** Fila del listado: el cliente va aparte (no en QuoteRecord) porque create() no lo devuelve. */
+export interface QuoteListItem extends QuoteRecord {
+  customerId: string | null;
+}
+
 export interface QuoteDetail extends QuoteRecord {
   customerId: string | null;
   customerName: string | null;
@@ -44,7 +49,7 @@ export interface QuoteDetail extends QuoteRecord {
 
 export interface IQuoteRepository {
   create(data: CreateQuoteData): Promise<QuoteRecord>;
-  list(): Promise<QuoteRecord[]>;
+  list(): Promise<QuoteListItem[]>;
   /** Usado por el boton "Imprimir" (GET /quotes/:id/pdf) -- resuelve nombre de cliente/producto
    * para que el PDF no muestre ids crudos. */
   findByIdOrThrow(id: string): Promise<QuoteDetail>;

@@ -3,6 +3,7 @@ import { apiFetch, openPdfInNewTab } from "../../../lib/api-client";
 
 export interface QuoteRecord {
   id: string;
+  customerId: string | null;
   status: string;
   subtotal: number;
   total: number;
