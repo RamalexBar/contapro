@@ -928,3 +928,7 @@ cuando se implemente, mismo criterio que la lista de arriba:
     (cliente/proveedor/empleado en cada línea) y cada comprobante de Siigo contabilizado, sin duplicar si se repite.
     Verificado con los datos reales de TecniNacional 2020-2026 (917 comprobantes): saldos idénticos a Siigo año por
     año. Ver `modules/accounting/README.md`.
+61. ~~Importar compras desde el XML/ZIP de la factura electrónica~~ — 2026-12-18. Compras › «Importar factura (XML,
+    ZIP, foto o PDF)»: el XML o ZIP del proveedor se lee exacto y sin IA (NIT, CUFE, fechas, totales, líneas), avisa
+    duplicados y facturas a nombre de otro NIT, y crea el proveedor con los datos de la factura si no existe. Falta
+    la descarga automática desde la DIAN y los eventos RADIAN. Ver `modules/suppliers/README.md`.

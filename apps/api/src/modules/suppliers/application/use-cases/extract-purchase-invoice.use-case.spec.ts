@@ -257,3 +257,32 @@ describe("ExtractPurchaseInvoiceUseCase — renglones de productos", () => {
     expect(lines[1]).toMatchObject({ description: "Producto que no existe", quantity: 3, matchedProduct: null });
   });
 });
+
+describe("ExtractPurchaseInvoiceUseCase with DIAN XML", () => {
+  const xml = `<Invoice xmlns:cac="c" xmlns:cbc="b"><cbc:ID>FE77</cbc:ID><cbc:IssueDate>2026-12-01</cbc:IssueDate><cbc:DueDate>2026-12-31</cbc:DueDate>
+<cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:RegistrationName>Acme SAS</cbc:RegistrationName><cbc:CompanyID schemeID="7" schemeName="31">900123456</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+<cac:AccountingCustomerParty><cac:Party><cac:PartyTaxScheme><cbc:CompanyID schemeName="31">800111222</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingCustomerParty>
+<cac:LegalMonetaryTotal><cbc:LineExtensionAmount>1000</cbc:LineExtensionAmount><cbc:PayableAmount>1000</cbc:PayableAmount></cac:LegalMonetaryTotal></Invoice>`;
+  const file = { base64: Buffer.from(xml).toString("base64"), mediaType: "application/xml" as const };
+  const notUsedAi: IInvoiceExtractionService = { extract: () => Promise.reject(new Error("AI must not be called for XML")) };
+
+  it("reads the XML without AI, uses its due date and flags an already registered invoice", async () => {
+    const useCase = new ExtractPurchaseInvoiceUseCase(notUsedAi, new FakeSupplierRepo([makeSupplier()]), fakeProductRepo([]), {
+      existsActive: async (supplierId, invoiceNumber) => supplierId === "supplier-1" && invoiceNumber === "FE77",
+    });
+    const result = await useCase.execute(file, { companyNit: "800111222-1" });
+    expect(result.matchedSupplier?.id).toBe("supplier-1");
+    expect(result.suggestedDueDate).toBe("2026-12-31");
+    expect(result.alreadyRegistered).toBe(true);
+    expect(result.supplierDetails?.checkDigit).toBe("7");
+    expect(result.extracted.warnings[0]).toMatch(/ya está registrada/);
+    expect(result.extracted.warnings.join(" ")).not.toMatch(/a nombre del NIT/);
+  });
+
+  it("warns when the invoice is addressed to another buyer", async () => {
+    const useCase = new ExtractPurchaseInvoiceUseCase(notUsedAi, new FakeSupplierRepo([]), fakeProductRepo([]));
+    const result = await useCase.execute(file, { companyNit: "901555444" });
+    expect(result.alreadyRegistered).toBe(false);
+    expect(result.extracted.warnings[0]).toMatch(/a nombre del NIT 800111222/);
+  });
+});

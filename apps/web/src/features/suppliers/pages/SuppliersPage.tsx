@@ -55,7 +55,16 @@ import {
   type PurchaseLine,
 } from "../components/PurchaseItemsEditor";
 
-const ACCEPTED_INVOICE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+const ACCEPTED_INVOICE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "application/xml", "application/zip"];
+
+/** Tipo del archivo de factura: los navegadores a veces mandan "text/xml", "application/x-zip-compressed"
+ * o nada para XML/ZIP, asi que se decide tambien por la extension. */
+function invoiceFileType(file: File): string {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".xml") || file.type === "text/xml") return "application/xml";
+  if (name.endsWith(".zip") || file.type === "application/x-zip-compressed") return "application/zip";
+  return file.type;
+}
 
 const PURCHASE_STATUS_LABEL: Record<string, string> = { REGISTERED: "Registrada", CANCELLED: "Anulada" };
 
@@ -494,7 +503,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const extractMutation = useMutation({
     mutationFn: async (file: File) => {
       const fileBase64 = await fileToBase64(file);
-      return extractPurchaseInvoice(fileBase64, file.type);
+      return extractPurchaseInvoice(fileBase64, invoiceFileType(file));
     },
     onSuccess: (result) => {
       setExtractResult(result);
@@ -519,7 +528,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
     const file = e.target.files?.[0];
     e.target.value = ""; // permite volver a elegir el mismo archivo si se corrige algo y se reintenta
     if (!file) return;
-    if (!ACCEPTED_INVOICE_TYPES.includes(file.type)) {
+    if (!ACCEPTED_INVOICE_TYPES.includes(invoiceFileType(file))) {
       setFileTypeError(true);
       return;
     }
@@ -629,6 +638,29 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
     },
   });
 
+  // Proveedor que no existe todavia: se crea con los datos exactos del XML DIAN (como Siigo).
+  const createSupplierFromInvoiceMutation = useMutation({
+    mutationFn: () => {
+      const { extracted, supplierDetails } = extractResult!;
+      return createSupplier({
+        name: extracted.supplierName!.trim(),
+        nit: extracted.supplierNit!.trim(),
+        documentType: supplierDetails?.documentType ?? "NIT",
+        email: supplierDetails?.email ?? undefined,
+        phone: supplierDetails?.phone ?? undefined,
+        address: supplierDetails?.address ?? undefined,
+        municipalityCode: supplierDetails?.municipalityCode && /^\d{5}$/.test(supplierDetails.municipalityCode) ? supplierDetails.municipalityCode : undefined,
+        // Emitio factura electronica: esta obligado a facturar (no lleva documento soporte).
+        isObligatedToInvoice: true,
+      });
+    },
+    onSuccess: async (supplier) => {
+      await queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      setForm((prev) => ({ ...prev, supplierId: supplier.id }));
+      setExtractResult((prev) => (prev ? { ...prev, matchedSupplier: { id: supplier.id, name: supplier.name, nit: supplier.nit } } : prev));
+    },
+  });
+
   const cancelMutation = useMutation({
     mutationFn: cancelPurchase,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["purchases"] }),
@@ -706,10 +738,10 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               variant="secondary"
               loading={extractMutation.isPending}
               onClick={() => invoiceFileInputRef.current?.click()}
-              title="Sube una foto o el PDF de la factura del proveedor: se llenan los datos y sus productos. Revise siempre antes de registrar."
+              title="Suba el XML o el ZIP de la factura electrónica (datos exactos), o una foto/PDF (se lee con IA): se llenan los datos y sus productos. Revise siempre antes de registrar."
             >
               <ScanLine size={16} aria-hidden="true" />
-              Leer factura (foto/PDF)
+              Importar factura (XML, ZIP, foto o PDF)
             </Button>
             <Button onClick={() => setShowForm((v) => !v)}>
               <Plus size={16} aria-hidden="true" />
@@ -722,14 +754,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         <input
           ref={invoiceFileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf"
+          accept="image/jpeg,image/png,image/webp,application/pdf,.xml,.zip,text/xml,application/xml,application/zip"
           className="hidden"
           onChange={handleInvoiceFileSelected}
         />
 
         {fileTypeError && (
           <Alert tone="danger" className="mt-3">
-            Ese tipo de archivo no se puede leer. Sube una foto (JPG/PNG/WEBP) o un PDF.
+            Ese tipo de archivo no se puede leer. Suba el XML o el ZIP de la factura electrónica, una foto (JPG/PNG/WEBP) o un PDF.
           </Alert>
         )}
         {extractMutation.isError && (
@@ -739,16 +771,39 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         )}
         {extractResult && (
           <div className="mt-3 space-y-2">
-            {extractResult.matchedSupplier ? (
-              <Alert tone="success">Proveedor identificado: {extractResult.matchedSupplier.name}. Revisa el resto de los datos abajo.</Alert>
-            ) : (
-              <Alert tone="warning">No se pudo identificar el proveedor automaticamente -- eligelo a mano abajo.</Alert>
+            {extractResult.extracted.source === "XML" && (
+              <Alert tone="info">
+                Leída del XML de la factura electrónica: datos exactos del documento DIAN
+                {extractResult.extracted.cufe ? ` (CUFE ${extractResult.extracted.cufe.slice(0, 12)}…)` : ""}.
+              </Alert>
             )}
             {extractResult.extracted.warnings.map((w, i) => (
-              <Alert key={i} tone="warning">
+              <Alert key={i} tone={i === 0 && extractResult.alreadyRegistered ? "danger" : "warning"}>
                 {w}
               </Alert>
             ))}
+            {extractResult.matchedSupplier ? (
+              <Alert tone="success">Proveedor identificado: {extractResult.matchedSupplier.name}. Revisa el resto de los datos abajo.</Alert>
+            ) : extractResult.extracted.source === "XML" && extractResult.extracted.supplierName && extractResult.extracted.supplierNit ? (
+              <Alert tone="warning">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {extractResult.extracted.supplierName} (NIT {extractResult.extracted.supplierNit}
+                    {extractResult.supplierDetails?.checkDigit ? `-${extractResult.supplierDetails.checkDigit}` : ""}) todavía no es proveedor en Contapro.
+                  </span>
+                  {hasPermission("suppliers.manage") && (
+                    <Button size="sm" loading={createSupplierFromInvoiceMutation.isPending} onClick={() => createSupplierFromInvoiceMutation.mutate()}>
+                      Crear proveedor con los datos de la factura
+                    </Button>
+                  )}
+                </div>
+                {createSupplierFromInvoiceMutation.isError && (
+                  <p className="mt-1 text-sm">{(createSupplierFromInvoiceMutation.error as Error).message}</p>
+                )}
+              </Alert>
+            ) : (
+              <Alert tone="warning">No se pudo identificar el proveedor automaticamente -- eligelo a mano abajo.</Alert>
+            )}
           </div>
         )}
       </div>

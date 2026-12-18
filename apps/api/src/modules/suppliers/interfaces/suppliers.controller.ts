@@ -111,7 +111,10 @@ export class SuppliersController {
   extractPurchaseInvoice = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = extractPurchaseInvoiceSchema.parse(req.body);
-      res.json(await this.extractPurchaseInvoiceUseCase.execute({ base64: body.fileBase64, mediaType: body.mediaType }));
+      const company = await this.getCompanyOrThrow();
+      res.json(
+        await this.extractPurchaseInvoiceUseCase.execute({ base64: body.fileBase64, mediaType: body.mediaType }, { companyNit: company.nit ?? undefined })
+      );
     } catch (err) {
       next(err);
     }

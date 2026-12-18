@@ -343,3 +343,23 @@ UTF-8 sin BOM llegaban con tildes danadas y no se reconocian las columnas; ahora
 UTF-8 o Windows-1252. Verificado en vivo con un CSV tipo Siigo (titulos arriba, DV errado detectado,
 cliente omitido, municipios 66001/66170 resueltos). No probado contra un archivo real exportado de
 Siigo: los nombres de columna son por alias, si alguno no se reconoce se ajusta el alias.
+
+## Importar compra desde el XML o ZIP de la DIAN (2026-12-18)
+
+Equivalente a «Importa una Compra o Gasto desde XML o ZIP» de Siigo. El mismo `POST /purchases/extract` acepta,
+además de foto/PDF (leídos con IA), el XML de la factura electrónica del proveedor (`AttachedDocument` o `Invoice`
+suelta) o el ZIP que llega al correo (PDF + XML). Esos se leen **sin IA** con `application/dian-invoice-xml-reader.ts`
+(función pura con specs): NIT y DV, razón social, correo/teléfono/dirección/municipio del proveedor, número, CUFE,
+fecha de emisión y vencimiento, subtotal, impuestos, total y líneas (con IVA por línea y código de barras). Avisa si
+trae impoconsumo (no descontable), descuentos/cargos globales que no cuadran o retenciones informadas, y rechaza con
+mensaje claro notas crédito/débito y ApplicationResponse.
+
+`ExtractPurchaseInvoiceUseCase` además: avisa si la factura está a nombre de otro NIT (compara con `Company.nit`),
+avisa si esa factura de ese proveedor ya está registrada y no anulada (`IPurchaseDuplicateChecker`, implementado por
+`PrismaPurchaseRepository.existsActive`), y usa el vencimiento del XML. En la web, si el proveedor no existe, el botón
+«Crear proveedor con los datos de la factura» lo crea como obligado a facturar. Sigue siendo solo un borrador: la
+compra se registra con `POST /purchases` tras revisar. Probado en vivo con un ZIP de prueba (lectura, creación del
+proveedor, registro y aviso de duplicado al reimportar); no probado todavía con un XML real de un proveedor.
+
+**Pendiente** (lo que Siigo llama «Causación automática DIAN»): traer las facturas recibidas directamente desde la DIAN
+sin que el usuario baje el ZIP, y los eventos RADIAN (acuse de recibo, aceptación).

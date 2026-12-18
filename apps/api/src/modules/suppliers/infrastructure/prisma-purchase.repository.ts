@@ -113,6 +113,14 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
     return toRecord(row);
   }
 
+  /** Ver IPurchaseDuplicateChecker (lectura de facturas): count inyecta companyId via la extension. */
+  async existsActive(supplierId: string, invoiceNumber: string): Promise<boolean> {
+    const count = await prisma.purchase.count({
+      where: { supplierId, status: { not: "CANCELLED" }, invoiceNumber: { equals: invoiceNumber.trim(), mode: "insensitive" } },
+    });
+    return count > 0;
+  }
+
   async findByIdOrThrow(id: string): Promise<PurchaseRecord> {
     const row = await prisma.purchase.findFirst({ where: { id }, include: PURCHASE_INCLUDE });
     if (!row) throw new NotFoundError("Purchase", id);

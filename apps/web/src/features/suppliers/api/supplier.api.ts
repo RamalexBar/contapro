@@ -132,6 +132,19 @@ export interface ExtractedPurchaseInvoice {
   currency: string;
   items: ExtractedInvoiceLine[];
   warnings: string[];
+  cufe?: string | null;
+  dueDate?: string | null;
+  /** "XML" = leida del XML/ZIP DIAN (exacta); "AI" = foto/PDF leida con IA. */
+  source?: "XML" | "AI";
+}
+
+export interface ExtractedSupplierDetails {
+  documentType: "NIT" | "CC" | "CE" | null;
+  checkDigit: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  municipalityCode: string | null;
 }
 
 export interface ExtractedInvoiceLine {
@@ -148,6 +161,8 @@ export interface ExtractPurchaseInvoiceResult {
   matchedSupplier: { id: string; name: string; nit: string } | null;
   suggestedDueDate: string | null;
   lines: Array<ExtractedInvoiceLine & { matchedProduct: { id: string; name: string; sku: string } | null }>;
+  supplierDetails: ExtractedSupplierDetails | null;
+  alreadyRegistered: boolean;
 }
 
 export function extractPurchaseInvoice(fileBase64: string, mediaType: string): Promise<ExtractPurchaseInvoiceResult> {

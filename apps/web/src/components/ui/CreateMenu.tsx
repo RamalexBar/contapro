@@ -55,7 +55,7 @@ const GROUPS: CreateGroup[] = [
   {
     title: "Proveedores",
     items: [
-      { label: "Factura de compra / gasto", hint: "Factura de un proveedor", to: "/purchases", icon: PackagePlus, permissions: ["suppliers.manage"] },
+      { label: "Factura de compra / gasto", hint: "Factura de un proveedor (o importe su XML/ZIP)", to: "/purchases", icon: PackagePlus, permissions: ["suppliers.manage"] },
       { label: "Documento soporte", hint: "Compra a quien no factura: se genera solo al registrar la compra", to: "/purchases", icon: FileSignature, permissions: ["suppliers.manage"] },
       { label: "Gasto", hint: "Arriendo, servicios, papelería…", to: "/expenses?new=1", icon: Receipt, permissions: ["expense.manage"] },
       { label: "Recibo de pago / egreso", hint: "Pago a un proveedor", to: "/suppliers?tab=payable", icon: HandCoins, permissions: ["suppliers.manage"] },

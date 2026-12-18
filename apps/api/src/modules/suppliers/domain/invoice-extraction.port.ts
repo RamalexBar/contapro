@@ -32,6 +32,12 @@ export interface ExtractedPurchaseInvoice {
   /** Cosas que el modelo no pudo leer con confianza o que el usuario deberia revisar a mano
    * antes de confirmar -- nunca bloquea la extraccion, solo informa. */
   warnings: string[];
+  /** CUFE de la factura electronica -- solo cuando se leyo del XML DIAN. */
+  cufe?: string | null;
+  /** Fecha de vencimiento (ISO yyyy-mm-dd) si el documento la trae. */
+  dueDate?: string | null;
+  /** "XML" = leida del XML/ZIP DIAN (datos exactos); "AI" = foto/PDF leida por Claude. */
+  source?: "XML" | "AI";
 }
 
 /**

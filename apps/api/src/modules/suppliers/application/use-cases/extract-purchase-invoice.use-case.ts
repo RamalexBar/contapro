@@ -7,6 +7,18 @@ import type {
   InvoiceFileInput,
 } from "../../domain/invoice-extraction.port";
 import type { IProductRepository } from "../../../inventory/product/domain/product.repository";
+import { readDianInvoiceXml, readDianInvoiceZip, type DianSupplierDetails } from "../dian-invoice-xml-reader";
+
+/** Archivo de factura de compra: foto/PDF (se lee con IA) o XML/ZIP DIAN (se lee exacto, sin IA). */
+export interface PurchaseInvoiceFile {
+  base64: string;
+  mediaType: InvoiceFileInput["mediaType"] | "application/xml" | "application/zip";
+}
+
+/** Dice si ya hay una compra activa (no anulada) de ese proveedor con ese numero de factura. */
+export interface IPurchaseDuplicateChecker {
+  existsActive(supplierId: string, invoiceNumber: string): Promise<boolean>;
+}
 
 export interface MatchedProduct {
   id: string;
@@ -32,6 +44,10 @@ export interface ExtractPurchaseInvoiceResult {
   suggestedDueDate: string | null;
   /** Renglones de la factura con el producto de Contapro sugerido para cada uno. */
   lines: ExtractedInvoiceLineWithMatch[];
+  /** Datos de contacto del proveedor que trae el XML DIAN, para crearlo si todavia no existe. */
+  supplierDetails: DianSupplierDetails | null;
+  /** true si esa factura de ese proveedor ya esta registrada (y no anulada). */
+  alreadyRegistered: boolean;
 }
 
 function normalizeName(value: string): string {
@@ -67,22 +83,48 @@ export class ExtractPurchaseInvoiceUseCase {
   constructor(
     private readonly extractionService: IInvoiceExtractionService,
     private readonly supplierRepo: ISupplierRepository,
-    private readonly productRepo: IProductRepository
+    private readonly productRepo: IProductRepository,
+    private readonly duplicateChecker?: IPurchaseDuplicateChecker
   ) {}
 
-  async execute(file: InvoiceFileInput): Promise<ExtractPurchaseInvoiceResult> {
-    const extracted = await this.extractionService.extract(file);
+  /** companyNit: NIT de la empresa, para avisar si un XML viene a nombre de otro comprador. */
+  async execute(file: PurchaseInvoiceFile, options: { companyNit?: string } = {}): Promise<ExtractPurchaseInvoiceResult> {
+    let extracted: ExtractedPurchaseInvoice;
+    let supplierDetails: DianSupplierDetails | null = null;
+    if (file.mediaType === "application/xml" || file.mediaType === "application/zip") {
+      const bytes = Buffer.from(file.base64, "base64");
+      const read = file.mediaType === "application/zip" ? readDianInvoiceZip(bytes) : readDianInvoiceXml(bytes.toString("utf8"));
+      extracted = read.extracted;
+      supplierDetails = read.supplier;
+      if (read.buyerNit && options.companyNit) {
+        // "900123456-7": lo que va antes del guion es el NIT sin DV, sea cual sea el DV escrito.
+        const ours = [...nitKeys(options.companyNit), options.companyNit.split("-")[0].replace(/[^0-9]/g, "")].filter(Boolean);
+        if (ours.length > 0 && !nitKeys(read.buyerNit).some((k) => ours.includes(k))) {
+          extracted.warnings.unshift(`Esta factura está a nombre del NIT ${read.buyerNit}, no de su empresa. Verifique que sea una compra suya.`);
+        }
+      }
+    } else {
+      extracted = { ...(await this.extractionService.extract({ base64: file.base64, mediaType: file.mediaType })), source: "AI" };
+    }
 
     const matchedSupplier = await this.matchSupplier(extracted);
+    const alreadyRegistered =
+      !!matchedSupplier && !!extracted.invoiceNumber && !!this.duplicateChecker
+        ? await this.duplicateChecker.existsActive(matchedSupplier.id, extracted.invoiceNumber)
+        : false;
+    if (alreadyRegistered) {
+      extracted.warnings.unshift(`La factura ${extracted.invoiceNumber} de ${matchedSupplier!.name} ya está registrada. No la registre dos veces.`);
+    }
 
-    const suggestedDueDate = extracted.issueDate ? addDays(extracted.issueDate, DEFAULT_PAYMENT_TERM_DAYS) : null;
+    const suggestedDueDate =
+      extracted.dueDate ?? (extracted.issueDate ? addDays(extracted.issueDate, DEFAULT_PAYMENT_TERM_DAYS) : null);
 
     const lines: ExtractedInvoiceLineWithMatch[] = [];
     for (const line of extracted.items) {
       lines.push({ ...line, matchedProduct: await this.matchProduct(line) });
     }
 
-    return { extracted, matchedSupplier, suggestedDueDate, lines };
+    return { extracted, matchedSupplier, suggestedDueDate, lines, supplierDetails, alreadyRegistered };
   }
 
   /**

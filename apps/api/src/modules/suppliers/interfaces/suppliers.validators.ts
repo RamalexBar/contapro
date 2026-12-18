@@ -6,9 +6,25 @@ import { withholdingApplicationSchema } from "@erp/shared-types";
 // del body JSON completo (ver express.json({ limit }) en app.ts).
 const MAX_INVOICE_BASE64_LENGTH = 13_000_000;
 
+// Foto/PDF se leen con IA; XML/ZIP de la DIAN se leen exactos, sin IA. Los navegadores en Windows
+// mandan "text/xml" y "application/x-zip-compressed": se normalizan aqui.
+const PURCHASE_INVOICE_MEDIA_TYPES: Record<string, "image/jpeg" | "image/png" | "image/webp" | "application/pdf" | "application/xml" | "application/zip"> = {
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
+  "application/pdf": "application/pdf",
+  "application/xml": "application/xml",
+  "text/xml": "application/xml",
+  "application/zip": "application/zip",
+  "application/x-zip-compressed": "application/zip",
+};
+
 export const extractPurchaseInvoiceSchema = z.object({
   fileBase64: z.string().min(1).max(MAX_INVOICE_BASE64_LENGTH),
-  mediaType: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]),
+  mediaType: z
+    .string()
+    .refine((t) => t in PURCHASE_INVOICE_MEDIA_TYPES, "Suba una foto (JPG/PNG/WEBP), un PDF, o el XML/ZIP de la factura electrónica.")
+    .transform((t) => PURCHASE_INVOICE_MEDIA_TYPES[t]),
 });
 
 export const createSupplierSchema = z.object({

@@ -100,7 +100,7 @@ export const suppliersController = new SuppliersController(
   new ListAccountsPayableUseCase(accountPayableRepo),
   registerSupplierPaymentUseCase,
   cancelPurchaseUseCase,
-  new ExtractPurchaseInvoiceUseCase(invoiceExtractionService, supplierRepo, productRepo),
+  new ExtractPurchaseInvoiceUseCase(invoiceExtractionService, supplierRepo, productRepo, purchaseRepo),
   supplierRepo,
   accountPayableRepo,
   new UpdateSupplierUseCase(supplierRepo, auditService),
