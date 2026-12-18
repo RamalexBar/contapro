@@ -2,6 +2,7 @@ import { useState, type PropsWithChildren } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  BarChart3,
   Banknote,
   BookMarked,
   BookOpen,
@@ -56,58 +57,59 @@ interface NavSection {
 
 /** Agrupado por dominio de negocio -- antes era una sola fila horizontal de 26 links sin agrupar,
  * que desbordaba en pantallas normales. */
+// Orden y nombres como los de Siigo (Inicio, Ventas, Compras y gastos, Productos y servicios, Cajas y
+// bancos, Nomina, Contabilidad, Reportes), para que quien viene de Siigo encuentre todo donde lo busca.
 const NAV_SECTIONS: NavSection[] = [
-  { label: "Principal", items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
+  { label: "Principal", items: [{ to: "/dashboard", label: "Inicio", icon: LayoutDashboard }] },
   {
     label: "Ventas",
     items: [
+      { to: "/manual-invoices", label: "Factura electrónica", icon: FileText, permissions: ["sale.create"] },
       { to: "/pos", label: "Punto de venta", icon: ShoppingCart },
+      { to: "/cash", label: "Caja", icon: Wallet },
       {
         to: "/quotes-notes",
-        label: "Cotizaciones",
+        label: "Cotizaciones y notas",
         icon: FileText,
         permissions: ["quote.create", "creditnote.create", "debitnote.create", "return.create", "sale.read"],
       },
-      { to: "/cash", label: "Caja", icon: Wallet },
-      { to: "/manual-invoices", label: "Factura electrónica", icon: FileText, permissions: ["sale.create"] },
-    ],
-  },
-  { label: "Inventario", items: [{ to: "/products", label: "Inventario", icon: Package }] },
-  {
-    label: "Contabilidad",
-    items: [
-      { to: "/accounting", label: "Contabilidad", icon: FileSpreadsheet, permissions: ["accounting.read"] },
-      { to: "/accounting/journal", label: "Libro Diario", icon: BookOpen, permissions: ["accounting.read"] },
-      { to: "/accounting/banks", label: "Bancos", icon: Landmark, permissions: ["accounting.read"] },
-      { to: "/accounting/exogena", label: "Exógena DIAN", icon: ScrollText, permissions: ["accounting.read"] },
+      { to: "/collections", label: "Cuentas por cobrar", icon: Wallet2, permissions: ["collection.read"] },
+      { to: "/customers", label: "Clientes", icon: UserRound, permissions: ["customer.read"] },
+      { to: "/crm", label: "Seguimiento comercial", icon: Target, permissions: ["opportunity.read"] },
     ],
   },
   {
-    label: "Compras",
+    label: "Compras y gastos",
     items: [
-      { to: "/purchases", label: "Registrar compra", icon: PackagePlus, permissions: ["suppliers.read"] },
+      { to: "/purchases", label: "Compras", icon: PackagePlus, permissions: ["suppliers.read"] },
+      { to: "/expenses", label: "Gastos", icon: Receipt, permissions: ["expense.read"] },
       { to: "/suppliers", label: "Proveedores", icon: Truck, permissions: ["suppliers.read"] },
       { to: "/purchase-orders", label: "Órdenes de compra", icon: FileText, permissions: ["suppliers.read"] },
-      { to: "/expenses", label: "Gastos", icon: Receipt, permissions: ["expense.read"] },
     ],
   },
-  { label: "Cobranza", items: [{ to: "/collections", label: "Cuentas por cobrar", icon: Wallet2, permissions: ["collection.read"] }] },
+  { label: "Productos y servicios", items: [{ to: "/products", label: "Productos e inventario", icon: Package }] },
+  {
+    label: "Cajas y bancos",
+    items: [{ to: "/accounting/banks", label: "Cajas y bancos", icon: Landmark, permissions: ["accounting.read"] }],
+  },
   {
     label: "Nómina",
     items: [
-      { to: "/employees", label: "Empleados", icon: Users, permissions: ["employee.read"] },
       { to: "/payroll", label: "Nómina", icon: Banknote, permissions: ["payroll.read"] },
+      { to: "/employees", label: "Empleados", icon: Users, permissions: ["employee.read"] },
       { to: "/timetracking", label: "Horarios", icon: Clock, permissions: ["timetracking.clock", "timetracking.read"] },
       { to: "/time-off", label: "Vacaciones", icon: CalendarDays, permissions: ["timeoff.request", "timeoff.manage", "timeoff.read"] },
     ],
   },
   {
-    label: "Clientes",
+    label: "Contabilidad",
     items: [
-      { to: "/customers", label: "Clientes", icon: UserRound, permissions: ["customer.read"] },
-      { to: "/crm", label: "Oportunidades", icon: Target, permissions: ["opportunity.read"] },
+      { to: "/accounting", label: "Contabilidad", icon: FileSpreadsheet, permissions: ["accounting.read"] },
+      { to: "/accounting/journal", label: "Libro Diario", icon: BookOpen, permissions: ["accounting.read"] },
+      { to: "/accounting/exogena", label: "Exógena DIAN", icon: ScrollText, permissions: ["accounting.read"] },
     ],
   },
+  { label: "Reportes", items: [{ to: "/reports", label: "Reportes", icon: BarChart3 }] },
   {
     label: "Otros",
     items: [

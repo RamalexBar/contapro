@@ -45,6 +45,7 @@ import { PlatformAdminsPage } from "../features/platform-admin/pages/PlatformAdm
 import { PayrollParametersPage } from "../features/platform-admin/pages/PayrollParametersPage";
 import { PlatformProtectedRoute } from "../features/platform-admin/routes/PlatformProtectedRoute";
 import { ProtectedRoute } from "./ProtectedRoute";
+import { ReportsPage } from "../features/reports/pages/ReportsPage";
 
 export const router = createBrowserRouter([
   {
@@ -80,6 +81,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <POSPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/reports",
+        element: (
+          <ProtectedRoute>
+            <ReportsPage />
           </ProtectedRoute>
         ),
       },

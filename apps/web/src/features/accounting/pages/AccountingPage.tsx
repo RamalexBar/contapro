@@ -1,4 +1,5 @@
 import { AnnualClosingCard, WithholdingReturnReport } from "../components/ClosingAndTaxCards";
+import { useSearchParams } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listAllBranches } from "../../inventory/api/branch.api";
@@ -1001,7 +1002,9 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
 
 function ReportsSection() {
   const canManageReports = useAuthStore((s) => s.hasPermission("accounting.manage"));
-  const [reportTab, setReportTab] = useState<ReportTab>("balance");
+  const [reportParams] = useSearchParams();
+  const reportParam = reportParams.get("report") as ReportTab | null;
+  const [reportTab, setReportTab] = useState<ReportTab>(reportParam && reportParam in REPORT_TAB_LABELS ? reportParam : "balance");
   const [asOf, setAsOf] = useState(todayStr());
   const [from, setFrom] = useState(monthAgoStr());
   const [to, setTo] = useState(todayStr());
@@ -1375,7 +1378,10 @@ const SECTIONS: { value: Section; label: string }[] = [
 ];
 
 export function AccountingPage() {
-  const [section, setSection] = useState<Section>("accounts");
+  // ?section=reports&report=income abre directo un informe (enlaces desde la pagina Reportes).
+  const [params] = useSearchParams();
+  const sectionParam = params.get("section") as Section | null;
+  const [section, setSection] = useState<Section>(sectionParam && SECTIONS.some((s) => s.value === sectionParam) ? sectionParam : "accounts");
   // Antes esta pagina completa (crear cuentas, comprobantes, cerrar periodos, retenciones, centros
   // de costo) no revisaba ningun permiso en el frontend -- cualquier rol logueado veia todos los
   // botones activos y solo se enteraba de que no tenia permiso al recibir un 403 del backend,

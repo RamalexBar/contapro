@@ -757,8 +757,12 @@ function ReturnSection() {
 
 type QuotesTab = "quotes" | "credit" | "debit" | "returns";
 
+const QUOTES_TABS: QuotesTab[] = ["quotes", "credit", "debit", "returns"];
+
 export function QuotesAndNotesPage() {
-  const [tab, setTab] = useState<QuotesTab>("quotes");
+  const [params] = useSearchParams();
+  const tabParam = params.get("tab") as QuotesTab | null;
+  const [tab, setTab] = useState<QuotesTab>(tabParam && QUOTES_TABS.includes(tabParam) ? tabParam : "quotes");
   return (
     <AppLayout>
       <h1 className="mb-3 text-lg font-semibold text-slate-900">Cotizaciones, notas y devoluciones</h1>

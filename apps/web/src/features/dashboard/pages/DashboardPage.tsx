@@ -14,7 +14,7 @@ export function DashboardPage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Dashboard</h1>
+      <h1 className="mb-4 text-lg font-semibold text-slate-900">Inicio</h1>
       <TimeOffNotices showPending />
       <QuickActions />
       {isLoading && <Spinner />}

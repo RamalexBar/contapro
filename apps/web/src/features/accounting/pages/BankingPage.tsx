@@ -110,19 +110,18 @@ function BankAccountsSection({ canManage, onOpenAccount }: { canManage: boolean;
   const error = createMutation.error ?? linkMutation.error ?? primaryMutation.error;
 
   const accounts = data?.data ?? [];
-  const totalBalance = accounts.reduce((sum, a) => sum + (ledgerBalance(a.ledgerAccountId) ?? 0), 0);
+  // Como "Cajas y bancos" de Siigo: saldo en libros de cada cuenta de caja (1105), bancos (1110) y
+  // cuentas de ahorro (1120) con saldo, este o no registrada como cuenta bancaria en Contapro.
+  const cashRows = (balances?.accounts ?? [])
+    .filter((r) => /^(1105|1110|1120)/.test(r.code) && Math.abs(r.closing) >= 0.01)
+    .sort((a, b) => a.code.localeCompare(b.code));
+  const cashTotal = cashRows.reduce((sum, r) => sum + r.closing, 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Cuentas bancarias"
-        subtitle={
-          accounts.length === 0 || !balances
-            ? undefined
-            : accounts.some((a) => a.ledgerAccountId)
-              ? `Saldo contable total ${formatCOP(totalBalance)} en ${accounts.filter((a) => a.ledgerAccountId).length} ${accounts.filter((a) => a.ledgerAccountId).length === 1 ? "cuenta con subcuenta propia" : "cuentas con subcuenta propia"}`
-              : "Ningún banco tiene subcuenta contable propia todavía: amárrelos para ver el saldo de cada uno."
-        }
+        title="Cajas y bancos"
+        subtitle={balances ? `Total en caja y bancos según la contabilidad: ${formatCOP(cashTotal)}` : undefined}
         actions={
           canManage && (
             <Button onClick={() => setShowForm((v) => !v)}>
@@ -182,11 +181,47 @@ function BankAccountsSection({ canManage, onOpenAccount }: { canManage: boolean;
 
       {error && <Alert tone="danger">{(error as Error).message}</Alert>}
 
+      {loadingBalances ? (
+        <Spinner />
+      ) : (
+        cashRows.length > 0 && (
+          <Card noPadding>
+            <Table>
+              <TableHead>
+                <tr>
+                  <Th>Código cuenta contable</Th>
+                  <Th>Caja / cuenta bancaria</Th>
+                  <Th className="text-right">Saldo</Th>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {cashRows.map((r) => (
+                  <TableRow key={r.accountId}>
+                    <Td className="font-mono text-slate-600">{r.code}</Td>
+                    <Td className="text-slate-900">{r.name}</Td>
+                    <Td className={`text-right font-medium tabular-nums ${r.closing < 0 ? "text-danger-700" : "text-slate-900"}`}>{formatCOP(r.closing)}</Td>
+                  </TableRow>
+                ))}
+                <TableRow>
+                  <Td />
+                  <Td className="font-semibold text-slate-900">Total general</Td>
+                  <Td className="text-right font-semibold tabular-nums text-slate-900">{formatCOP(cashTotal)}</Td>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </Card>
+        )
+      )}
+
+      <h2 className="text-sm font-semibold text-slate-700">Cuentas bancarias registradas</h2>
       {isLoading ? (
         <Spinner />
       ) : accounts.length === 0 ? (
         <Card>
           <EmptyState title="No hay cuentas bancarias registradas" />
+          <p className="mt-2 text-center text-xs text-slate-600">
+            Registre cada banco para elegirlo al cobrar y pagar, ver sus movimientos y conciliarlo con el extracto.
+          </p>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -923,13 +958,13 @@ export function BankingPage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-3 text-lg font-semibold text-slate-900">Bancos</h1>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Cajas y bancos</h1>
       <ModuleTabs
-        label="Bancos"
+        label="Cajas y bancos"
         value={section}
         onChange={setSection}
         tabs={[
-          { value: "accounts", label: "Cuentas bancarias" },
+          { value: "accounts", label: "Cajas y bancos" },
           { value: "transactions", label: "Movimientos" },
           { value: "reconciliations", label: "Conciliaciones" },
         ]}

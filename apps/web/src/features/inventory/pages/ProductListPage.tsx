@@ -741,7 +741,9 @@ const SECTION_LABELS: Record<Section, string> = {
 const COST_SECTIONS = new Set<Section>(["valuation", "profitability"]);
 
 export function ProductListPage() {
-  const [section, setSection] = useState<Section>("products");
+  const [params] = useSearchParams();
+  const tabParam = params.get("tab") as Section | null;
+  const [section, setSection] = useState<Section>(tabParam && tabParam in SECTION_LABELS ? tabParam : "products");
   const canSeeCosts = useAuthStore((s) => s.hasPermission("accounting.read"));
   const sections = (Object.keys(SECTION_LABELS) as Section[]).filter((s) => canSeeCosts || !COST_SECTIONS.has(s));
 

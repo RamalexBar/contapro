@@ -1344,8 +1344,13 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
 
 type Section = "suppliers" | "purchases" | "payable";
 
+const SUPPLIER_SECTIONS: Section[] = ["suppliers", "purchases", "payable"];
+
 export function SuppliersPage({ initialSection = "suppliers" }: { initialSection?: Section }) {
-  const [section, setSection] = useState<Section>(initialSection);
+  // ?tab=purchases|payable abre esa pestana (enlaces desde Reportes y "+ Crear").
+  const [params] = useSearchParams();
+  const tabParam = params.get("tab") as Section | null;
+  const [section, setSection] = useState<Section>(tabParam && SUPPLIER_SECTIONS.includes(tabParam) ? tabParam : initialSection);
   const { data: suppliers } = useQuery({ queryKey: ["suppliers"], queryFn: () => listSuppliers() });
 
   return (
