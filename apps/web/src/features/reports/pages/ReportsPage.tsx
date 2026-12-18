@@ -27,6 +27,10 @@ const GROUPS: ReportGroup[] = [
   {
     title: "Ventas",
     reports: [
+      { label: "Ventas por cliente", hint: "Cuánto le vendió a cada cliente, con su NIT", to: "/reports/sales?by=customer", permissions: ["sale.read"] },
+      { label: "Ventas por producto", hint: "Qué productos y servicios se vendieron más", to: "/reports/sales?by=product", permissions: ["sale.read"] },
+      { label: "Ventas por vendedor", hint: "Ventas de cada usuario que facturó", to: "/reports/sales?by=seller", permissions: ["sale.read"] },
+      { label: "Comparativo de ventas por mes", hint: "Mes a mes, con su participación", to: "/reports/sales?by=month", permissions: ["sale.read"] },
       { label: "Facturas electrónicas emitidas", hint: "Por cliente, estado DIAN y fecha, con Excel", to: "/manual-invoices", permissions: ["sale.read", "sale.create"] },
       { label: "Cotizaciones", hint: "Por cliente y estado", to: "/quotes-notes", permissions: ["sale.read", "quote.create"] },
       { label: "Notas crédito", hint: "Anulaciones, descuentos y devoluciones", to: "/quotes-notes?tab=credit", permissions: ["sale.read", "creditnote.create"] },

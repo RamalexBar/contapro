@@ -932,3 +932,6 @@ cuando se implemente, mismo criterio que la lista de arriba:
     ZIP, foto o PDF)»: el XML o ZIP del proveedor se lee exacto y sin IA (NIT, CUFE, fechas, totales, líneas), avisa
     duplicados y facturas a nombre de otro NIT, y crea el proveedor con los datos de la factura si no existe. Falta
     la descarga automática desde la DIAN y los eventos RADIAN. Ver `modules/suppliers/README.md`.
+62. ~~Informes de ventas por cliente, producto, vendedor y comparativo por mes~~ — 2026-12-18. Reportes → Ventas
+    (`GET /reports/sales`, permiso `sale.read`): junta punto de venta y facturas electrónicas aceptadas, resta
+    devoluciones, notas crédito y anulaciones en su fecha, con Excel. Ver `modules/sales-report/README.md`.
