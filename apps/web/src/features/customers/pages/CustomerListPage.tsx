@@ -12,9 +12,13 @@ import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../componen
 import { Badge } from "../../../components/ui/Badge";
 import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
-import { EmptyState } from "../../../components/ui/EmptyState";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { Download, Plus } from "lucide-react";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
+import { ThirdPartyStatementDrawer } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
-import { createCustomer, listCustomers, updateCustomerPriceList } from "../api/customer.api";
+import { createCustomer, listCustomers, updateCustomerPriceList, type CustomerRecord } from "../api/customer.api";
 import { listPriceLists } from "../../inventory/api/price-list.api";
 import { parseEmailList } from "../../../lib/email-list";
 
@@ -45,8 +49,16 @@ export function CustomerListPage() {
   const queryClient = useQueryClient();
   const canManage = useAuthStore((s) => s.hasPermission("customer.manage"));
 
+  // Se trae la lista completa una vez y se filtra en el navegador (antes se pedia al servidor en
+  // cada tecla): asi el buscador, los filtros y el Excel trabajan sobre lo mismo.
+  const { data, isLoading } = useQuery({ queryKey: ["customers", ""], queryFn: () => listCustomers() });
   const [search, setSearch] = useState("");
-  const { data, isLoading } = useQuery({ queryKey: ["customers", search], queryFn: () => listCustomers(search) });
+  const [showForm, setShowForm] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [onlyWithBalance, setOnlyWithBalance] = useState(false);
+  const [onlyWithoutMunicipality, setOnlyWithoutMunicipality] = useState(false);
+  const [statementFor, setStatementFor] = useState<CustomerRecord | null>(null);
 
   const { data: priceLists } = useQuery({ queryKey: ["price-lists"], queryFn: listPriceLists });
   const activePriceLists = priceLists?.data.filter((pl) => pl.isActive) ?? [];
@@ -71,6 +83,7 @@ export function CustomerListPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["customers"] });
       setForm(EMPTY_FORM);
+      setShowForm(false);
     },
   });
 
@@ -80,12 +93,69 @@ export function CustomerListPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customers"] }),
   });
 
+  const all = data?.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filtered = all.filter((c) => {
+    if (term) {
+      const haystack = `${c.name} ${c.documentNumber} ${c.email ?? ""}`.toLowerCase();
+      if (!haystack.includes(term)) return false;
+    }
+    if (statusFilter === "active" && !c.isActive) return false;
+    if (statusFilter === "inactive" && c.isActive) return false;
+    if (onlyWithBalance && c.currentBalance <= 0) return false;
+    if (onlyWithoutMunicipality && c.municipalityCode) return false;
+    return true;
+  });
+  const priceListName = (id: string | null) => activePriceLists.find((pl) => pl.id === id)?.name ?? "Precio base";
+  const activeFilters: ActiveFilter[] = [];
+  if (statusFilter !== "all") {
+    activeFilters.push({ label: statusFilter === "active" ? "Estado: Activos" : "Estado: Inactivos", onRemove: () => setStatusFilter("all") });
+  }
+  if (onlyWithBalance) activeFilters.push({ label: "Con saldo por cobrar", onRemove: () => setOnlyWithBalance(false) });
+  if (onlyWithoutMunicipality) activeFilters.push({ label: "Sin municipio", onRemove: () => setOnlyWithoutMunicipality(false) });
+
+  function exportCustomers() {
+    const rows: unknown[][] = [
+      ["Tipo doc.", "Documento", "Nombre", "Correo", "Otros correos", "Municipio (DANE)", "Cupo de crédito", "Saldo actual", "Lista de precios", "Estado"],
+      ...filtered.map((c) => [
+        c.documentType,
+        c.documentNumber,
+        c.name,
+        c.email ?? "",
+        c.additionalEmails.join(", "),
+        c.municipalityCode ?? "",
+        c.creditLimit,
+        c.currentBalance,
+        priceListName(c.priceListId),
+        c.isActive ? "Activo" : "Inactivo",
+      ]),
+    ];
+    return downloadWorkbook("clientes.xlsx", "Clientes", rows, [9, 14, 38, 28, 30, 14, 14, 14, 18, 9]);
+  }
+
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Clientes</h1>
+      <PageHeader
+        title="Clientes"
+        subtitle={`${all.length} clientes · ${all.filter((c) => c.currentBalance > 0).length} con saldo por cobrar`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void exportCustomers()} disabled={filtered.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            {canManage && (
+              <Button onClick={() => setShowForm((v) => !v)}>
+                <Plus size={16} aria-hidden="true" />
+                Nuevo cliente
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {canManage && (
-        <Card title="Nuevo cliente" className="mb-6">
+      {canManage && showForm && (
+        <Card title="Nuevo cliente" className="mb-6" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
           <form
             className="grid grid-cols-2 gap-3 sm:grid-cols-4"
             onSubmit={(e) => {
@@ -196,43 +266,82 @@ export function CustomerListPage() {
       )}
 
       <Card noPadding>
-        <div className="border-b border-slate-200 p-4">
-          <Input placeholder="Buscar por nombre o documento..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Buscar por nombre, documento o correo…"
+          activeFilters={activeFilters}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          filters={
+            <>
+              <label className="text-xs font-medium text-slate-700">
+                Estado
+                <Select className="mt-1" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+                  <option value="all">Todos</option>
+                  <option value="active">Activos</option>
+                  <option value="inactive">Inactivos</option>
+                </Select>
+              </label>
+              <label className="flex h-10 items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={onlyWithBalance} onChange={(e) => setOnlyWithBalance(e.target.checked)} />
+                Solo con saldo por cobrar
+              </label>
+              <label className="flex h-10 items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={onlyWithoutMunicipality} onChange={(e) => setOnlyWithoutMunicipality(e.target.checked)} />
+                Solo sin municipio asignado
+              </label>
+            </>
+          }
+        />
         {isLoading ? (
           <Spinner />
-        ) : data?.data.length === 0 ? (
-          <EmptyState title="No hay clientes." />
+        ) : filtered.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-slate-600">
+            {all.length === 0 ? "Todavía no hay clientes." : "Ningún cliente coincide con la búsqueda."}
+          </p>
         ) : (
           <Table>
             <TableHead>
               <tr>
                 <Th>Documento</Th>
-                <Th>Nombre</Th>
-                <Th>Cupo de credito</Th>
-                <Th>Saldo actual</Th>
+                <Th>Cliente</Th>
+                <Th>Municipio</Th>
+                <Th className="text-right">Cupo de crédito</Th>
+                <Th className="text-right">Saldo actual</Th>
                 <Th>Lista de precios</Th>
                 <Th>Estado</Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
-              {data?.data.map((c) => (
+              {filtered.map((c) => (
                 <TableRow key={c.id}>
-                  <Td>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">
                     {c.documentType} {c.documentNumber}
                   </Td>
                   <Td>
-                    {c.name}
+                    <div className="font-medium text-slate-900">{c.name}</div>
                     {(c.email || c.additionalEmails.length > 0) && (
-                      <span className="block text-xs text-slate-500">{[c.email, ...c.additionalEmails].filter(Boolean).join(", ")}</span>
+                      <div className="text-xs text-slate-600">{[c.email, ...c.additionalEmails].filter(Boolean).join(", ")}</div>
                     )}
                   </Td>
-                  <Td>{formatCOP(c.creditLimit)}</Td>
-                  <Td>{formatCOP(c.currentBalance)}</Td>
+                  <Td>
+                    {c.municipalityCode ?? (c.documentType === "NIT" ? <Badge tone="warning">Sin asignar</Badge> : <span className="text-slate-400">—</span>)}
+                  </Td>
+                  <Td className="text-right tabular-nums">{c.creditLimit > 0 ? formatCOP(c.creditLimit) : <span className="text-slate-400">—</span>}</Td>
+                  <Td
+                    className={`text-right tabular-nums ${
+                      c.creditLimit > 0 && c.currentBalance > c.creditLimit ? "font-semibold text-danger-700" : c.currentBalance > 0 ? "font-medium text-slate-900" : ""
+                    }`}
+                    title={c.creditLimit > 0 && c.currentBalance > c.creditLimit ? "Supera el cupo de crédito" : undefined}
+                  >
+                    {formatCOP(c.currentBalance)}
+                  </Td>
                   <Td>
                     {canManage ? (
                       <Select
-                        className="text-xs"
+                        className="min-w-[140px] text-xs"
                         value={c.priceListId ?? ""}
                         disabled={priceListMutation.isPending}
                         onChange={(e) => priceListMutation.mutate({ id: c.id, priceListId: e.target.value || null })}
@@ -245,18 +354,28 @@ export function CustomerListPage() {
                         ))}
                       </Select>
                     ) : (
-                      activePriceLists.find((pl) => pl.id === c.priceListId)?.name ?? "Precio base"
+                      priceListName(c.priceListId)
                     )}
                   </Td>
                   <Td>
                     <Badge tone={c.isActive ? "success" : "neutral"}>{c.isActive ? "Activo" : "Inactivo"}</Badge>
+                  </Td>
+                  <Td className="text-right">
+                    <Button size="sm" variant="ghost" className="whitespace-nowrap !bg-brand-50 !text-brand-700 hover:!bg-brand-100" onClick={() => setStatementFor(c)}>
+                      Estado de cuenta
+                    </Button>
                   </Td>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
+        {!isLoading && all.length > 0 && <ListFooter shown={filtered.length} total={all.length} noun="clientes" />}
       </Card>
+      <ThirdPartyStatementDrawer
+        party={statementFor && { name: statementFor.name, documentType: statementFor.documentType, document: statementFor.documentNumber }}
+        onClose={() => setStatementFor(null)}
+      />
     </AppLayout>
   );
 }

@@ -20,7 +20,7 @@ import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
 import { Download, Plus, ScanLine, Upload } from "lucide-react";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
-import { SupplierStatementDrawer } from "../components/SupplierStatementDrawer";
+import { ThirdPartyStatementDrawer } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
 import { listExpenseCategories } from "../../expenses/api/expense.api";
@@ -393,7 +393,7 @@ function SuppliersSection() {
                   <Td>{s.municipalityCode ?? <Badge tone="warning">Sin asignar</Badge>}</Td>
                   <Td className="text-right">
                     <div className="flex justify-end gap-1.5">
-                      <Button size="sm" variant="ghost" className="!bg-brand-50 !text-brand-700 hover:!bg-brand-100" onClick={() => setStatementFor(s)}>
+                      <Button size="sm" variant="ghost" className="whitespace-nowrap !bg-brand-50 !text-brand-700 hover:!bg-brand-100" onClick={() => setStatementFor(s)}>
                         Estado de cuenta
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => startEdit(s)}>
@@ -408,7 +408,10 @@ function SuppliersSection() {
         )}
         {!isLoading && all.length > 0 && <ListFooter shown={filtered.length} total={all.length} noun="proveedores" />}
       </Card>
-      <SupplierStatementDrawer supplier={statementFor} onClose={() => setStatementFor(null)} />
+      <ThirdPartyStatementDrawer
+        party={statementFor && { name: statementFor.name, documentType: statementFor.documentType, document: statementFor.nit }}
+        onClose={() => setStatementFor(null)}
+      />
     </div>
   );
 }
