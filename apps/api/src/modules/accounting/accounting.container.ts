@@ -96,6 +96,8 @@ const auditService = new AuditService(new PrismaAuditLogRepository());
 const thirdPartyResolver = new PrismaThirdPartyResolver();
 const statementExtractionService = new ClaudeStatementExtractionService();
 const reports = new AccountingReportsService(journalRepo, accountRepo, cashSessionRepo, bankTransactionRepo, thirdPartyResolver);
+/** Lo usa el dashboard (utilidad del mes = estado de resultados), sin duplicar el calculo. */
+export const accountingReportsService = reports;
 
 export const vatSummaryController = new VatSummaryController(new GetVatSummaryUseCase(journalRepo, accountRepo, new PrismaVatActivityReader()));
 

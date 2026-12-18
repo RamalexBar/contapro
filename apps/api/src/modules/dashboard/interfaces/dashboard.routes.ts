@@ -3,8 +3,9 @@ import { tenantContextMiddleware } from "../../../shared/middlewares/tenant-cont
 import { requirePermission } from "../../../shared/middlewares/require-permission.middleware";
 import { GetDashboardMetricsUseCase } from "../application/use-cases/get-dashboard-metrics.use-case";
 import { DashboardController } from "./dashboard.controller";
+import { accountingReportsService } from "../../accounting/accounting.container";
 
-const dashboardController = new DashboardController(new GetDashboardMetricsUseCase());
+const dashboardController = new DashboardController(new GetDashboardMetricsUseCase(accountingReportsService));
 
 export const dashboardRouter = Router();
 dashboardRouter.use(tenantContextMiddleware);

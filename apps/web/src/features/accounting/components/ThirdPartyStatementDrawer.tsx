@@ -54,7 +54,7 @@ export function ThirdPartyStatementDrawer({ party, onClose }: { party: Statement
       open={!!party}
       onClose={onClose}
       title={party ? `Estado de cuenta — ${party.name}` : ""}
-      subtitle={party ? `${party.documentType} ${party.document} · todas las cuentas movidas hasta ${to}` : undefined}
+      subtitle={party ? `${[party.documentType, party.document].filter(Boolean).join(" ")} · todas las cuentas movidas hasta ${to}` : undefined}
     >
       {isLoading && <Spinner />}
       {error && <Alert tone="danger">{(error as Error).message}</Alert>}

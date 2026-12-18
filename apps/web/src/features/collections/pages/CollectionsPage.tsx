@@ -17,6 +17,8 @@ import { Download } from "lucide-react";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { ThirdPartyStatementDrawer, type StatementParty } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { listCustomers } from "../../customers/api/customer.api";
+import { useAuthStore } from "../../auth/hooks/useAuthStore";
+import { LedgerReceivablesCard } from "../components/LedgerReceivablesCard";
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
 import {
   createReceivableCheckout,
@@ -105,6 +107,7 @@ export function CollectionsPage() {
   const [statusFilter, setStatusFilter] = useState<"open" | "overdue" | "PAID" | "all">("open");
   const [agingFilter, setAgingFilter] = useState<AgingKey | null>(null);
   const [statementFor, setStatementFor] = useState<StatementParty | null>(null);
+  const canReadAccounting = useAuthStore((s) => s.hasPermission("accounting.read"));
 
   const customerOf = (id: string) => customers?.data.find((c) => c.id === id);
   function customerName(id: string): string {
@@ -354,6 +357,12 @@ export function CollectionsPage() {
         )}
         {!isLoading && all.length > 0 && <ListFooter shown={filtered.length} total={all.length} noun="cuentas por cobrar" />}
       </Card>
+      {canReadAccounting && !isLoading && (
+        <LedgerReceivablesCard
+          openReceivables={open.map((ar) => ({ document: (customerOf(ar.customerId)?.documentNumber ?? "").replace(/\D/g, ""), balance: ar.balance }))}
+          onStatement={setStatementFor}
+        />
+      )}
       <ThirdPartyStatementDrawer party={statementFor} onClose={() => setStatementFor(null)} />
 
       <PaymentHistoryCard

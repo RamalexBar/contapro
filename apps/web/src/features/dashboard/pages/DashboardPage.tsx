@@ -33,16 +33,16 @@ export function DashboardPage() {
           <StatCard
             label="Ventas de hoy"
             value={formatCOP(data.salesToday.total)}
-            hint={`${data.salesToday.count} ventas`}
+            hint={`${data.salesToday.count} ventas y facturas`}
             icon={DollarSign}
           />
           <StatCard
             label="Ventas del mes"
             value={formatCOP(data.salesMonth.total)}
-            hint={`${data.salesMonth.count} ventas`}
+            hint={`${data.salesMonth.count} ventas y facturas`}
             icon={TrendingUp}
           />
-          <StatCard label="Utilidad estimada del mes" value={formatCOP(data.estimatedProfitMonth)} icon={Banknote} />
+          <StatCard label="Utilidad del mes" value={formatCOP(data.estimatedProfitMonth)} hint="Ingresos menos costos y gastos, según la contabilidad" icon={Banknote} />
           <StatCard
             label="Caja activa"
             value={data.activeCashSession ? formatCOP(data.activeCashSession.openingAmount) : "Sin abrir"}
@@ -50,9 +50,9 @@ export function DashboardPage() {
             icon={Wallet}
           />
           <StatCard label="Productos agotados" value={data.outOfStockCount} icon={PackageX} />
-          <StatCard label="Facturas pendientes" value={data.pendingInvoices} icon={ReceiptText} />
+          <StatCard label="Facturas por cobrar" value={data.pendingInvoices} hint="Ventas a crédito y facturas con saldo" icon={ReceiptText} />
           <StatCard label="Clientes nuevos (mes)" value={data.newCustomersMonth} icon={UserPlus} />
-          <StatCard label="Productos mas vendidos" value={data.topProducts[0]?.name ?? "-"} />
+          <StatCard label="Producto más vendido" value={data.topProducts[0]?.name ?? "-"} />
         </div>
       )}
     </AppLayout>

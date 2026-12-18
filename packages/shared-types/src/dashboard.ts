@@ -7,6 +7,7 @@ export interface DashboardMetrics {
     total: number;
     count: number;
   };
+  /** Utilidad del mes segun la contabilidad (ingresos - costos y gastos), de toda la empresa. */
   estimatedProfitMonth: number;
   activeCashSession: {
     id: string;

@@ -20,15 +20,49 @@ function startOfMonth(): Date {
  * (sin repositorio por modulo) porque cruza varios dominios de negocio; es un modelo de
  * lectura (reporting), no una operacion transaccional de un modulo especifico.
  */
+/** Puerto minimo hacia Contabilidad: el estado de resultados (AccountingReportsService). */
+export interface IncomeStatementReader {
+  getIncomeStatement(from: Date, to: Date): Promise<{ netIncome: number }>;
+}
+
+/** Suma de facturas electronicas (modulo Factura electronica) validas en un rango: aceptadas por la
+ * DIAN y sin nota credito de anulacion. Las ventas del POS van aparte (Sale). */
+async function manualInvoiceTotals(branchId: string | undefined, from: Date): Promise<{ total: number; count: number }> {
+  const rows = await prisma.manualInvoice.findMany({
+    where: { branchId, issueDate: { gte: from }, electronicInvoice: { status: "ACCEPTED" } },
+    select: { id: true, total: true },
+  });
+  if (rows.length === 0) return { total: 0, count: 0 };
+  const voided = await prisma.creditNote.findMany({
+    where: { manualInvoiceId: { in: rows.map((r) => r.id) } },
+    select: { manualInvoiceId: true },
+  });
+  const voidedIds = new Set(voided.map((v) => v.manualInvoiceId));
+  const valid = rows.filter((r) => !voidedIds.has(r.id));
+  return { total: valid.reduce((sum, r) => sum + Number(r.total), 0), count: valid.length };
+}
+
 export class GetDashboardMetricsUseCase {
+  constructor(private readonly incomeStatement: IncomeStatementReader) {}
+
   async execute(): Promise<DashboardMetrics> {
     const ctx = getTenantContext();
     const branchId = ctx.branchId ?? undefined;
     const todayStart = startOfToday();
     const monthStart = startOfMonth();
 
-    const [salesToday, salesMonth, saleItemsMonth, cogsMonth, activeCashSession, outOfStockCount, pendingInvoices, newCustomersMonth] =
-      await Promise.all([
+    const [
+      salesToday,
+      salesMonth,
+      saleItemsMonth,
+      activeCashSession,
+      outOfStockCount,
+      pendingInvoices,
+      newCustomersMonth,
+      invoicesToday,
+      invoicesMonth,
+      incomeStatementMonth,
+    ] = await Promise.all([
         prisma.sale.aggregate({
           where: { branchId, status: "COMPLETED", createdAt: { gte: todayStart } },
           _sum: { total: true },
@@ -41,11 +75,7 @@ export class GetDashboardMetricsUseCase {
         }),
         prisma.saleItem.findMany({
           where: { sale: { branchId, status: "COMPLETED", createdAt: { gte: monthStart } } },
-          select: { productId: true, quantity: true, total: true, taxAmount: true, costTotal: true },
-        }),
-        prisma.stockMovement.aggregate({
-          where: { branchId, type: "SALE_OUT", createdAt: { gte: monthStart } },
-          _sum: { quantity: true },
+          select: { productId: true, quantity: true, total: true },
         }),
         branchId
           ? prisma.cashSession.findFirst({
@@ -55,25 +85,24 @@ export class GetDashboardMetricsUseCase {
             })
           : Promise.resolve(null),
         prisma.productBranchStock.count({ where: { branchId, quantity: { lte: 0 } } }),
-        prisma.sale.count({ where: { branchId, status: "COMPLETED", paymentStatus: { in: ["PENDING", "PARTIAL", "CREDIT"] } } }),
+        // Facturas por cobrar: cuentas por cobrar abiertas (ventas a credito y facturas electronicas con saldo).
+        prisma.accountReceivable.count({ where: { status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } } }),
         prisma.customer.count({ where: { createdAt: { gte: monthStart } } }),
+        manualInvoiceTotals(branchId, todayStart),
+        manualInvoiceTotals(branchId, monthStart),
+        // Utilidad del mes: la del estado de resultados de toda la empresa (incluye facturas
+        // electronicas, compras, gastos y nomina, que no siempre llevan sucursal), no solo el POS.
+        this.incomeStatement.getIncomeStatement(monthStart, new Date()),
       ]);
 
-    // Utilidad del mes = ventas sin IVA - costo real PEPS de cada linea (SaleItem.costTotal, fijado al completar la
-    // venta). Solo si una linea no lo tuviera se estima con el costo actual del producto.
-    void cogsMonth;
+    // Productos mas vendidos del mes (POS). La utilidad sale de la contabilidad (arriba).
     const productIds = [...new Set(saleItemsMonth.map((i) => i.productId))];
     const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
-    const costByProduct = new Map(products.map((p) => [p.id, Number(p.currentCost)]));
 
-    let revenueMonth = 0;
-    let cogsEstimate = 0;
     const topProductsMap = new Map<string, { quantitySold: number; total: number }>();
     for (const item of saleItemsMonth) {
       const qty = Number(item.quantity);
       const total = Number(item.total);
-      revenueMonth += total - Number(item.taxAmount);
-      cogsEstimate += item.costTotal !== null ? Number(item.costTotal) : (costByProduct.get(item.productId) ?? 0) * qty;
       const current = topProductsMap.get(item.productId) ?? { quantitySold: 0, total: 0 };
       current.quantitySold += qty;
       current.total += total;
@@ -93,9 +122,9 @@ export class GetDashboardMetricsUseCase {
       : null;
 
     return {
-      salesToday: { total: Number(salesToday._sum.total ?? 0), count: salesToday._count },
-      salesMonth: { total: Number(salesMonth._sum.total ?? 0), count: salesMonth._count },
-      estimatedProfitMonth: Math.round((revenueMonth - cogsEstimate) * 100) / 100,
+      salesToday: { total: Number(salesToday._sum.total ?? 0) + invoicesToday.total, count: salesToday._count + invoicesToday.count },
+      salesMonth: { total: Number(salesMonth._sum.total ?? 0) + invoicesMonth.total, count: salesMonth._count + invoicesMonth.count },
+      estimatedProfitMonth: incomeStatementMonth.netIncome,
       activeCashSession: activeCashSession
         ? {
             id: activeCashSession.id,

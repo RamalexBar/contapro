@@ -366,7 +366,7 @@ function ProductsSection() {
                       <Input
                         placeholder="Sin ubicación"
                         aria-label={`Ubicación de ${p.name}`}
-                        className="w-40"
+                        className="w-40 min-w-[10rem]"
                         maxLength={60}
                         defaultValue={p.location ?? ""}
                         key={p.location}
@@ -404,7 +404,7 @@ function ProductsSection() {
                     {canUpdate ? (
                       <Select
                         aria-label={`Categoría de ${p.name}`}
-                        className="w-40"
+                        className="w-40 min-w-[10rem]"
                         defaultValue={p.categoryId ?? ""}
                         key={p.categoryId}
                         onChange={(e) => categoryBrandMutation.mutate({ id: p.id, categoryId: e.target.value || null })}
@@ -423,7 +423,7 @@ function ProductsSection() {
                     {canUpdate ? (
                       <Select
                         aria-label={`Marca de ${p.name}`}
-                        className="w-40"
+                        className="w-40 min-w-[10rem]"
                         defaultValue={p.brandId ?? ""}
                         key={p.brandId}
                         onChange={(e) => categoryBrandMutation.mutate({ id: p.id, brandId: e.target.value || null })}

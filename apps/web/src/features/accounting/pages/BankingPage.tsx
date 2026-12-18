@@ -116,7 +116,13 @@ function BankAccountsSection({ canManage, onOpenAccount }: { canManage: boolean;
     <div className="space-y-6">
       <PageHeader
         title="Cuentas bancarias"
-        subtitle={accounts.length > 0 && balances ? `Saldo contable total ${formatCOP(totalBalance)} en ${accounts.length} ${accounts.length === 1 ? "cuenta" : "cuentas"}` : undefined}
+        subtitle={
+          accounts.length === 0 || !balances
+            ? undefined
+            : accounts.some((a) => a.ledgerAccountId)
+              ? `Saldo contable total ${formatCOP(totalBalance)} en ${accounts.filter((a) => a.ledgerAccountId).length} ${accounts.filter((a) => a.ledgerAccountId).length === 1 ? "cuenta con subcuenta propia" : "cuentas con subcuenta propia"}`
+              : "Ningún banco tiene subcuenta contable propia todavía: amárrelos para ver el saldo de cada uno."
+        }
         actions={
           canManage && (
             <Button onClick={() => setShowForm((v) => !v)}>
