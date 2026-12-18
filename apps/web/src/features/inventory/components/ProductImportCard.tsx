@@ -25,9 +25,9 @@ import {
  * crea nada) -> si no hay errores, "Importar". La API rechaza el lote completo si alguna fila
  * tiene error, asi que nunca queda medio catalogo cargado.
  */
-export function ProductImportCard() {
+export function ProductImportCard({ defaultOpen = false, onClose }: { defaultOpen?: boolean; onClose?: () => void } = {}) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [fileName, setFileName] = useState("");
   const [sheet, setSheet] = useState<ParsedSheet | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
@@ -127,6 +127,7 @@ export function ProductImportCard() {
           onClick={() => {
             reset();
             setOpen(false);
+            onClose?.();
           }}
         >
           Cerrar

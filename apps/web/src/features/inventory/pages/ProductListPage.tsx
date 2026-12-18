@@ -1,4 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Download, Plus, Upload } from "lucide-react";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
+import { useConfirm } from "../../../components/ui/ConfirmDialog";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -34,6 +41,8 @@ import { ProfitabilitySection } from "../components/ProfitabilitySection";
 import { NewProductPhotosPicker, ProductPhotoCell } from "../components/ProductPhoto";
 import { ProductImportCard } from "../components/ProductImportCard";
 
+const PAGE_SIZE = 100;
+
 function ProductsSection() {
   const queryClient = useQueryClient();
   const canManagePrice = useAuthStore((s) => s.hasPermission("product.price.update"));
@@ -43,6 +52,23 @@ function ProductsSection() {
   const canUpdateBarcode = useAuthStore((s) => s.hasPermission("product.barcode.update"));
 
   const { data, isLoading } = useQuery({ queryKey: ["products"], queryFn: () => listProducts() });
+  // Formulario e importador detras de botones (el formulario abre con ?new=1 desde "+ Crear").
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showForm, setShowForm] = useState(searchParams.get("new") === "1");
+  const [showImport, setShowImport] = useState(false);
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setShowForm(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+  const [confirmDialog, confirm] = useConfirm();
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [missingFilter, setMissingFilter] = useState<"" | "photo" | "barcode" | "category" | "location">("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: listBrands });
 
@@ -73,6 +99,7 @@ function ProductsSection() {
     },
     onSuccess: ({ failed }) => {
       queryClient.invalidateQueries({ queryKey: ["products"] });
+      if (!failed) setShowForm(false);
       setForm({ sku: "", name: "", currentPrice: "", currentCost: "", barcode: "", categoryId: "", brandId: "", location: "" });
       setNewPhotos([]);
       setPhotoWarning(
@@ -113,12 +140,90 @@ function ProductsSection() {
     return brands?.data.find((b) => b.id === brandId)?.name ?? "-";
   }
 
+  const all = data?.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filtered = all.filter((p) => {
+    if (term && !`${p.sku} ${p.name} ${p.barcodes.join(" ")} ${p.location ?? ""}`.toLowerCase().includes(term)) return false;
+    if (categoryFilter && p.categoryId !== categoryFilter) return false;
+    if (brandFilter && p.brandId !== brandFilter) return false;
+    if (missingFilter === "photo" && p.photoPath) return false;
+    if (missingFilter === "barcode" && p.barcodes.length > 0) return false;
+    if (missingFilter === "category" && p.categoryId) return false;
+    if (missingFilter === "location" && p.location) return false;
+    return true;
+  });
+  // Catalogos grandes: cada fila tiene campos editables, asi que se pinta por tandas.
+  const visible = filtered.slice(0, limit);
+  const MISSING_LABEL = { photo: "Sin foto", barcode: "Sin código de barras", category: "Sin categoría", location: "Sin ubicación" };
+  const activeFilters: ActiveFilter[] = [];
+  if (categoryFilter) activeFilters.push({ label: `Categoría: ${categoryName(categoryFilter)}`, onRemove: () => setCategoryFilter("") });
+  if (brandFilter) activeFilters.push({ label: `Marca: ${brandName(brandFilter)}`, onRemove: () => setBrandFilter("") });
+  if (missingFilter) activeFilters.push({ label: MISSING_LABEL[missingFilter], onRemove: () => setMissingFilter("") });
+
+  function marginPercent(p: { currentPrice: number; currentCost: number }): number | null {
+    return p.currentPrice > 0 ? Math.round(((p.currentPrice - p.currentCost) / p.currentPrice) * 100) : null;
+  }
+
+  function exportProducts() {
+    const rows: unknown[][] = [
+      ["SKU", "Nombre", "Categoría", "Marca", "Ubicación", "Precio", "Costo", "Margen %", "IVA %", "Códigos de barras"],
+      ...filtered.map((p) => [
+        p.sku,
+        p.name,
+        p.categoryId ? categoryName(p.categoryId) : "",
+        p.brandId ? brandName(p.brandId) : "",
+        p.location ?? "",
+        p.currentPrice,
+        p.currentCost,
+        marginPercent(p) ?? "",
+        p.taxRate,
+        p.barcodes.join(", "),
+      ]),
+    ];
+    return downloadWorkbook("productos.xlsx", "Productos", rows, [14, 40, 18, 16, 20, 14, 14, 10, 8, 28]);
+  }
+
+  async function confirmDelete(p: { id: string; name: string }) {
+    const ok = await confirm({
+      title: `¿Eliminar "${p.name}"?`,
+      message: "El producto deja de aparecer en el catálogo, el punto de venta y las cotizaciones. Las ventas y movimientos ya registrados no cambian.",
+      confirmLabel: "Eliminar producto",
+      tone: "danger",
+    });
+    if (ok) deleteMutation.mutate(p.id);
+  }
+
   return (
     <div className="space-y-6">
-      {canCreate && <ProductImportCard />}
+      {confirmDialog}
+      <PageHeader
+        title="Productos"
+        subtitle={`${all.length} productos en el catálogo`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => void exportProducts()} disabled={filtered.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            {canCreate && (
+              <Button variant="secondary" onClick={() => setShowImport((v) => !v)}>
+                <Upload size={16} aria-hidden="true" />
+                Importar
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => setShowForm((v) => !v)}>
+                <Plus size={16} aria-hidden="true" />
+                Nuevo producto
+              </Button>
+            )}
+          </>
+        }
+      />
+      {canCreate && showImport && <ProductImportCard defaultOpen onClose={() => setShowImport(false)} />}
 
-      {canCreate && (
-        <Card title="Nuevo producto">
+      {canCreate && showForm && (
+        <Card title="Nuevo producto" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
           <form
             className="grid grid-cols-2 gap-3 sm:grid-cols-4"
             onSubmit={(e) => {
@@ -184,38 +289,84 @@ function ProductsSection() {
         </Card>
       )}
 
+      {photoWarning && !showForm && <Alert tone="warning">{photoWarning}</Alert>}
+
       <Card noPadding>
+        <ListToolbar
+          search={search}
+          onSearch={(v) => {
+            setSearch(v);
+            setLimit(PAGE_SIZE);
+          }}
+          placeholder="Buscar por nombre, SKU, código de barras o ubicación…"
+          activeFilters={activeFilters}
+          filtersOpen={filtersOpen}
+          onToggleFilters={() => setFiltersOpen((v) => !v)}
+          filters={
+            <>
+              <Select label="Categoría" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="">Todas</option>
+                {categories?.data.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+              <Select label="Marca" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
+                <option value="">Todas</option>
+                {brands?.data.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+              <Select label="Datos incompletos" value={missingFilter} onChange={(e) => setMissingFilter(e.target.value as typeof missingFilter)}>
+                <option value="">Todos los productos</option>
+                <option value="photo">Sin foto</option>
+                <option value="barcode">Sin código de barras</option>
+                <option value="category">Sin categoría</option>
+                <option value="location">Sin ubicación</option>
+              </Select>
+            </>
+          }
+        />
         {isLoading ? (
           <Spinner />
+        ) : filtered.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-slate-600">
+            {all.length === 0 ? "Todavía no hay productos. Créelos uno a uno o impórtelos desde Excel." : "Ningún producto coincide con la búsqueda."}
+          </p>
         ) : (
           <Table>
             <TableHead>
               <tr>
-                <Th>Foto</Th>
-                <Th>SKU</Th>
-                <Th>Nombre</Th>
-                <Th>Ubicacion</Th>
+                <Th>Producto</Th>
+                <Th>Ubicación</Th>
                 <Th>Precio</Th>
-                <Th>Costo</Th>
-                <Th>Categoria</Th>
-                <Th>Marca</Th>
-                <Th>Codigo de barras</Th>
-                <Th></Th>
+                <Th className="text-right">Costo</Th>
+                <Th>Categoría y marca</Th>
+                <Th>Código de barras</Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
-              {data?.data.map((p) => (
+              {visible.map((p) => (
                 <TableRow key={p.id}>
                   <Td>
-                    <ProductPhotoCell productId={p.id} name={p.name} photoPath={p.photoPath} canEdit={canUpdate} />
+                    <div className="flex items-center gap-3">
+                      <ProductPhotoCell productId={p.id} name={p.name} photoPath={p.photoPath} canEdit={canUpdate} />
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-900">{p.name}</div>
+                        <div className="text-xs text-slate-600">SKU {p.sku}</div>
+                      </div>
+                    </div>
                   </Td>
-                  <Td className="font-medium text-slate-900">{p.sku}</Td>
-                  <Td>{p.name}</Td>
                   <Td>
                     {canUpdate ? (
                       <Input
-                        placeholder="Sin ubicacion"
-                        className="w-36"
+                        placeholder="Sin ubicación"
+                        aria-label={`Ubicación de ${p.name}`}
+                        className="w-40"
                         maxLength={60}
                         defaultValue={p.location ?? ""}
                         key={p.location}
@@ -243,11 +394,17 @@ function ProductsSection() {
                       formatCOP(p.currentPrice)
                     )}
                   </Td>
-                  <Td>{formatCOP(p.currentCost)}</Td>
+                  <Td className="whitespace-nowrap text-right tabular-nums">
+                    {formatCOP(p.currentCost)}
+                    {marginPercent(p) !== null && (
+                      <div className={`text-xs ${marginPercent(p)! < 0 ? "font-medium text-danger-700" : "text-slate-600"}`}>Margen {marginPercent(p)}%</div>
+                    )}
+                  </Td>
                   <Td>
                     {canUpdate ? (
                       <Select
-                        className="w-32"
+                        aria-label={`Categoría de ${p.name}`}
+                        className="w-40"
                         defaultValue={p.categoryId ?? ""}
                         key={p.categoryId}
                         onChange={(e) => categoryBrandMutation.mutate({ id: p.id, categoryId: e.target.value || null })}
@@ -262,11 +419,11 @@ function ProductsSection() {
                     ) : (
                       categoryName(p.categoryId)
                     )}
-                  </Td>
-                  <Td>
+                    <div className="mt-1" />
                     {canUpdate ? (
                       <Select
-                        className="w-32"
+                        aria-label={`Marca de ${p.name}`}
+                        className="w-40"
                         defaultValue={p.brandId ?? ""}
                         key={p.brandId}
                         onChange={(e) => categoryBrandMutation.mutate({ id: p.id, brandId: e.target.value || null })}
@@ -279,7 +436,7 @@ function ProductsSection() {
                         ))}
                       </Select>
                     ) : (
-                      brandName(p.brandId)
+                      <div className="text-xs text-slate-600">{brandName(p.brandId)}</div>
                     )}
                   </Td>
                   <Td>
@@ -306,9 +463,14 @@ function ProductsSection() {
                       )}
                     </div>
                   </Td>
-                  <Td>
+                  <Td className="text-right">
                     {canDelete && (
-                      <Button size="sm" variant="danger" onClick={() => deleteMutation.mutate(p.id)}>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        loading={deleteMutation.isPending && deleteMutation.variables === p.id}
+                        onClick={() => void confirmDelete(p)}
+                      >
                         Eliminar
                       </Button>
                     )}
@@ -318,6 +480,14 @@ function ProductsSection() {
             </TableBody>
           </Table>
         )}
+        {filtered.length > visible.length && (
+          <div className="border-t border-slate-200 px-4 py-3 text-center">
+            <Button variant="secondary" size="sm" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+              Ver {Math.min(PAGE_SIZE, filtered.length - visible.length)} más
+            </Button>
+          </div>
+        )}
+        {!isLoading && all.length > 0 && <ListFooter shown={visible.length} total={all.length} noun="productos" />}
       </Card>
     </div>
   );
@@ -557,7 +727,7 @@ type Section =
 const SECTION_LABELS: Record<Section, string> = {
   products: "Productos",
   "price-lists": "Listas de precios",
-  categories: "Categorias",
+  categories: "Categorías",
   brands: "Marcas",
   branches: "Sucursales",
   movements: "Movimientos de stock",
@@ -577,14 +747,8 @@ export function ProductListPage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Inventario</h1>
-      <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {sections.map((s) => (
-          <Button key={s} size="sm" variant={section === s ? "primary" : "secondary"} onClick={() => setSection(s)}>
-            {SECTION_LABELS[s]}
-          </Button>
-        ))}
-      </div>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Inventario</h1>
+      <ModuleTabs label="Inventario" value={section} onChange={setSection} tabs={sections.map((s) => ({ value: s, label: SECTION_LABELS[s] }))} />
 
       {section === "products" && <ProductsSection />}
       {section === "price-lists" && <PriceListsSection />}

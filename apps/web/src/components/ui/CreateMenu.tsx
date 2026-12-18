@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Package,
   BookOpen,
   FileText,
   PackagePlus,
@@ -31,6 +32,7 @@ const ITEMS: CreateItem[] = [
   { label: "Gasto", hint: "Pago de un gasto del negocio", to: "/expenses?new=1", icon: Receipt, permissions: ["expense.manage"] },
   { label: "Comprobante contable", hint: "Asiento manual", to: "/accounting", icon: BookOpen, permissions: ["accounting.manage"] },
   { label: "Cliente", hint: "Nuevo cliente", to: "/customers?new=1", icon: UserRound, permissions: ["customer.manage"] },
+  { label: "Producto", hint: "Nuevo producto del inventario", to: "/products?new=1", icon: Package, permissions: ["product.create"] },
   { label: "Proveedor", hint: "Nuevo proveedor", to: "/suppliers?new=1", icon: Truck, permissions: ["suppliers.manage"] },
   { label: "Empleado", hint: "Nuevo empleado", to: "/employees", icon: UserPlus, permissions: ["employee.create"] },
 ];
