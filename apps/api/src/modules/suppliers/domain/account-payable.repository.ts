@@ -7,6 +7,8 @@ export interface AccountPayableRecord {
   branchId: string;
   /** Factura del proveedor que origino la cuenta ("Factura FE-123"). */
   documentLabel: string;
+  /** Cuenta del pasivo si no es la 2205 por defecto (compras importadas de Siigo). */
+  payableAccountId: string | null;
   amount: number;
   balance: number;
   dueDate: Date;

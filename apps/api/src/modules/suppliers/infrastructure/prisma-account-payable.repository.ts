@@ -14,7 +14,8 @@ type AccountPayableRow = {
   id: string;
   supplierId: string;
   purchaseId: string;
-  purchase: { branchId: string; invoiceNumber: string };
+  purchase: { branchId: string; invoiceNumber: string; externalNumber: string | null };
+  payableAccountId: string | null;
   amount: unknown;
   balance: unknown;
   dueDate: Date;
@@ -27,7 +28,8 @@ function toRecord(row: AccountPayableRow): AccountPayableRecord {
     supplierId: row.supplierId,
     purchaseId: row.purchaseId,
     branchId: row.purchase.branchId,
-    documentLabel: `Factura ${row.purchase.invoiceNumber}`,
+    documentLabel: `Factura ${row.purchase.invoiceNumber}${row.purchase.externalNumber ? ` (${row.purchase.externalNumber})` : ""}`,
+    payableAccountId: row.payableAccountId,
     amount: Number(row.amount),
     balance: Number(row.balance),
     dueDate: row.dueDate,
@@ -35,7 +37,7 @@ function toRecord(row: AccountPayableRow): AccountPayableRecord {
   };
 }
 
-const INCLUDE = { purchase: { select: { branchId: true, invoiceNumber: true } } } as const;
+const INCLUDE = { purchase: { select: { branchId: true, invoiceNumber: true, externalNumber: true } } } as const;
 
 function toPaymentRecord(row: {
   id: string;

@@ -35,6 +35,9 @@ export class CancelPurchaseUseCase {
     if (purchase.status === "CANCELLED") {
       throw new ValidationError("Esta compra ya esta cancelada");
     }
+    if (purchase.importedFrom) {
+      throw new ValidationError("Esta compra se trajo de Siigo con su comprobante contable: no se anula desde Contapro.");
+    }
 
     const receipt = await this.goodsReceiptRepo.findByPurchaseId(id);
     if (receipt) {

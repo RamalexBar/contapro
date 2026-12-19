@@ -1,6 +1,7 @@
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
 import { RadianEventsSection } from "../components/RadianEventsSection";
 import { PendingSupportsSection } from "../components/PendingSupportsSection";
+import { SiigoPurchasesImport } from "../components/SiigoPurchasesImport";
 import { usePendingSupportFromUrl } from "../hooks/usePendingSupportFromUrl";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
@@ -444,6 +445,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const queryClient = useQueryClient();
   // Desde el menu "Registrar compra" el formulario arranca abierto; desde la pestana, la lista primero.
   const [showForm, setShowForm] = useState(openForm);
+  const [showSiigoImport, setShowSiigoImport] = useState(false);
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | "REGISTERED" | "CANCELLED">("all");
@@ -689,14 +691,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   // Pendiente = proveedor no obligado a facturar cuya compra activa no tiene documento soporte aceptado
   // (no se genero, quedo rechazado o sin respuesta) -- mismo criterio que SupportDocumentCell.
   const supportPending = (p: PurchaseRecord) => {
-    if (p.status === "CANCELLED") return false;
+    if (p.status === "CANCELLED" || p.importedFrom) return false;
     if (p.supportDocument) return p.supportDocument.status !== "ACCEPTED";
     return !(suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true);
   };
   const pendingSupportCount = allPurchases.filter(supportPending).length;
   // Como Siigo: "Factura de compra" (el proveedor factura) o "Documento soporte" (no obligado a facturar).
   const isSupportDocument = (p: PurchaseRecord) =>
-    !!p.supportDocument || !(suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true);
+    p.externalNumber ? p.externalNumber.startsWith("DS") : !!p.supportDocument || !(suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true);
   const transactionType = (p: PurchaseRecord) => (isSupportDocument(p) ? "Documento soporte" : "Factura de compra");
   const purchaseTerm = search.trim().toLowerCase();
   const filteredPurchases = allPurchases.filter((p) => {
@@ -731,7 +733,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         const supplier = suppliers.find((s) => s.id === p.supplierId);
         return [
           transactionType(p),
-          p.supportDocument?.fullNumber ?? "",
+          p.supportDocument?.fullNumber ?? p.externalNumber ?? "",
           p.invoiceNumber,
           p.createdAt.slice(0, 10),
           supplier?.name ?? "",
@@ -752,6 +754,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   return (
     <div className="space-y-6">
       {pendingSupport.banner}
+      {showSiigoImport && <SiigoPurchasesImport onClose={() => setShowSiigoImport(false)} />}
       <PageHeader
         title="Compras y Documento Soporte"
         subtitle={`${allPurchases.length} documentos · ${pendingSupportCount} documentos soporte pendientes de envío a la DIAN`}
@@ -769,6 +772,10 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             >
               <ScanLine size={16} aria-hidden="true" />
               Importar factura (XML, ZIP, foto o PDF)
+            </Button>
+            <Button variant="secondary" onClick={() => setShowSiigoImport((v) => !v)}>
+              <Upload size={16} aria-hidden="true" />
+              Importar de Siigo
             </Button>
             <Button onClick={() => setShowForm((v) => !v)}>
               <Plus size={16} aria-hidden="true" />
@@ -1187,7 +1194,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               {filteredPurchases.map((p) => (
                 <TableRow key={p.id}>
                   <Td className="whitespace-nowrap text-slate-700">{transactionType(p)}</Td>
-                  <Td className="whitespace-nowrap font-medium text-slate-900">{p.supportDocument?.fullNumber ?? "—"}</Td>
+                  <Td className="whitespace-nowrap font-medium text-slate-900">{p.supportDocument?.fullNumber ?? p.externalNumber ?? "—"}</Td>
                   <Td className="whitespace-nowrap">{isSupportDocument(p) && !p.invoiceNumber ? "—" : p.invoiceNumber}</Td>
                   <Td className="whitespace-nowrap tabular-nums text-slate-600">{p.createdAt.slice(0, 10)}</Td>
                   <Td>
@@ -1207,10 +1214,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                     <Badge tone={p.status === "CANCELLED" ? "danger" : "neutral"}>{PURCHASE_STATUS_LABEL[p.status] ?? p.status}</Badge>
                   </Td>
                   <Td>
+                    {p.importedFrom ? (
+                      <span className="text-xs text-slate-600">{isSupportDocument(p) ? "Enviado desde Siigo" : "Importada de Siigo"}</span>
+                    ) : (
                     <SupportDocumentCell
                       purchase={p}
                       supplierIssuesInvoices={suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true}
                     />
+                    )}
                   </Td>
                   <Td className="text-right">
                     <div className="flex justify-end gap-1">
@@ -1229,7 +1240,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                         Reenviar
                       </Button>
                     )}
-                    {p.status === "REGISTERED" && (
+                    {p.status === "REGISTERED" && !p.importedFrom && (
                       <Button size="sm" variant="danger" onClick={() => cancelMutation.mutate(p.id)} loading={cancelMutation.isPending}>
                         Cancelar
                       </Button>

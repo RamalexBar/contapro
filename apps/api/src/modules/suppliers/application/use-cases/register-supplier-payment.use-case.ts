@@ -45,6 +45,7 @@ export class RegisterSupplierPaymentUseCase {
       amount: input.amount,
       method: input.method,
       bankAccountId: input.bankAccountId,
+      payableAccountId: result.accountPayable.payableAccountId,
     });
 
     return result;

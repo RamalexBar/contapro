@@ -56,6 +56,9 @@ export interface PurchaseRecord {
   /** Documento soporte electronico (compras a proveedores no obligados a facturar). */
   supportDocument?: { fullNumber: string; status: string; rejectionReason: string | null } | null;
   /** CUFE de la factura electronica del proveedor (para los eventos RADIAN). */
+  /** Compras historicas de Siigo: "SIIGO" y su numero alla ("FC-1-300", "DS-1-15"). */
+  importedFrom?: string | null;
+  externalNumber?: string | null;
   cufe?: string | null;
   radianEvents?: { eventCode: string; status: string; message: string | null; createdAt: string }[];
 }
@@ -243,4 +246,24 @@ export function sendRadianEvent(
 /** CUFE de una compra registrada sin el XML. */
 export function setPurchaseCufe(purchaseId: string, cufe: string): Promise<void> {
   return apiFetch(`/purchases/${purchaseId}/cufe`, { method: "PUT", body: { cufe } });
+}
+
+export interface ImportSiigoPurchasesResult {
+  dryRun: boolean;
+  purchases: number;
+  created: number;
+  alreadyImported: number;
+  payments: number;
+  paidInFull: number;
+  openPayables: number;
+  openBalance: number;
+  suppliersCreated: number;
+  unmatchedPayments: { reference: string; supplierName: string; invoice: string; amount: number }[];
+  skipped: { reference: string; reason: string }[];
+  errors: { reference: string; message: string }[];
+}
+
+/** Compras (FC/DS) y pagos (RP) historicos de Siigo, desde los comprobantes ya importados a la contabilidad. */
+export function importSiigoPurchases(dryRun: boolean): Promise<ImportSiigoPurchasesResult> {
+  return apiFetch("/purchases/import-siigo", { method: "POST", body: { dryRun } });
 }

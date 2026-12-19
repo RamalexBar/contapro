@@ -20,6 +20,8 @@ type PurchaseRow = {
   createdAt: Date;
   journalEntryId: string | null;
   cufe?: string | null;
+  importedFrom?: string | null;
+  externalNumber?: string | null;
   accountsPayable: { id: string; dueDate: Date }[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   withholdings: any[];
@@ -53,6 +55,8 @@ function toRecord(row: PurchaseRow): PurchaseRecord {
     dueDate: accountPayable.dueDate,
     journalEntryId: row.journalEntryId,
     cufe: row.cufe ?? null,
+    importedFrom: row.importedFrom ?? null,
+    externalNumber: row.externalNumber ?? null,
   };
 }
 
@@ -134,7 +138,8 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
     const rows = await prisma.purchase.findMany({
       include: PURCHASE_INCLUDE,
       orderBy: { createdAt: "desc" },
-      take: filters.take ?? 50,
+      // La web filtra y busca en el navegador: con el historial de Siigo (cientos de compras) 50 se quedaba corto.
+      take: filters.take ?? 2000,
       skip: filters.skip ?? 0,
     });
     // Documento soporte (compras a no obligados a facturar): estado, numero legal y motivo de rechazo.

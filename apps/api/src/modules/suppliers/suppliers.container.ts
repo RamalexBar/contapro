@@ -1,3 +1,7 @@
+import { SiigoPurchasesController } from "./interfaces/siigo-purchases.controller";
+import { ImportSiigoPurchasesUseCase } from "./application/use-cases/import-siigo-purchases.use-case";
+import { PrismaSiigoPurchaseImportStore } from "./infrastructure/prisma-siigo-purchase-import.store";
+import { siigoThirdPartyDirectory } from "../accounting/accounting.container";
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { PayrollParameterUvtProvider } from "./infrastructure/payroll-parameter-uvt-provider";
 import { UpdateSupplierUseCase } from "./application/use-cases/update-supplier.use-case";
@@ -105,4 +109,8 @@ export const suppliersController = new SuppliersController(
   accountPayableRepo,
   new UpdateSupplierUseCase(supplierRepo, auditService),
   expenseCategoryRepo
+);
+
+export const siigoPurchasesController = new SiigoPurchasesController(
+  new ImportSiigoPurchasesUseCase(new PrismaSiigoPurchaseImportStore(), siigoThirdPartyDirectory, auditService)
 );

@@ -134,6 +134,11 @@ model Purchase {
   // CUFE de la factura electronica del proveedor (leido del XML o digitado): con el se envian los
   // eventos RADIAN (acuse de recibo, recibo del bien, aceptacion o reclamo) -- ver PurchaseRadianEvent.
   cufe          String?
+  // Compras historicas traidas de Siigo (ImportSiigoPurchasesUseCase): numero de Siigo ("FC-1-300",
+  // "DS-1-15"), unico por empresa. Su comprobante es el que ya trajo el importador contable: no se
+  // recontabilizan ni se pueden anular desde Contapro.
+  importedFrom   String?
+  externalNumber String?
 
   accountsPayable AccountPayable[]
   radianEvents    PurchaseRadianEvent[]
@@ -141,6 +146,7 @@ model Purchase {
   electronicSupportDocument ElectronicSupportDocument?
 
   @@index([companyId, branchId])
+  @@unique([companyId, externalNumber])
   @@map("purchases")
 }
 
@@ -194,6 +200,9 @@ model AccountPayable {
   balance    Decimal  @db.Decimal(14, 2)
   dueDate    DateTime
   status     String   @default("PENDING") // PENDING, PARTIAL, PAID, OVERDUE, CANCELLED
+  // Cuenta del pasivo cuando no es la 2205 por defecto (compras importadas de Siigo: 229999
+  // "Causacion automatica compras"); los abonos desde Contapro debitan esta cuenta.
+  payableAccountId String?
 
   payments SupplierPayment[]
 
@@ -210,6 +219,9 @@ model SupplierPayment {
   status           String         @default("REGISTERED") // REGISTERED, REVERSED
   paidAt           DateTime       @default(now())
   createdByUserId  String
+  // Pagos historicos de Siigo ("RP-999-280"): su comprobante es el importado, no se recontabilizan.
+  externalNumber   String?
+  journalEntryId   String?
 
   @@map("supplier_payments")
 }

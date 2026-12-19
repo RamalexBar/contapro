@@ -363,3 +363,23 @@ proveedor, registro y aviso de duplicado al reimportar); no probado todavía con
 
 **Pendiente** (lo que Siigo llama «Causación automática DIAN»): traer las facturas recibidas directamente desde la DIAN
 sin que el usuario baje el ZIP, y los eventos RADIAN (acuse de recibo, aceptación).
+
+## Compras y pagos importados de Siigo (2026-12-19)
+
+`POST /purchases/import-siigo {dryRun}` (`suppliers.manage`, `ImportSiigoPurchasesUseCase`). Lee los comprobantes
+POSTED con `sourceType: "SiigoImport"` y número FC-/DS-/RP- (ya cargados por Contabilidad → Importar de Siigo) y crea:
+
+- **Compra** por cada FC/DS (`importedFrom: "SIIGO"`, `externalNumber` único por empresa, `journalEntryId` = el
+  comprobante importado): débitos = gasto/costo + IVA (2408/2495), créditos 22xx = cuenta por pagar, 2365-2368 =
+  retenciones. No se recontabiliza; `CancelPurchaseUseCase` rechaza anular una compra importada.
+- **Cuenta por pagar** con `payableAccountId` = la cuenta de Siigo (229999 "Causación automática compras"):
+  `PostSupplierPaymentJournalEntryUseCase` debita esa cuenta en los abonos que se hagan después desde Contapro.
+- **Pago a proveedor** por cada débito 22xx de un RP (`externalNumber`, `journalEntryId`), método efectivo si el
+  crédito es 1105. Amarre: proveedor + número de factura ("I5K-7310890 Cuota: 1 Fecha: ..."); como el importador
+  contable guardó en la compra la descripción de Siigo ("Cajas menores") y no el número, si no hay número se amarra
+  por proveedor y valor (la compra más antigua con ese saldo exacto, si no la más antigua que lo cubra) y la compra
+  toma el número de factura del pago.
+- Documentos soporte a un empleado (ej. la contadora): se busca o crea el proveedor por documento.
+
+Los RC de Siigo de TecniNacional son anticipos de clientes (2805), no abonos a facturas: no hay documento de anticipo
+en Contapro, siguen en la contabilidad y en el estado de cuenta del cliente. La lista de compras ahora trae hasta 2000.

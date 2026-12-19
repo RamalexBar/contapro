@@ -58,6 +58,9 @@ export interface PurchaseRecord {
   /** Solo en el listado: documento soporte electronico (compras a no obligados a facturar). */
   supportDocument?: { fullNumber: string; status: string; rejectionReason: string | null } | null;
   cufe?: string | null;
+  /** Compras historicas de Siigo: "SIIGO" y su numero alla ("FC-1-300"). */
+  importedFrom?: string | null;
+  externalNumber?: string | null;
   /** Solo en el listado: eventos RADIAN enviados (codigo y estado), del mas antiguo al mas reciente. */
   radianEvents?: { eventCode: string; status: string; message: string | null; createdAt: Date }[];
 }

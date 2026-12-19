@@ -982,3 +982,10 @@ cuando se implemente, mismo criterio que la lista de arriba:
     "Causar gasto" abre el formulario y lo llena con el lector con IA, y al registrar el soporte queda "Causado"
     enlazado al documento; también "Descartar". Archivo en R2 si está configurado, si no en la base. Ver
     `modules/pending-supports/README.md`.
+72. ~~Compras y pagos a proveedores importados de Siigo~~ — 2026-12-19. Compras → "Importar de Siigo"
+    (`POST /purchases/import-siigo`, primero revisión sin guardar): convierte los comprobantes FC/DS/RP que ya trajo el
+    importador contable en compras con su cuenta por pagar y sus pagos, amarrados a su comprobante (no se
+    recontabilizan, no se anulan desde Contapro, reimportar no duplica). La cuenta por pagar recuerda la cuenta de
+    Siigo (229999) y un abono posterior la debita a ella. Los RC de Siigo son anticipos de clientes (2805), no
+    abonos a facturas: siguen solo en la contabilidad. Probado con la contabilidad 2025-2026 de TecniNacional en una
+    empresa local de prueba: 386 compras, 386 pagos amarrados, CxP abierta = saldo 229999 al peso.
