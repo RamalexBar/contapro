@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { tenantContextMiddleware } from "../../../shared/middlewares/tenant-context.middleware";
 import { requirePermission } from "../../../shared/middlewares/require-permission.middleware";
-import { accountingController, closingController, inventoryReconciliationController, vatSummaryController } from "../accounting.container";
+import { accountingController, closingController, inventoryReconciliationController, vatSummaryController, officialBooksController } from "../accounting.container";
 
 export const accountingRouter = Router();
 accountingRouter.use(tenantContextMiddleware);
@@ -94,6 +94,7 @@ accountingRouter.get(
 // Resumen de IVA para el formulario 300 (2026-10-24)
 accountingRouter.get("/reports/vat-summary", requirePermission("accounting.read"), vatSummaryController.get);
 accountingRouter.get("/reports/niif", requirePermission("accounting.read"), accountingController.getNiifStatements);
+accountingRouter.get("/reports/official-books", requirePermission("accounting.read"), officialBooksController.get);
 accountingRouter.get(
   "/reports/trial-balance-by-third-party",
   requirePermission("accounting.read"),

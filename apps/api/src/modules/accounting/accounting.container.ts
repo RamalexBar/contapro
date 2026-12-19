@@ -1,3 +1,6 @@
+import { OfficialBooksService } from "./application/official-books.service";
+import { OfficialBooksController } from "./interfaces/official-books.controller";
+import { companyProfileRepo } from "../company/company.container";
 import { PostNoteJournalEntryUseCase } from "./application/use-cases/post-note-journal-entry.use-case";
 import { PostManualInvoiceJournalEntryUseCase } from "./application/use-cases/post-manual-invoice-journal-entry.use-case";
 import { AnnualClosingUseCase } from "./application/use-cases/annual-closing.use-case";
@@ -280,3 +283,6 @@ export const postManualInvoiceJournalEntryUseCase = new PostManualInvoiceJournal
 
 /** Usado por credit-note y debit-note: comprobante de las notas libres. */
 export const postNoteJournalEntryUseCase = new PostNoteJournalEntryUseCase(accountRepo, createEntryUseCase, postEntryUseCase);
+
+/** Libros oficiales (Mayor y Balances, Diario, Inventarios y Balances, Cambios en el patrimonio). */
+export const officialBooksController = new OfficialBooksController(new OfficialBooksService(journalRepo, accountRepo, companyProfileRepo));

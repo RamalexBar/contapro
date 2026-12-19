@@ -954,3 +954,7 @@ cuando se implemente, mismo criterio que la lista de arriba:
     del XML importado (o se digita con `PUT /purchases/:id/cufe`); cada evento queda en `PurchaseRadianEvent` con su
     resultado. Los datos de quien recibe se guardan en el navegador. **No verificado contra Factus** (ni sandbox ni
     producción). Ver `modules/electronic-invoicing/README.md`.
+66. ~~Libros oficiales~~ — 2026-12-18. Reportes → Contables/Financieros → `/reports/official-books`: Libro Mayor y
+    Balances, Libro Diario (resumido por día y cuenta), Libro de Inventarios y Balances (a una fecha, con chequeo de
+    cuadre) y Estado de cambios en el patrimonio, con encabezado de razón social y NIT, nivel (clase, grupo, cuenta,
+    subcuenta, auxiliar), Excel e impresión (`GET /reports/official-books`). Ver `modules/accounting/README.md`.

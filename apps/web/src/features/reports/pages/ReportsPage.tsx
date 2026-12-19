@@ -73,6 +73,9 @@ const GROUPS: ReportGroup[] = [
   {
     title: "Contables",
     reports: [
+      { label: "Libro Mayor y Balances", hint: "Libro oficial: saldo anterior, débitos, créditos y nuevo saldo", to: "/reports/official-books?book=mayor", permissions: ACC },
+      { label: "Libro Diario oficial", hint: "Libro oficial: movimiento por cuenta, resumido por día", to: "/reports/official-books?book=diario", permissions: ACC },
+      { label: "Libro de Inventarios y Balances", hint: "Libro oficial: activo, pasivo y patrimonio a una fecha", to: "/reports/official-books?book=inventarios", permissions: ACC },
       { label: "Libro diario", hint: "Comprobantes con sus movimientos", to: "/accounting/journal", permissions: ACC },
       { label: "Movimiento auxiliar por cuenta contable", hint: "Libro mayor de una cuenta, comprobante por comprobante", to: "/accounting?section=reports&report=ledger", permissions: ACC },
       { label: "Balance de prueba por tercero", hint: "Saldos de cada cuenta por NIT", to: "/accounting?section=reports&report=thirdparty", permissions: ACC },
@@ -88,6 +91,7 @@ const GROUPS: ReportGroup[] = [
       { label: "Estado de resultados", hint: "Ingresos, costos, gastos y utilidad", to: "/accounting?section=reports&report=income", permissions: ACC },
       { label: "Estado de flujos de efectivo", hint: "Entradas y salidas de dinero", to: "/accounting?section=reports&report=cashflow", permissions: ACC },
       { label: "Estados financieros NIIF", hint: "Para pymes, con notas", to: "/accounting?section=reports&report=niif", permissions: ACC },
+      { label: "Estado de cambios en el patrimonio", hint: "Aumentos y disminuciones del patrimonio y resultado del periodo", to: "/reports/official-books?book=patrimonio", permissions: ACC },
     ],
   },
   {

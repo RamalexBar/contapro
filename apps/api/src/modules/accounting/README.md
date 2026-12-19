@@ -655,3 +655,22 @@ cuentas > "Importar de Siigo" (`SiigoImportCard`, `lib/siigo-import.ts`).
   cierre anual queda para el contador con el cierre anual de Contapro. El reporte "auxiliar por tercero" de Siigo
   trae saldos iniciales por tercero que no salen de sus propios movimientos (~50 casos en 2026): en Contapro los
   saldos por tercero salen de los movimientos, por eso pueden diferir de ese reporte puntual de Siigo.
+
+## Libros oficiales (2026-12-18)
+
+`GET /reports/official-books?book=mayor|diario|inventarios|patrimonio&from&to&level=0|1|2|4|6` (`accounting.read`),
+pantalla `/reports/official-books` en la web (enlazada desde Reportes), como los libros oficiales de Siigo:
+
+- **Libro Mayor y Balances**: saldo anterior, débitos, créditos y nuevo saldo de cada cuenta en el periodo.
+- **Libro Diario**: débitos y créditos de cada cuenta resumidos por día (el diario comprobante por comprobante sigue
+  en Contabilidad → Libro diario).
+- **Libro de Inventarios y Balances**: activo, pasivo y patrimonio a la fecha de corte, más el resultado del año;
+  avisa si no cuadra.
+- **Estado de cambios en el patrimonio**: saldo inicial, aumentos (créditos), disminuciones (débitos) y saldo final de
+  las cuentas de patrimonio, más el resultado del periodo (sin sumarlo dos veces si el cierre anual ya lo trasladó).
+
+Funciones puras en `application/official-books.ts` (reusan `buildTrialBalanceByThirdParty` para los saldos
+iniciales: cuentas de resultado arrancan el 1 de enero). Nivel 0 = auxiliar (la cuenta tal como se movió); los
+niveles 1/2/4/6 agrupan por los primeros dígitos del código PUC. La web descarga Excel e imprime con encabezado de
+razón social y NIT. **Limitaciones:** no numera folios ni guarda el libro "registrado"; el diario no reemplaza el
+detalle por comprobante.
