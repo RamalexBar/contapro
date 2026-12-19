@@ -1,3 +1,4 @@
+import type { ImportSiigoInvoicesInput, ImportSiigoInvoicesResult } from "@erp/shared-types";
 import { apiFetch, openPdfInNewTab } from "../../../lib/api-client";
 
 export interface ManualInvoiceItem {
@@ -25,6 +26,8 @@ export interface ManualInvoiceRecord {
   paymentForm: "CASH" | "CREDIT";
   paymentMethod: "CASH" | "TRANSFER" | "CARD" | null;
   observation: string | null;
+  /** Factura historica traida de Siigo (no se envio desde Contapro). */
+  imported?: { from: string; number: string; dianNumber: string | null; sellerName: string | null; dianStatus: string | null } | null;
   items: ManualInvoiceItem[];
 }
 
@@ -119,4 +122,9 @@ export interface ExtractQuoteResult {
 /** Lee con IA una cotizacion hecha fuera de Contapro (PDF o foto) para precargar la factura. */
 export function extractQuote(fileBase64: string, mediaType: string): Promise<ExtractQuoteResult> {
   return apiFetch("/manual-invoices/extract-quote", { method: "POST", body: { fileBase64, mediaType } });
+}
+
+/** Trae facturas de venta historicas de Siigo (POST /manual-invoices/import-siigo). */
+export function importSiigoInvoices(input: ImportSiigoInvoicesInput): Promise<ImportSiigoInvoicesResult> {
+  return apiFetch("/manual-invoices/import-siigo", { method: "POST", body: input });
 }

@@ -29,7 +29,15 @@ export interface IncomeStatementReader {
  * DIAN y sin nota credito de anulacion. Las ventas del POS van aparte (Sale). */
 async function manualInvoiceTotals(branchId: string | undefined, from: Date): Promise<{ total: number; count: number }> {
   const rows = await prisma.manualInvoice.findMany({
-    where: { branchId, issueDate: { gte: from }, electronicInvoice: { status: "ACCEPTED" } },
+    // Aceptadas por la DIAN, o historicas de Siigo que si llegaron a la DIAN.
+    where: {
+      branchId,
+      issueDate: { gte: from },
+      OR: [
+        { electronicInvoice: { status: "ACCEPTED" } },
+        { importedFrom: { not: null }, OR: [{ importedDianStatus: null }, { importedDianStatus: { not: "NOT_SENT" } }] },
+      ],
+    },
     select: { id: true, total: true },
   });
   if (rows.length === 0) return { total: 0, count: 0 };

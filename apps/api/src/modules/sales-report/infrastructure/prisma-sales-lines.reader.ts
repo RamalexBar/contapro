@@ -4,6 +4,15 @@ import type { ISalesLinesReader, SalesFilter, SalesLine } from "../domain/sales-
 const SOLD_STATUSES = ["COMPLETED", "RETURNED_PARTIAL", "RETURNED_FULL"] as const;
 const VOID_NOTE_STATUSES = ["CANCELLED", "VOIDED", "REJECTED"];
 
+/** Facturas que cuentan como venta: aceptadas por la DIAN desde Contapro, o historicas de Siigo salvo las que nunca
+ * llegaron a la DIAN (importedDianStatus NOT_SENT). */
+const VALID_INVOICE = {
+  OR: [
+    { electronicInvoice: { status: "ACCEPTED" as const } },
+    { importedFrom: { not: null }, OR: [{ importedDianStatus: null }, { importedDianStatus: { not: "NOT_SENT" } }] },
+  ],
+};
+
 /** Fecha en hora de Colombia (UTC-5, sin horario de verano). */
 const bogotaDate = (d: Date) => new Date(d.getTime() - 5 * 3_600_000).toISOString().slice(0, 10);
 
@@ -44,6 +53,7 @@ export class PrismaSalesLinesReader implements ISalesLinesReader {
       issueDate: true,
       customerId: true,
       createdByUserId: true,
+      externalSellerName: true,
       items: { select: { description: true, quantity: true, total: true, taxAmount: true } },
     } as const;
 
@@ -58,7 +68,7 @@ export class PrismaSalesLinesReader implements ISalesLinesReader {
         select: { createdAt: true, saleId: true, amount: true },
       }),
       prisma.manualInvoice.findMany({
-        where: { issueDate: range, branchId, electronicInvoice: { status: "ACCEPTED" } },
+        where: { issueDate: range, branchId, ...VALID_INVOICE },
         select: invoiceSelect,
       }),
       prisma.creditNote.findMany({
@@ -77,7 +87,7 @@ export class PrismaSalesLinesReader implements ISalesLinesReader {
     const missingInvoiceIds = [...new Set(invoiceVoids.map((v) => v.manualInvoiceId!))].filter((id) => !invoiceById.has(id));
     if (missingInvoiceIds.length) {
       const voided = await prisma.manualInvoice.findMany({
-        where: { id: { in: missingInvoiceIds }, electronicInvoice: { status: "ACCEPTED" } },
+        where: { id: { in: missingInvoiceIds }, ...VALID_INVOICE },
         select: invoiceSelect,
       });
       for (const i of voided) invoiceById.set(i.id, i);
@@ -100,7 +110,14 @@ export class PrismaSalesLinesReader implements ISalesLinesReader {
     const customerById = new Map(customers.map((c) => [c.id, c]));
     const userName = new Map(users.map((u) => [u.id, u.fullName]));
 
-    const base = (source: SalesLine["source"], documentId: string, date: Date, customerId: string | null, sellerId: string): Base => {
+    const base = (
+      source: SalesLine["source"],
+      documentId: string,
+      date: Date,
+      customerId: string | null,
+      sellerId: string,
+      externalSeller?: string | null
+    ): Base => {
       const customer = customerId ? customerById.get(customerId) : undefined;
       return {
         date: bogotaDate(date),
@@ -109,8 +126,9 @@ export class PrismaSalesLinesReader implements ISalesLinesReader {
         customerId: customer ? customer.id : null,
         customerName: customer?.name ?? null,
         customerDocument: customer?.documentNumber ?? null,
-        sellerId,
-        sellerName: userName.get(sellerId) ?? "Usuario eliminado",
+        // Facturas de Siigo: el vendedor de Siigo (no es usuario de Contapro).
+        sellerId: externalSeller ? `ext:${externalSeller.toLowerCase()}` : sellerId,
+        sellerName: externalSeller ?? userName.get(sellerId) ?? "Usuario eliminado",
       };
     };
     const posProduct = (productId: string) => {
@@ -155,7 +173,7 @@ export class PrismaSalesLinesReader implements ISalesLinesReader {
     }
 
     const invoiceLines = (inv: (typeof invoices)[number], documentId: string, date: Date, sign: 1 | -1) => {
-      const b = base("FE", documentId, date, inv.customerId, inv.createdByUserId);
+      const b = base("FE", documentId, date, inv.customerId, inv.createdByUserId, inv.externalSellerName);
       for (const item of inv.items) {
         lines.push({
           ...b,

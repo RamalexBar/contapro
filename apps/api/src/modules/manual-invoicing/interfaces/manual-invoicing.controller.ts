@@ -1,3 +1,8 @@
+import { importSiigoInvoicesSchema } from "@erp/shared-types";
+import { prisma } from "../../../shared/prisma/prisma-client";
+import { getTenantContext } from "../../../shared/context/request-context";
+import { ValidationError } from "../../../shared/errors/app-error";
+import type { ImportSiigoInvoicesUseCase } from "../application/use-cases/import-siigo-invoices.use-case";
 import type { NextFunction, Request, Response } from "express";
 import type { CreateManualInvoiceUseCase } from "../application/use-cases/create-manual-invoice.use-case";
 import type { GetManualInvoiceUseCase } from "../application/use-cases/get-manual-invoice.use-case";
@@ -13,8 +18,22 @@ export class ManualInvoicingController {
     private readonly getUseCase: GetManualInvoiceUseCase,
     private readonly listUseCase: ListManualInvoicesUseCase,
     private readonly voidUseCase: VoidManualInvoiceUseCase,
-    private readonly extractQuoteUseCase: ExtractQuoteUseCase
+    private readonly extractQuoteUseCase: ExtractQuoteUseCase,
+    private readonly importSiigoInvoicesUseCase: ImportSiigoInvoicesUseCase
   ) {}
+
+  /** Facturas historicas de Siigo (ver ImportSiigoInvoicesUseCase): sucursal del usuario o la primera. */
+  importSiigo = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = importSiigoInvoicesSchema.parse(req.body);
+      const ctx = getTenantContext();
+      const branchId = ctx.branchId ?? (await prisma.branch.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } }))?.id;
+      if (!branchId) throw new ValidationError("La empresa no tiene sucursales");
+      res.json(await this.importSiigoInvoicesUseCase.execute(body, { branchId, userId: ctx.userId }));
+    } catch (err) {
+      next(err);
+    }
+  };
 
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {

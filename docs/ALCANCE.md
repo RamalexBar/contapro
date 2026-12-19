@@ -935,3 +935,9 @@ cuando se implemente, mismo criterio que la lista de arriba:
 62. ~~Informes de ventas por cliente, producto, vendedor y comparativo por mes~~ — 2026-12-18. Reportes → Ventas
     (`GET /reports/sales`, permiso `sale.read`): junta punto de venta y facturas electrónicas aceptadas, resta
     devoluciones, notas crédito y anulaciones en su fecha, con Excel. Ver `modules/sales-report/README.md`.
+63. ~~Facturas de venta históricas de Siigo como facturas (no solo comprobantes)~~ — 2026-12-18. Factura electrónica →
+    Importar de Siigo (`POST /manual-invoices/import-siigo`, permiso `accounting.manage`): lee el Excel «Movimiento
+    facturas de venta» de Siigo y, opcional, los XML para el CUFE. Cada factura queda con su número de Siigo, cliente,
+    líneas, IVA y vendedor, amarrada al comprobante contable ya importado (sin recontabilizar ni enviar a la DIAN); las
+    que nunca llegaron a la DIAN no cuentan como venta. Ver `modules/manual-invoicing/README.md`. Falta lo mismo para
+    compras, recibos de caja y egresos.

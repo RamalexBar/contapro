@@ -115,11 +115,13 @@ const importChartOfAccountsUseCase = new ImportChartOfAccountsUseCase(
 const enableAccountDirectEntriesUseCase = new EnableAccountDirectEntriesUseCase(accountRepo, auditService);
 const createEntryUseCase = new CreateJournalEntryUseCase(journalRepo, accountRepo, financialPeriodRepo, costCenterRepo, auditService);
 const postEntryUseCase = new PostJournalEntryUseCase(journalRepo, auditService);
+/** Tambien lo usa manual-invoicing (importar facturas de Siigo) para encontrar/crear el cliente. */
+export const siigoThirdPartyDirectory = new PrismaSiigoThirdPartyDirectory();
 const importSiigoEntriesUseCase = new ImportSiigoEntriesUseCase(
   accountRepo,
   journalRepo,
   createEntryUseCase,
-  new PrismaSiigoThirdPartyDirectory(),
+  siigoThirdPartyDirectory,
   auditService
 );
 

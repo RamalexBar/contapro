@@ -51,6 +51,8 @@ export interface ManualInvoiceRecord {
   paymentForm: ManualInvoicePaymentForm;
   paymentMethod: ManualInvoicePaymentMethod | null;
   observation: string | null;
+  /** Factura historica traida de otro programa (Siigo): no se envio desde Contapro ni se contabilizo aqui. */
+  imported?: { from: string; number: string; dianNumber: string | null; sellerName: string | null; dianStatus: string | null } | null;
   /** Solo en list(): numero y estado DIAN de la factura. */
   electronic?: { fullNumber: string; status: string; rejectionReason?: string | null } | null;
   /** Solo en list(): nota credito de anulacion (concepto 2), si la factura fue anulada. */

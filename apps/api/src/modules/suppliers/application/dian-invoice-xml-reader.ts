@@ -70,6 +70,11 @@ function num(node: AnyNode, ...names: string[]): number | null {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Algunos programas (Siigo) escapan dos veces el texto: "&amp;quot;" llega como "&quot;". */
+function decodeLeftoverEntities(value: string): string {
+  return value.replace(/&quot;?/g, '"').replace(/&apos;?/g, "'").replace(/&amp;/g, "&");
+}
+
 function parseXml(xml: string): AnyNode {
   let failed = false;
   let root: AnyNode = null;
@@ -144,7 +149,7 @@ function readLines(invoice: AnyNode): ExtractedInvoiceLine[] {
     const code =
       text(line, "Item", "StandardItemIdentification", "ID") ?? text(line, "Item", "SellersItemIdentification", "ID");
     return {
-      description: text(line, "Item", "Description") ?? text(line, "Note") ?? "(sin descripción)",
+      description: decodeLeftoverEntities(text(line, "Item", "Description") ?? text(line, "Note") ?? "(sin descripción)"),
       code,
       quantity,
       // Valor unitario ya con el descuento del renglon: total del renglon / cantidad.

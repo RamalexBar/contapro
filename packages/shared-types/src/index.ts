@@ -16,3 +16,4 @@ export * from "./external-electronic-invoice";
 export * from "./external-purchase";
 export * from "./external-supplier-payment";
 export * from "./external-expense";
+export * from "./siigo-invoices";

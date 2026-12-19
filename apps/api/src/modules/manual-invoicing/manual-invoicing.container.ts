@@ -3,7 +3,9 @@ import { AuditService } from "../audit/application/audit.service";
 import { companyProfileRepo } from "../company/company.container";
 import { electronicInvoiceRepo, generateElectronicCreditNoteUseCase, generateElectronicInvoiceUseCase, numberingResolutionRepo } from "../electronic-invoicing/electronic-invoicing.container";
 import { creditNoteRepo } from "../pos/credit-note/credit-note.container";
-import { postManualInvoiceJournalEntryUseCase, postNoteJournalEntryUseCase } from "../accounting/accounting.container";
+import { postManualInvoiceJournalEntryUseCase, postNoteJournalEntryUseCase, siigoThirdPartyDirectory } from "../accounting/accounting.container";
+import { ImportSiigoInvoicesUseCase } from "./application/use-cases/import-siigo-invoices.use-case";
+import { PrismaSiigoInvoiceImportStore } from "./infrastructure/prisma-siigo-invoice-import.store";
 import { accountReceivableRepo } from "../collections/collections.container";
 import { PrismaManualInvoiceRepository } from "./infrastructure/prisma-manual-invoice.repository";
 import { CreateManualInvoiceUseCase } from "./application/use-cases/create-manual-invoice.use-case";
@@ -44,4 +46,13 @@ const voidUseCase = new VoidManualInvoiceUseCase(
 
 const extractQuoteUseCase = new ExtractQuoteUseCase(new ClaudeQuoteExtractionService(), customerRepo);
 
-export const manualInvoicingController = new ManualInvoicingController(createUseCase, getUseCase, listUseCase, voidUseCase, extractQuoteUseCase);
+const importSiigoInvoicesUseCase = new ImportSiigoInvoicesUseCase(new PrismaSiigoInvoiceImportStore(), siigoThirdPartyDirectory, auditService);
+
+export const manualInvoicingController = new ManualInvoicingController(
+  createUseCase,
+  getUseCase,
+  listUseCase,
+  voidUseCase,
+  extractQuoteUseCase,
+  importSiigoInvoicesUseCase
+);

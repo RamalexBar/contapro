@@ -148,8 +148,7 @@ export function SalesReportPage() {
           </div>
           <p className="mt-3 text-xs text-slate-600">
             Incluye las ventas del punto de venta y las facturas electrónicas aceptadas por la DIAN. Devoluciones, notas crédito y anulaciones
-            restan en la fecha en que se hicieron. El historial traído de Siigo está en Contabilidad (balance de prueba por tercero).
-          </p>
+            restan en la fecha en que se hicieron. También incluye las facturas traídas de Siigo, excepto las que nunca llegaron a la DIAN.</p>
         </Card>
 
         {!valid && <Alert tone="warning">La fecha inicial debe ser anterior o igual a la final.</Alert>}

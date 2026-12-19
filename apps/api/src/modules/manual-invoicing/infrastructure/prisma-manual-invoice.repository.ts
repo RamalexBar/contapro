@@ -48,8 +48,9 @@ export class PrismaManualInvoiceRepository implements IManualInvoiceRepository {
   async list(): Promise<ManualInvoiceRecord[]> {
     const rows = await prisma.manualInvoice.findMany({
       include: { items: true, electronicInvoice: { select: { fullNumber: true, status: true, rejectionReason: true, dianResponseXml: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 50,
+      // Por fecha de la factura: el historial importado de Siigo se crea hoy pero es de otros anos.
+      orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
+      take: 3000,
     });
     // Nota credito de anulacion (VoidManualInvoiceUseCase): CreditNote no tiene relacion Prisma con la factura.
     const notes = await prisma.creditNote.findMany({
@@ -94,6 +95,11 @@ function toRecord(row: {
   paymentForm: string | null;
   paymentMethod: string | null;
   observation: string | null;
+  importedFrom?: string | null;
+  externalNumber?: string | null;
+  dianNumber?: string | null;
+  externalSellerName?: string | null;
+  importedDianStatus?: string | null;
   items: Array<{
     id: string;
     description: string;
@@ -122,6 +128,15 @@ function toRecord(row: {
     paymentForm: row.paymentForm === "CASH" || row.paymentForm === "CREDIT" ? row.paymentForm : row.customerId ? "CREDIT" : "CASH",
     paymentMethod: (row.paymentMethod as ManualInvoicePaymentMethod | null) ?? null,
     observation: row.observation,
+    imported: row.importedFrom
+      ? {
+          from: row.importedFrom,
+          number: row.externalNumber ?? "",
+          dianNumber: row.dianNumber ?? null,
+          sellerName: row.externalSellerName ?? null,
+          dianStatus: row.importedDianStatus ?? null,
+        }
+      : null,
     items: row.items.map((item) => ({
       id: item.id,
       description: item.description,

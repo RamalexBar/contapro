@@ -11,7 +11,9 @@ import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../componen
 import { Select } from "../../../components/ui/Select";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
-import { Download, Plus } from "lucide-react";
+import { Download, History, Plus } from "lucide-react";
+import { useAuthStore } from "../../auth/hooks/useAuthStore";
+import { SiigoInvoicesImport } from "./SiigoInvoicesImport";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, resubmitManualInvoice, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
 import { listCustomers } from "../../customers/api/customer.api";
@@ -35,14 +37,22 @@ const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
   "not-issued": "No emitidas a la DIAN",
 };
 
+/** Numero que se muestra: el de la DIAN o, en facturas traidas de Siigo, el de Siigo (FV-3-561). */
+function numberOf(r: ManualInvoiceListRow): string {
+  if (r.imported) return r.imported.number;
+  return r.electronic?.fullNumber ?? "";
+}
+
 function statusKey(r: ManualInvoiceListRow): Exclude<StatusFilter, "all"> {
   if (r.voidNote) return "voided";
+  if (r.imported) return r.imported.dianStatus === "NOT_SENT" ? "not-issued" : "accepted";
   if (!r.electronic) return "not-issued";
   return r.electronic.status === "ACCEPTED" ? "accepted" : "pending";
 }
 
 function statusText(r: ManualInvoiceListRow): string {
   if (r.voidNote) return `Anulada${r.voidNote.fullNumber ? ` (${r.voidNote.fullNumber})` : ""}`;
+  if (r.imported) return r.imported.dianStatus === "NOT_SENT" ? "De Siigo, no enviada a la DIAN" : `De Siigo${r.imported.dianNumber ? ` (DIAN ${r.imported.dianNumber})` : ""}`;
   if (!r.electronic) return "No emitida a la DIAN";
   return STATUS_LABEL[r.electronic.status]?.label ?? r.electronic.status;
 }
@@ -56,6 +66,8 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["manual-invoices"], queryFn: listIssuedManualInvoices });
   const [voiding, setVoiding] = useState<ManualInvoiceListRow | null>(null);
+  const canImportSiigo = useAuthStore((st) => st.hasPermission("accounting.manage"));
+  const [importingSiigo, setImportingSiigo] = useState(false);
   const [reason, setReason] = useState("");
 
   const pdfMutation = useMutation({ mutationFn: openManualInvoicePdf });
@@ -120,7 +132,7 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
   const rows = all.filter((r) => {
     if (term) {
       const c = customerOf(r);
-      const haystack = `${r.electronic?.fullNumber ?? ""} ${c?.name ?? "consumidor final"} ${c?.documentNumber ?? ""}`.toLowerCase();
+      const haystack = `${numberOf(r)} ${r.imported?.dianNumber ?? ""} ${c?.name ?? "consumidor final"} ${c?.documentNumber ?? ""}`.toLowerCase();
       if (!haystack.includes(term)) return false;
     }
     if (statusFilter !== "all" && statusKey(r) !== statusFilter) return false;
@@ -147,7 +159,7 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
       ...rows.map((r) => {
         const c = customerOf(r);
         return [
-          r.electronic?.fullNumber ?? "",
+          numberOf(r),
           r.issueDate.slice(0, 10),
           c?.name ?? "Consumidor final",
           c ? `${c.documentType} ${c.documentNumber}` : "",
@@ -179,6 +191,12 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
               <Download size={16} className="text-success-700" aria-hidden="true" />
               Descargar Excel
             </Button>
+            {canImportSiigo && (
+              <Button variant="secondary" onClick={() => setImportingSiigo((v) => !v)}>
+                <History size={16} aria-hidden="true" />
+                Importar de Siigo
+              </Button>
+            )}
             {onNew && (
               <Button onClick={onNew}>
                 <Plus size={16} aria-hidden="true" />
@@ -188,6 +206,11 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
           </>
         }
       />
+      {importingSiigo && (
+        <div className="mb-4">
+          <SiigoInvoicesImport onClose={() => setImportingSiigo(false)} />
+        </div>
+      )}
     <Card noPadding>
       <ListToolbar
         search={search}
@@ -246,7 +269,10 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
               const c = customerOf(r);
               return (
                 <TableRow key={r.id}>
-                  <Td className="whitespace-nowrap font-medium text-slate-900">{r.electronic?.fullNumber ?? "—"}</Td>
+                  <Td className="whitespace-nowrap font-medium text-slate-900">
+                    {numberOf(r) || "—"}
+                    {r.imported?.dianNumber && <div className="text-xs font-normal text-slate-600">DIAN {r.imported.dianNumber}</div>}
+                  </Td>
                   <Td className="whitespace-nowrap tabular-nums text-slate-600">{r.issueDate.slice(0, 10)}</Td>
                   <Td>
                     <div className="font-medium text-slate-900">{c?.name ?? "Consumidor final"}</div>
@@ -268,6 +294,13 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
                       <Badge tone="neutral">
                         Anulada{r.voidNote.fullNumber ? ` (${r.voidNote.fullNumber}${r.voidNote.status && r.voidNote.status !== "ACCEPTED" ? `, ${r.voidNote.status}` : ""})` : ""}
                       </Badge>
+                    ) : r.imported ? (
+                      <>
+                        <Badge tone={r.imported.dianStatus === "NOT_SENT" ? "warning" : "neutral"}>
+                          {r.imported.dianStatus === "NOT_SENT" ? "No enviada a la DIAN" : "Importada de Siigo"}
+                        </Badge>
+                        {r.imported.sellerName && <p className="mt-1 text-xs text-slate-600">Vendedor: {r.imported.sellerName}</p>}
+                      </>
                     ) : status ? (
                       <>
                         <Badge tone={status.tone}>{status.label}</Badge>

@@ -37,6 +37,19 @@ model ManualInvoice {
   electronicInvoice ElectronicInvoice?
   accountReceivable AccountReceivable?
 
+  // Historial importado de otro programa (2026-12-18): "SIIGO". No se reenvia a la DIAN ni se
+  // vuelve a contabilizar (journalEntryId apunta al comprobante ya importado de Siigo).
+  importedFrom       String?
+  // Numero en el programa de origen, ej. "FV-3-561" (unico por empresa: reimportar no duplica).
+  externalNumber     String?
+  // Numero legal en la DIAN, ej. "FE561".
+  dianNumber         String?
+  // Vendedor segun el programa de origen (no es usuario de Contapro).
+  externalSellerName String?
+  // ACCEPTED (tiene CUFE), NOT_SENT (nunca llego a la DIAN) o null (no se sabe).
+  importedDianStatus String?
+
+  @@unique([companyId, externalNumber])
   @@index([companyId, branchId, createdAt])
   @@map("manual_invoices")
 }

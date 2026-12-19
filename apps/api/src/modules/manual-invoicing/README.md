@@ -161,3 +161,28 @@ pagaduría, contador, etc.
     documento y se actualizan los `ManualInvoiceItem`. Antes de llamar a Factus se valida el límite
     (`application/line-description-fixes.ts`) para no gastar un envío que va a ser rechazado.
 - Sin probar en vivo contra Factus: solo specs + typecheck.
+
+## Facturas históricas importadas de Siigo (2026-12-18)
+
+`POST /manual-invoices/import-siigo` (permiso `accounting.manage`), UI en Factura electrónica → **Importar de Siigo**.
+Convierte el historial de ventas de Siigo en facturas de verdad (con cliente, líneas, IVA, vendedor y vencimiento) y no
+solo en comprobantes contables.
+
+- **Origen**: Excel «Movimiento ventas y compras» de Siigo (Reportes → Movimiento facturas de venta). Lo lee la web
+  (`apps/web/src/features/manual-invoicing/lib/siigo-invoices.ts`): una fila por línea ("Secuencia") y una fila
+  "Formas de pago" con el total y el medio de pago. El total de cada línea ya trae el IVA.
+- **CUFE** (opcional): de los XML de la DIAN que se descargan de Siigo (`cbc:UUID` CUFE-SHA384 + `cbc:ID` FE561), amarrados
+  por consecutivo a la factura de Siigo (FE561 → FV-3-561, solo si es única). Con CUFE quedan `importedDianStatus
+  ACCEPTED`. Sin CUFE pero dentro del rango de la lista, o cualquiera si el usuario marca que la lista está completa
+  (`cufeListComplete`), quedan `NOT_SENT`: no cuentan como venta en el Inicio ni en los informes de ventas.
+- **Sin recontabilizar**: `journalEntryId` apunta al comprobante del importador contable de Siigo (`sourceType
+  "SiigoImport"`, `sourceId` = número Siigo). Si no existe, la factura queda sin amarrar y se avisa.
+- **Sin DIAN**: no se crea `ElectronicInvoice`. Sin ella no se ofrecen PDF, correo, reenvío ni anulación.
+- **Idempotente**: `@@unique([companyId, externalNumber])`. Reimportar reporta las facturas como "ya importadas".
+- **Cliente**: se busca por documento sin dígito de verificación (`PrismaSiigoThirdPartyDirectory` de accounting) y se crea si
+  no existe.
+- Siigo escapa dos veces el texto (`&amp;quot;`): `cleanSiigoText` lo deja legible.
+- La lista (`GET /manual-invoices`) ahora ordena por fecha de la factura y trae hasta 3.000: el historial importado se
+  crea hoy pero es de otros años.
+- Verificado en vivo contra el demo local con el Excel real de TecniNacional 2026 (4 facturas, totales exactos) y el XML
+  de la FV-3-561. Todavía no se ha corrido en producción.
