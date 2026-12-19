@@ -1,5 +1,7 @@
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
 import { RadianEventsSection } from "../components/RadianEventsSection";
+import { PendingSupportsSection } from "../components/PendingSupportsSection";
+import { usePendingSupportFromUrl } from "../hooks/usePendingSupportFromUrl";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -526,6 +528,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
     },
   });
 
+  // "Causar compra" desde Soporte por legalizar: el soporte pasa por el mismo lector.
+  const pendingSupport = usePendingSupportFromUrl((file) => {
+    setShowForm(true);
+    setExtractResult(null);
+    setRegisteredMessage("");
+    extractMutation.mutate(file);
+  });
+
   function handleInvoiceFileSelected(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ""; // permite volver a elegir el mismo archivo si se corrige algo y se reintenta
@@ -619,6 +629,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       });
     },
     onSuccess: (purchase) => {
+      void pendingSupport.markPosted("PURCHASE", purchase.id, purchase.invoiceNumber);
       queryClient.invalidateQueries({ queryKey: ["purchases"] });
       queryClient.invalidateQueries({ queryKey: ["accounts-payable"] });
       if (purchase.goodsReceiptId) {
@@ -740,6 +751,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
 
   return (
     <div className="space-y-6">
+      {pendingSupport.banner}
       <PageHeader
         title="Compras y Documento Soporte"
         subtitle={`${allPurchases.length} documentos · ${pendingSupportCount} documentos soporte pendientes de envío a la DIAN`}
@@ -1428,9 +1440,9 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
   );
 }
 
-type Section = "suppliers" | "purchases" | "events" | "payable";
+type Section = "suppliers" | "purchases" | "events" | "payable" | "supports";
 
-const SUPPLIER_SECTIONS: Section[] = ["suppliers", "purchases", "events", "payable"];
+const SUPPLIER_SECTIONS: Section[] = ["suppliers", "purchases", "events", "payable", "supports"];
 
 export function SuppliersPage({ initialSection = "suppliers" }: { initialSection?: Section }) {
   // ?tab=purchases|payable abre esa pestana (enlaces desde Reportes y "+ Crear").
@@ -1451,6 +1463,7 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
           { value: "purchases", label: "Documentos de compras y gastos" },
           { value: "events", label: "Registro de eventos" },
           { value: "suppliers", label: "Proveedores" },
+          { value: "supports", label: "Soporte por legalizar" },
           { value: "payable", label: "Cuentas por pagar" },
         ]}
       />
@@ -1458,6 +1471,7 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
       {section === "suppliers" && <SuppliersSection />}
       {section === "purchases" && <PurchasesSection suppliers={suppliers?.data ?? []} openForm={initialSection === "purchases"} />}
       {section === "events" && <RadianEventsSection suppliers={suppliers?.data ?? []} />}
+      {section === "supports" && <PendingSupportsSection />}
       {section === "payable" && (
         <>
           <AccountsPayableSection suppliers={suppliers?.data ?? []} />

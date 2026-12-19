@@ -947,7 +947,7 @@ cuando se implemente, mismo criterio que la lista de arriba:
     la DIAN; botón «Nueva Compra / Doc Soporte». Nómina: pestañas «Nóminas | Empleados | Documentos electrónicos | Más
     procesos»; «Mis nóminas» con Nombre (JUNIO 2026), Tipo liquidación, Periodo de pago y Total nómina (`GET /payrolls`
     trae `totalNetPay`/`employeeCount`); «Documentos electrónicos» por Periodo de nómina con un documento por empleado y
-    «Generar y enviar a la DIAN». «Soporte por legalizar» todavía no existe.
+    «Generar y enviar a la DIAN». «Soporte por legalizar» se agregó después (ítem 71).
 65. ~~Registro de eventos RADIAN de facturas de proveedores~~ — 2026-12-18. Compras y gastos → Registro de eventos:
     acuse de recibo (030), recibo del bien o servicio (032), aceptación expresa (033) o reclamo (031, con concepto),
     en el orden que exige la DIAN, enviados por Factus (`POST /purchases/:id/radian-events`). La compra guarda el CUFE
@@ -977,3 +977,8 @@ cuando se implemente, mismo criterio que la lista de arriba:
     ese día), mora y edades a la fecha, agrupado por cliente, con Excel; abajo el saldo de la 1305 por tercero a la
     misma fecha (cubre la cartera importada de Siigo). Las cuentas anuladas no salen aunque a esa fecha estuvieran
     vigentes (no se guarda cuándo se anularon).
+71. ~~Soporte por legalizar~~ — 2026-12-18. Compras y gastos → pestaña "Soporte por legalizar" (mismo nombre que
+    Siigo): se suben fotos/PDF/XML de soportes (varios a la vez, con nota) y quedan "Sin causar"; "Causar compra" o
+    "Causar gasto" abre el formulario y lo llena con el lector con IA, y al registrar el soporte queda "Causado"
+    enlazado al documento; también "Descartar". Archivo en R2 si está configurado, si no en la base. Ver
+    `modules/pending-supports/README.md`.

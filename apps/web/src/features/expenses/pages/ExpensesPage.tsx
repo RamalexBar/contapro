@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Download, Plus, ScanLine } from "lucide-react";
 import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { usePendingSupportFromUrl } from "../../suppliers/hooks/usePendingSupportFromUrl";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, type ActiveFilter } from "../../../components/ui/ListToolbar";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
@@ -281,6 +282,13 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
       }));
     },
   });
+  // "Causar gasto" desde Soporte por legalizar: el soporte pasa por el mismo lector (si es foto/PDF).
+  const pendingSupport = usePendingSupportFromUrl((file) => {
+    setShowForm(true);
+    setReceiptResult(null);
+    if (ACCEPTED_RECEIPT_TYPES.includes(file.type)) extractMutation.mutate(file);
+  });
+
   function handleReceiptSelected(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ""; // permite volver a elegir el mismo archivo
@@ -312,7 +320,8 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
         bankAccountId: form.paymentMethod === "CASH" ? undefined : form.bankAccountId || undefined,
         costCenterId: form.costCenterId || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (expense) => {
+      void pendingSupport.markPosted("EXPENSE", expense.id, expense.payeeName.slice(0, 120));
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
       setReceiptResult(null);
       setShowForm(false);
@@ -392,6 +401,7 @@ function ExpensesSection({ categories }: { categories: { id: string; name: strin
 
   return (
     <div className="space-y-6">
+      {pendingSupport.banner}
       <PageHeader
         title="Gastos"
         subtitle={`${formatCOP(monthTotal)} en gastos este mes · ${all.length} gastos registrados`}

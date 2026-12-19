@@ -13,6 +13,7 @@ import { getTenantContext } from "../context/request-context";
 const TENANT_MODELS = new Set([
   "Branch",
   "Remission",
+  "PendingSupport",
   "User",
   "AuditLog",
   "CashierDiscountLimit",

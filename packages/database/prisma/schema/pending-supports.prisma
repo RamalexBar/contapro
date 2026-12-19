@@ -1,0 +1,23 @@
+// Soporte por legalizar (como en Siigo, Compras y gastos): foto o PDF de un soporte de compra o
+// gasto que se sube para causarlo despues. Sin causar (PENDING) -> Causado (POSTED, con el
+// documento que se registro) o Descartado (DISCARDED).
+model PendingSupport {
+  id             String    @id @default(uuid())
+  companyId      String
+  fileName       String
+  mimeType       String
+  size           Int
+  data           Bytes?
+  storageKey     String?
+  note           String?
+  status         String    @default("PENDING")
+  documentType   String?
+  documentId     String?
+  documentLabel  String?
+  uploadedById   String
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  @@index([companyId, status, createdAt])
+  @@map("pending_supports")
+}
