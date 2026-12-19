@@ -941,3 +941,10 @@ cuando se implemente, mismo criterio que la lista de arriba:
     líneas, IVA y vendedor, amarrada al comprobante contable ya importado (sin recontabilizar ni enviar a la DIAN); las
     que nunca llegaron a la DIAN no cuentan como venta. Ver `modules/manual-invoicing/README.md`. Falta lo mismo para
     compras, recibos de caja y egresos.
+64. ~~Compras y Nómina con los nombres de Siigo~~ — 2026-12-18. Compras y gastos: pestañas «Documentos de compras y
+    gastos | Proveedores | Cuentas por pagar», lista «Compras y Documento Soporte» con Tipo de transacción (Factura de
+    compra / Documento soporte, también como filtro), Comprobante, Factura proveedor, Fecha elaboración, Valor y Envío a
+    la DIAN; botón «Nueva Compra / Doc Soporte». Nómina: pestañas «Nóminas | Empleados | Documentos electrónicos | Más
+    procesos»; «Mis nóminas» con Nombre (JUNIO 2026), Tipo liquidación, Periodo de pago y Total nómina (`GET /payrolls`
+    trae `totalNetPay`/`employeeCount`); «Documentos electrónicos» por Periodo de nómina con un documento por empleado y
+    «Generar y enviar a la DIAN». No hay RADIAN («Registro de eventos») ni «Soporte por legalizar» todavía.

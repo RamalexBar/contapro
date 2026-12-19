@@ -109,10 +109,23 @@ export class PrismaPayrollRepository implements IPayrollRepository {
   }
 
   async list(filter?: { year?: number; branchId?: string }): Promise<PayrollRecord[]> {
-    return prisma.payroll.findMany({
+    const rows = await prisma.payroll.findMany({
       where: { year: filter?.year, branchId: filter?.branchId },
-      orderBy: [{ year: "desc" }, { month: "desc" }],
+      orderBy: [{ year: "desc" }, { month: "desc" }, { startDate: "desc" }],
     });
+    // "Total nomina" de la lista (como Siigo): neto a pagar y numero de empleados por nomina.
+    const totals = await prisma.payrollDetail.groupBy({
+      by: ["payrollId"],
+      where: { payrollId: { in: rows.map((r) => r.id) } },
+      _sum: { netPay: true },
+      _count: { _all: true },
+    });
+    const byId = new Map(totals.map((t) => [t.payrollId, t]));
+    return rows.map((r) => ({
+      ...r,
+      totalNetPay: Number(byId.get(r.id)?._sum.netPay ?? 0),
+      employeeCount: byId.get(r.id)?._count._all ?? 0,
+    }));
   }
 
   async saveCalculationResults(payrollId: string, results: EmployeeCalculationResult[]): Promise<void> {

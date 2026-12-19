@@ -111,6 +111,7 @@ const GROUPS: ReportGroup[] = [
     title: "Nómina",
     reports: [
       { label: "Nóminas liquidadas", hint: "Por periodo, con desprendibles y archivo para el banco", to: "/payroll", permissions: ["payroll.read"] },
+      { label: "Nómina electrónica", hint: "Documentos electrónicos enviados a la DIAN por mes y empleado", to: "/payroll?tab=electronic", permissions: ["payroll.read"] },
       { label: "Empleados", hint: "Listado con salario y contrato", to: "/employees", permissions: ["employee.read"] },
     ],
   },

@@ -1,4 +1,8 @@
 import { Fragment, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Plus } from "lucide-react";
+import { ModuleTabs } from "../../../components/ui/ModuleTabs";
+import { ElectronicPayrollDocumentsCard, MONTH_NAMES } from "../components/ElectronicPayrollDocumentsCard";
 import { useConfirm } from "../../../components/ui/ConfirmDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
@@ -36,10 +40,23 @@ import {
   deleteElectronicPayroll,
   resendPayslipWhatsApp,
   type PayrollItem,
+  type PayrollRecord,
   reopenPayroll,
   emailPayslips,
 } from "../api/payroll.api";
 import { downloadPayrollBankFile } from "../lib/payroll-bank-file";
+
+type PayrollTab = "payrolls" | "employees" | "electronic" | "more";
+const PAYROLL_TABS: PayrollTab[] = ["payrolls", "electronic", "more"];
+
+/** Nombre como en Siigo: "JUNIO 2026", y la quincena si aplica. */
+function payrollName(p: PayrollRecord): string {
+  const base = `${MONTH_NAMES[p.month - 1]!.toUpperCase()} ${p.year}`;
+  if (p.periodType === "MONTHLY" || p.entryMode === "PAID_ENTRY") return base;
+  const days = (Date.parse(p.endDate) - Date.parse(p.startDate)) / 86_400_000;
+  if (days > 16) return base;
+  return `${base} - ${Number(p.startDate.slice(8, 10)) <= 15 ? "1a" : "2a"} quincena`;
+}
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Borrador",
@@ -138,6 +155,11 @@ export function PayrollPage() {
 
 
   const [payrollForm, setPayrollForm] = useState<PayrollPeriodForm>(emptyPayrollForm);
+  const navigate = useNavigate();
+  // ?tab=electronic|more abre esa pestana (enlaces desde Reportes y "+ Crear").
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<PayrollTab>(PAYROLL_TABS.includes(params.get("tab") as PayrollTab) ? (params.get("tab") as PayrollTab) : "payrolls");
+  const [showCreate, setShowCreate] = useState(params.get("new") === "1");
   const [confirmDialog, confirm] = useConfirm();
   const updatePeriod = (changes: Partial<{ year: number; month: number; preset: PeriodPreset }>) => {
     const next = { ...payrollForm, ...changes };
@@ -155,6 +177,7 @@ export function PayrollPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["payrolls"] });
       setPayrollForm(emptyPayrollForm());
+      setShowCreate(false);
     },
   });
 
@@ -255,44 +278,24 @@ export function PayrollPage() {
 
   return (
     <AppLayout>
-      <h1 className="mb-4 text-lg font-semibold text-slate-900">Nomina</h1>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Nómina</h1>
       {confirmDialog}
+      {/* Mismas pestanas que Siigo Nube (Nomina): quien viene de alla encuentra todo donde lo dejo. */}
+      <ModuleTabs
+        label="Nómina"
+        value={tab}
+        onChange={(value) => (value === "employees" ? navigate("/employees") : setTab(value))}
+        tabs={[
+          { value: "payrolls", label: "Nóminas" },
+          { value: "employees", label: "Empleados" },
+          { value: "electronic", label: "Documentos electrónicos" },
+          { value: "more", label: "Más procesos" },
+        ]}
+      />
 
-      {canManageParameters && settings && (
-        <Card className="mb-6">
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">Configuracion de la empresa</h2>
-          <label className="flex items-start gap-3 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={settings.exemptArt1141}
-              disabled={settingsMutation.isPending}
-              onChange={(e) => settingsMutation.mutate(e.target.checked)}
-            />
-            <span>
-              <span className="font-medium text-slate-900">Exonerada de aportes (art. 114-1 del Estatuto Tributario)</span>
-              <br />
-              No paga salud del empleador (8,5%), SENA (2%) ni ICBF (3%) por los trabajadores que ganan menos de 10
-              salarios minimos. Aplica a sociedades y personas juridicas declarantes de renta, personas naturales con 2 o
-              mas trabajadores y contribuyentes del regimen SIMPLE. No aplica a entidades sin animo de lucro ni a personas
-              naturales con un solo trabajador. Confirmelo con su contador. Se aplica al calcular (o recalcular) la nomina.
-            </span>
-          </label>
-          <p className="mt-3 text-xs text-slate-500">
-            La reforma laboral se aplica sola segun la fecha: jornada nocturna desde las 7 p. m. (desde el 25/12/2025),
-            recargo dominical y festivo de 80% / 90% (desde el 01/07/2026) / 100% (desde el 01/07/2027) y jornada de 42
-            horas (divisor 210, desde el 15/07/2026).
-          </p>
-        </Card>
-      )}
-
-      <PayrollParametersCard queryKey={["payroll-parameters"]} list={listPayrollParameters} />
-
-      {canApprove && <PaidPayrollCard />}
-
-      {canCalculate && <BenefitSettlementsCard canSettle={canApprove} />}
-
-      {canCreate && (
+      {tab === "payrolls" && (
+        <>
+      {canCreate && showCreate && (
         <Card className="mb-6">
           <h2 className="mb-3 text-sm font-semibold text-slate-900">Nuevo periodo de nomina</h2>
           <form
@@ -350,6 +353,354 @@ export function PayrollPage() {
           )}
         </Card>
       )}
+      {(reopenMutation.error || bankFileMutation.error || emailMutation.error) && (
+        <Alert tone="danger" className="mb-3">
+          {((reopenMutation.error ?? bankFileMutation.error ?? emailMutation.error) as Error).message}
+        </Alert>
+      )}
+      {bankFileMutation.data && bankFileMutation.data.missing.length > 0 && (
+        <Alert tone="warning" className="mb-3">
+          Sin cuenta bancaria registrada (no quedaron en el archivo, págueles aparte o complete su cuenta en Empleados):{" "}
+          {bankFileMutation.data.missing.join(", ")}
+        </Alert>
+      )}
+      {emailing && (
+        <Card title="Enviar desprendibles por correo" className="mb-3">
+          <p className="mb-3 text-sm text-slate-500">
+            El correo es opcional: escriba o corrija el de cada empleado. A los que deje en blanco no se les envía.
+          </p>
+          <div className="space-y-2">
+            {emailing.rows.map((r, i) => (
+              <div key={r.employeeId} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-3">
+                <span className="text-sm text-slate-800">{r.name}</span>
+                <Input
+                  type="email"
+                  className="sm:col-span-2"
+                  placeholder="Correo (opcional)"
+                  value={r.email}
+                  onChange={(e) =>
+                    setEmailing({ ...emailing, rows: emailing.rows.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)) })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button
+              loading={emailMutation.isPending}
+              disabled={!emailing.rows.some((r) => r.email.trim())}
+              onClick={() => emailMutation.mutate()}
+            >
+              Enviar a {emailing.rows.filter((r) => r.email.trim()).length} empleado(s)
+            </Button>
+            <Button variant="secondary" onClick={() => setEmailing(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </Card>
+      )}
+      {emailMutation.data && (
+        <Alert tone={emailMutation.data.failed.length ? "warning" : "success"} className="mb-3">
+          Desprendibles enviados por correo: {emailMutation.data.sent.length}.
+          {emailMutation.data.withoutEmail.length > 0 && <> Sin envío (correo en blanco): {emailMutation.data.withoutEmail.join(", ")}.</>}
+          {emailMutation.data.failed.length > 0 && <> No se pudo enviar a: {emailMutation.data.failed.map((f) => `${f.name} (${f.error})`).join(", ")}.</>}
+        </Alert>
+      )}
+      <Card
+        title="Mis nóminas"
+        noPadding
+        actions={
+          canCreate && (
+            <Button size="sm" onClick={() => setShowCreate((v) => !v)}>
+              <Plus size={14} aria-hidden="true" />
+              Crear nómina
+            </Button>
+          )
+        }
+      >
+        {isLoading ? (
+          <Spinner />
+        ) : (
+          <Table>
+            <TableHead>
+              <tr>
+                <Th>Estado</Th>
+                <Th>Nombre</Th>
+                <Th>Tipo liquidación</Th>
+                <Th>Periodo de pago</Th>
+                <Th className="text-right">Total nómina</Th>
+                <Th className="text-right">Acciones</Th>
+              </tr>
+            </TableHead>
+            <TableBody>
+              {payrolls?.data.map((payroll) => (
+                <Fragment key={payroll.id}>
+                  {electronicMutation.isError && (
+                    <Alert tone="danger" className="mb-3">{(electronicMutation.error as Error).message}</Alert>
+                  )}
+                  {electronicMutation.data && (
+                    <Alert tone={electronicMutation.data.failed > 0 || !electronicMutation.data.monthComplete ? "warning" : "success"} className="mb-3">
+                      {!electronicMutation.data.monthComplete
+                        ? "La nómina electrónica es mensual: se emite cuando todas las nóminas del mes (las dos quincenas) estén aprobadas."
+                        : `Nómina electrónica: ${electronicMutation.data.sent} enviada(s), ${electronicMutation.data.alreadyAccepted} ya autorizada(s)${electronicMutation.data.deleted ? `, ${electronicMutation.data.deleted} eliminada(s)` : ""}, ${electronicMutation.data.failed} con error${electronicMutation.data.failed > 0 ? " (el motivo está en Auditoría)" : ""}.`}
+                    </Alert>
+                  )}
+                  <TableRow>
+                    <Td>
+                      <Badge tone={payroll.status === "PAID" ? "success" : payroll.status === "DRAFT" ? "neutral" : "info"}>
+                        {STATUS_LABEL[payroll.status] ?? payroll.status}
+                      </Badge>
+                    </Td>
+                    <Td className="whitespace-nowrap font-medium text-slate-900">{payrollName(payroll)}</Td>
+                    <Td>
+                      {payroll.entryMode === "PAID_ENTRY" ? "Nómina ya pagada" : payroll.periodType === "MONTHLY" ? "Mensual" : "Quincenal"}
+                    </Td>
+                    <Td className="whitespace-nowrap tabular-nums text-slate-600">
+                      {payroll.startDate.slice(0, 10)} a {payroll.endDate.slice(0, 10)}
+                    </Td>
+                    <Td className="whitespace-nowrap text-right tabular-nums">
+                      {formatCOP(payroll.totalNetPay ?? 0)}
+                      {(payroll.employeeCount ?? 0) > 0 && <span className="block text-xs text-slate-600">{payroll.employeeCount} empleado(s)</span>}
+                    </Td>
+                    <Td className="space-x-2 text-right">
+                      <Button size="sm" variant="secondary" onClick={() => setExpandedId(expandedId === payroll.id ? null : payroll.id)}>
+                        {expandedId === payroll.id ? "Ocultar" : "Ver detalle"}
+                      </Button>
+                      {canCalculate && (payroll.status === "DRAFT" || payroll.status === "CALCULATED") && (
+                        <Button size="sm" onClick={() => calculateMutation.mutate(payroll.id)} loading={calculateMutation.isPending}>
+                          Calcular
+                        </Button>
+                      )}
+                      {canApprove && payroll.status === "CALCULATED" && (
+                        <Button size="sm" onClick={() => approveMutation.mutate(payroll.id)} loading={approveMutation.isPending}>
+                          Aprobar
+                        </Button>
+                      )}
+                      {canApprove && (payroll.status === "APPROVED" || payroll.status === "PAID") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => electronicMutation.mutate(payroll.id)}
+                          loading={electronicMutation.isPending && electronicMutation.variables === payroll.id}
+                        >
+                          Emitir nómina electrónica
+                        </Button>
+                      )}
+                      {canPay && payroll.status === "APPROVED" && (
+                        <Button size="sm" onClick={() => payMutation.mutate(payroll.id)} loading={payMutation.isPending}>
+                          Pagar
+                        </Button>
+                      )}
+                      {(payroll.status === "APPROVED" || payroll.status === "PAID") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => bankFileMutation.mutate(payroll.id)}
+                          loading={bankFileMutation.isPending && bankFileMutation.variables === payroll.id}
+                          title="Excel con documento, banco, cuenta y neto de cada empleado, para el pago masivo en el portal del banco"
+                        >
+                          Archivo para el banco
+                        </Button>
+                      )}
+                      {canApprove && (payroll.status === "APPROVED" || payroll.status === "PAID") && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            emailMutation.reset();
+                            void openEmailing(payroll.id);
+                          }}
+                        >
+                          Enviar desprendibles por correo
+                        </Button>
+                      )}
+                      {canApprove && payroll.status === "APPROVED" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={reopenMutation.isPending && reopenMutation.variables === payroll.id}
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: "¿Reabrir esta nómina para corregirla?",
+                              message: "Se anula su comprobante contable y la nómina vuelve a quedar calculada, lista para editar y aprobar de nuevo.",
+                              confirmLabel: "Reabrir nómina",
+                              tone: "danger",
+                            });
+                            if (ok) reopenMutation.mutate(payroll.id);
+                          }}
+                        >
+                          Editar (reabrir)
+                        </Button>
+                      )}
+                    </Td>
+                  </TableRow>
+                  {expandedId === payroll.id && expandedPayroll && (
+                    <tr>
+                      <td colSpan={6} className="bg-slate-50 px-2 py-3">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="text-slate-500">
+                              <th className="py-1">Empleado</th>
+                              <th>Novedades</th>
+                              <th>Devengado</th>
+                              <th>Deducciones</th>
+                              <th>Neto a pagar</th>
+                              <th>Costo empleador</th>
+                              <th></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {expandedPayroll.details.map((detail) => (
+                              <tr key={detail.id} className="border-t border-slate-200">
+                                <td className="py-1">{employeeNames.get(detail.employeeId) ?? detail.employeeId}</td>
+                                <td className="text-slate-600">{noveltySummary(detail.items)}</td>
+                                <td>{formatCOP(detail.grossTotal)}</td>
+                                <td>{formatCOP(detail.totalDeductions)}</td>
+                                <td className="font-semibold text-slate-900">{formatCOP(detail.netPay)}</td>
+                                <td>{formatCOP(detail.employerCostTotal)}</td>
+                                <td className="text-right">
+                                  {detail.payslip && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      loading={downloadPayslipMutation.isPending}
+                                      onClick={() =>
+                                        downloadPayslipMutation.mutate({
+                                          payslipId: detail.payslip!.id,
+                                          fileName: `Desprendible-${(employeeNames.get(detail.employeeId) ?? detail.employeeId).replace(/\s+/g, "-")}-${payroll.startDate.slice(0, 10)}-a-${payroll.endDate.slice(0, 10)}.pdf`,
+                                        })
+                                      }
+                                    >
+                                      Desprendible PDF
+                                    </Button>
+                                  )}
+                                  {detail.payslip && <PayslipWhatsAppStatus payslipId={detail.payslip.id} />}
+                                  {detail.electronicPayroll && (
+                                    <div className="mt-1 flex items-center justify-end gap-2">
+                                      {detail.electronicPayroll.adjustmentNumber ? (
+                                        <Badge tone="danger">
+                                          {detail.electronicPayroll.fullNumber} eliminada ({detail.electronicPayroll.adjustmentNumber})
+                                        </Badge>
+                                      ) : (
+                                        <>
+                                          <Badge tone={detail.electronicPayroll.status === "ACCEPTED" ? "success" : "warning"}>
+                                            {detail.electronicPayroll.fullNumber}
+                                          </Badge>
+                                          {detail.electronicPayroll.status === "ACCEPTED" && (
+                                            <Button
+                                              size="sm"
+                                              variant="secondary"
+                                              onClick={() => {
+                                                deleteElectronicMutation.reset();
+                                                setDeleting({
+                                                  detailId: detail.id,
+                                                  number: detail.electronicPayroll!.fullNumber,
+                                                  employee: employeeNames.get(detail.employeeId) ?? detail.employeeId,
+                                                });
+                                              }}
+                                            >
+                                              Eliminar ante la DIAN
+                                            </Button>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {deleting && expandedPayroll.details.some((d) => d.id === deleting.detailId) && (
+                          <div className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm">
+                            <p className="mb-2 font-medium text-red-800">
+                              Eliminar la nómina electrónica {deleting.number} de {deleting.employee}
+                            </p>
+                            <p className="mb-2 text-xs text-red-700">
+                              Se emite una nota de ajuste de eliminación ante la DIAN. No se puede deshacer, y la nómina de este
+                              empleado para este mes no se vuelve a emitir sola.
+                            </p>
+                            <Input
+                              label="Motivo"
+                              value={deleteReason}
+                              maxLength={250}
+                              onChange={(e) => setDeleteReason(e.target.value)}
+                              placeholder="Ej: se emitió a un empleado que no correspondía"
+                            />
+                            {deleteElectronicMutation.isError && (
+                              <Alert tone="danger" className="mt-2">{(deleteElectronicMutation.error as Error).message}</Alert>
+                            )}
+                            <div className="mt-2 flex gap-2">
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={deleteReason.trim().length < 5}
+                                loading={deleteElectronicMutation.isPending}
+                                onClick={() => deleteElectronicMutation.mutate()}
+                              >
+                                Emitir nota de eliminación
+                              </Button>
+                              <Button size="sm" variant="secondary" onClick={() => setDeleting(null)}>
+                                Cancelar
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        {expandedPayroll.details.length === 0 && (
+                          <p className="py-2 text-xs text-slate-400">Este periodo aun no se ha calculado.</p>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {payrolls?.data.length === 0 && <p className="p-4 text-sm text-slate-400">Todavía no hay nóminas. Use «Crear nómina».</p>}
+      </Card>
+        </>
+      )}
+
+      {tab === "electronic" && (
+        <ElectronicPayrollDocumentsCard payrolls={payrolls?.data ?? []} employees={employees?.data ?? []} canIssue={canApprove} />
+      )}
+
+      {tab === "more" && (
+        <>
+      {canManageParameters && settings && (
+        <Card className="mb-6">
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">Configuracion de la empresa</h2>
+          <label className="flex items-start gap-3 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={settings.exemptArt1141}
+              disabled={settingsMutation.isPending}
+              onChange={(e) => settingsMutation.mutate(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium text-slate-900">Exonerada de aportes (art. 114-1 del Estatuto Tributario)</span>
+              <br />
+              No paga salud del empleador (8,5%), SENA (2%) ni ICBF (3%) por los trabajadores que ganan menos de 10
+              salarios minimos. Aplica a sociedades y personas juridicas declarantes de renta, personas naturales con 2 o
+              mas trabajadores y contribuyentes del regimen SIMPLE. No aplica a entidades sin animo de lucro ni a personas
+              naturales con un solo trabajador. Confirmelo con su contador. Se aplica al calcular (o recalcular) la nomina.
+            </span>
+          </label>
+          <p className="mt-3 text-xs text-slate-500">
+            La reforma laboral se aplica sola segun la fecha: jornada nocturna desde las 7 p. m. (desde el 25/12/2025),
+            recargo dominical y festivo de 80% / 90% (desde el 01/07/2026) / 100% (desde el 01/07/2027) y jornada de 42
+            horas (divisor 210, desde el 15/07/2026).
+          </p>
+        </Card>
+      )}
+
+      <PayrollParametersCard queryKey={["payroll-parameters"]} list={listPayrollParameters} />
+
+      {canApprove && <PaidPayrollCard />}
+
+      {canCalculate && <BenefitSettlementsCard canSettle={canApprove} />}
 
       <PayrollBonusesCard canManage={canCalculate} />
 
@@ -486,300 +837,8 @@ export function PayrollPage() {
           )}
         </Card>
       )}
-
-      {(reopenMutation.error || bankFileMutation.error || emailMutation.error) && (
-        <Alert tone="danger" className="mb-3">
-          {((reopenMutation.error ?? bankFileMutation.error ?? emailMutation.error) as Error).message}
-        </Alert>
+        </>
       )}
-      {bankFileMutation.data && bankFileMutation.data.missing.length > 0 && (
-        <Alert tone="warning" className="mb-3">
-          Sin cuenta bancaria registrada (no quedaron en el archivo, págueles aparte o complete su cuenta en Empleados):{" "}
-          {bankFileMutation.data.missing.join(", ")}
-        </Alert>
-      )}
-      {emailing && (
-        <Card title="Enviar desprendibles por correo" className="mb-3">
-          <p className="mb-3 text-sm text-slate-500">
-            El correo es opcional: escriba o corrija el de cada empleado. A los que deje en blanco no se les envía.
-          </p>
-          <div className="space-y-2">
-            {emailing.rows.map((r, i) => (
-              <div key={r.employeeId} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-3">
-                <span className="text-sm text-slate-800">{r.name}</span>
-                <Input
-                  type="email"
-                  className="sm:col-span-2"
-                  placeholder="Correo (opcional)"
-                  value={r.email}
-                  onChange={(e) =>
-                    setEmailing({ ...emailing, rows: emailing.rows.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)) })
-                  }
-                />
-              </div>
-            ))}
-          </div>
-          <div className="mt-3 flex gap-2">
-            <Button
-              loading={emailMutation.isPending}
-              disabled={!emailing.rows.some((r) => r.email.trim())}
-              onClick={() => emailMutation.mutate()}
-            >
-              Enviar a {emailing.rows.filter((r) => r.email.trim()).length} empleado(s)
-            </Button>
-            <Button variant="secondary" onClick={() => setEmailing(null)}>
-              Cancelar
-            </Button>
-          </div>
-        </Card>
-      )}
-      {emailMutation.data && (
-        <Alert tone={emailMutation.data.failed.length ? "warning" : "success"} className="mb-3">
-          Desprendibles enviados por correo: {emailMutation.data.sent.length}.
-          {emailMutation.data.withoutEmail.length > 0 && <> Sin envío (correo en blanco): {emailMutation.data.withoutEmail.join(", ")}.</>}
-          {emailMutation.data.failed.length > 0 && <> No se pudo enviar a: {emailMutation.data.failed.map((f) => `${f.name} (${f.error})`).join(", ")}.</>}
-        </Alert>
-      )}
-      <Card title="Periodos de nomina" noPadding>
-        {isLoading ? (
-          <Spinner />
-        ) : (
-          <Table>
-            <TableHead>
-              <tr>
-                <Th>Periodo</Th>
-                <Th>Tipo</Th>
-                <Th>Fechas</Th>
-                <Th>Estado</Th>
-                <Th></Th>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {payrolls?.data.map((payroll) => (
-                <Fragment key={payroll.id}>
-                  {electronicMutation.isError && (
-                    <Alert tone="danger" className="mb-3">{(electronicMutation.error as Error).message}</Alert>
-                  )}
-                  {electronicMutation.data && (
-                    <Alert tone={electronicMutation.data.failed > 0 || !electronicMutation.data.monthComplete ? "warning" : "success"} className="mb-3">
-                      {!electronicMutation.data.monthComplete
-                        ? "La nómina electrónica es mensual: se emite cuando todas las nóminas del mes (las dos quincenas) estén aprobadas."
-                        : `Nómina electrónica: ${electronicMutation.data.sent} enviada(s), ${electronicMutation.data.alreadyAccepted} ya autorizada(s)${electronicMutation.data.deleted ? `, ${electronicMutation.data.deleted} eliminada(s)` : ""}, ${electronicMutation.data.failed} con error${electronicMutation.data.failed > 0 ? " (el motivo está en Auditoría)" : ""}.`}
-                    </Alert>
-                  )}
-                  <TableRow>
-                    <Td className="font-medium text-slate-900">
-                      {payroll.month}/{payroll.year}
-                    </Td>
-                    <Td>
-                      {payroll.periodType === "MONTHLY" ? "Mensual" : "Quincenal"}
-                      {payroll.entryMode === "PAID_ENTRY" && <span className="block text-xs text-slate-500">Ya pagada (digitada)</span>}
-                    </Td>
-                    <Td>
-                      {payroll.startDate.slice(0, 10)} a {payroll.endDate.slice(0, 10)}
-                    </Td>
-                    <Td>
-                      <Badge tone={payroll.status === "PAID" ? "success" : payroll.status === "DRAFT" ? "neutral" : "info"}>
-                        {STATUS_LABEL[payroll.status] ?? payroll.status}
-                      </Badge>
-                    </Td>
-                    <Td className="space-x-2 text-right">
-                      <Button size="sm" variant="secondary" onClick={() => setExpandedId(expandedId === payroll.id ? null : payroll.id)}>
-                        {expandedId === payroll.id ? "Ocultar" : "Ver detalle"}
-                      </Button>
-                      {canCalculate && (payroll.status === "DRAFT" || payroll.status === "CALCULATED") && (
-                        <Button size="sm" onClick={() => calculateMutation.mutate(payroll.id)} loading={calculateMutation.isPending}>
-                          Calcular
-                        </Button>
-                      )}
-                      {canApprove && payroll.status === "CALCULATED" && (
-                        <Button size="sm" onClick={() => approveMutation.mutate(payroll.id)} loading={approveMutation.isPending}>
-                          Aprobar
-                        </Button>
-                      )}
-                      {canApprove && (payroll.status === "APPROVED" || payroll.status === "PAID") && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => electronicMutation.mutate(payroll.id)}
-                          loading={electronicMutation.isPending && electronicMutation.variables === payroll.id}
-                        >
-                          Emitir nómina electrónica
-                        </Button>
-                      )}
-                      {canPay && payroll.status === "APPROVED" && (
-                        <Button size="sm" onClick={() => payMutation.mutate(payroll.id)} loading={payMutation.isPending}>
-                          Pagar
-                        </Button>
-                      )}
-                      {(payroll.status === "APPROVED" || payroll.status === "PAID") && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => bankFileMutation.mutate(payroll.id)}
-                          loading={bankFileMutation.isPending && bankFileMutation.variables === payroll.id}
-                          title="Excel con documento, banco, cuenta y neto de cada empleado, para el pago masivo en el portal del banco"
-                        >
-                          Archivo para el banco
-                        </Button>
-                      )}
-                      {canApprove && (payroll.status === "APPROVED" || payroll.status === "PAID") && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            emailMutation.reset();
-                            void openEmailing(payroll.id);
-                          }}
-                        >
-                          Enviar desprendibles por correo
-                        </Button>
-                      )}
-                      {canApprove && payroll.status === "APPROVED" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          loading={reopenMutation.isPending && reopenMutation.variables === payroll.id}
-                          onClick={async () => {
-                            const ok = await confirm({
-                              title: "¿Reabrir esta nómina para corregirla?",
-                              message: "Se anula su comprobante contable y la nómina vuelve a quedar calculada, lista para editar y aprobar de nuevo.",
-                              confirmLabel: "Reabrir nómina",
-                              tone: "danger",
-                            });
-                            if (ok) reopenMutation.mutate(payroll.id);
-                          }}
-                        >
-                          Editar (reabrir)
-                        </Button>
-                      )}
-                    </Td>
-                  </TableRow>
-                  {expandedId === payroll.id && expandedPayroll && (
-                    <tr>
-                      <td colSpan={5} className="bg-slate-50 px-2 py-3">
-                        <table className="w-full text-left text-xs">
-                          <thead>
-                            <tr className="text-slate-500">
-                              <th className="py-1">Empleado</th>
-                              <th>Novedades</th>
-                              <th>Devengado</th>
-                              <th>Deducciones</th>
-                              <th>Neto a pagar</th>
-                              <th>Costo empleador</th>
-                              <th></th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {expandedPayroll.details.map((detail) => (
-                              <tr key={detail.id} className="border-t border-slate-200">
-                                <td className="py-1">{employeeNames.get(detail.employeeId) ?? detail.employeeId}</td>
-                                <td className="text-slate-600">{noveltySummary(detail.items)}</td>
-                                <td>{formatCOP(detail.grossTotal)}</td>
-                                <td>{formatCOP(detail.totalDeductions)}</td>
-                                <td className="font-semibold text-slate-900">{formatCOP(detail.netPay)}</td>
-                                <td>{formatCOP(detail.employerCostTotal)}</td>
-                                <td className="text-right">
-                                  {detail.payslip && (
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      loading={downloadPayslipMutation.isPending}
-                                      onClick={() =>
-                                        downloadPayslipMutation.mutate({
-                                          payslipId: detail.payslip!.id,
-                                          fileName: `Desprendible-${(employeeNames.get(detail.employeeId) ?? detail.employeeId).replace(/\s+/g, "-")}-${payroll.startDate.slice(0, 10)}-a-${payroll.endDate.slice(0, 10)}.pdf`,
-                                        })
-                                      }
-                                    >
-                                      Desprendible PDF
-                                    </Button>
-                                  )}
-                                  {detail.payslip && <PayslipWhatsAppStatus payslipId={detail.payslip.id} />}
-                                  {detail.electronicPayroll && (
-                                    <div className="mt-1 flex items-center justify-end gap-2">
-                                      {detail.electronicPayroll.adjustmentNumber ? (
-                                        <Badge tone="danger">
-                                          {detail.electronicPayroll.fullNumber} eliminada ({detail.electronicPayroll.adjustmentNumber})
-                                        </Badge>
-                                      ) : (
-                                        <>
-                                          <Badge tone={detail.electronicPayroll.status === "ACCEPTED" ? "success" : "warning"}>
-                                            {detail.electronicPayroll.fullNumber}
-                                          </Badge>
-                                          {detail.electronicPayroll.status === "ACCEPTED" && (
-                                            <Button
-                                              size="sm"
-                                              variant="secondary"
-                                              onClick={() => {
-                                                deleteElectronicMutation.reset();
-                                                setDeleting({
-                                                  detailId: detail.id,
-                                                  number: detail.electronicPayroll!.fullNumber,
-                                                  employee: employeeNames.get(detail.employeeId) ?? detail.employeeId,
-                                                });
-                                              }}
-                                            >
-                                              Eliminar ante la DIAN
-                                            </Button>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        {deleting && expandedPayroll.details.some((d) => d.id === deleting.detailId) && (
-                          <div className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm">
-                            <p className="mb-2 font-medium text-red-800">
-                              Eliminar la nómina electrónica {deleting.number} de {deleting.employee}
-                            </p>
-                            <p className="mb-2 text-xs text-red-700">
-                              Se emite una nota de ajuste de eliminación ante la DIAN. No se puede deshacer, y la nómina de este
-                              empleado para este mes no se vuelve a emitir sola.
-                            </p>
-                            <Input
-                              label="Motivo"
-                              value={deleteReason}
-                              maxLength={250}
-                              onChange={(e) => setDeleteReason(e.target.value)}
-                              placeholder="Ej: se emitió a un empleado que no correspondía"
-                            />
-                            {deleteElectronicMutation.isError && (
-                              <Alert tone="danger" className="mt-2">{(deleteElectronicMutation.error as Error).message}</Alert>
-                            )}
-                            <div className="mt-2 flex gap-2">
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                disabled={deleteReason.trim().length < 5}
-                                loading={deleteElectronicMutation.isPending}
-                                onClick={() => deleteElectronicMutation.mutate()}
-                              >
-                                Emitir nota de eliminación
-                              </Button>
-                              <Button size="sm" variant="secondary" onClick={() => setDeleting(null)}>
-                                Cancelar
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                        {expandedPayroll.details.length === 0 && (
-                          <p className="py-2 text-xs text-slate-400">Este periodo aun no se ha calculado.</p>
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {payrolls?.data.length === 0 && <p className="p-4 text-sm text-slate-400">No hay periodos de nomina.</p>}
-      </Card>
     </AppLayout>
   );
 }

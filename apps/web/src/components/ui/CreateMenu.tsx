@@ -67,7 +67,7 @@ const GROUPS: CreateGroup[] = [
     title: "Personal",
     items: [
       { label: "Empleado", hint: "Nuevo empleado", to: "/employees", icon: UserPlus, permissions: ["employee.create"] },
-      { label: "Nómina", hint: "Liquidar la nómina del periodo", to: "/payroll", icon: Banknote, permissions: ["payroll.read"] },
+      { label: "Nómina", hint: "Liquidar la nómina del periodo", to: "/payroll?new=1", icon: Banknote, permissions: ["payroll.read"] },
       { label: "Usuario", hint: "Usuarios, roles y permisos", to: "/rbac", icon: ShieldCheck, permissions: ["rbac.manage"] },
     ],
   },

@@ -13,6 +13,9 @@ export interface PayrollRecord {
   paidAt: Date | null;
   /** CALCULATED (liquidada por Contapro) o PAID_ENTRY ("Nomina ya pagada", valores digitados). */
   entryMode?: string;
+  /** Solo en list(): suma del neto a pagar y numero de empleados liquidados. */
+  totalNetPay?: number;
+  employeeCount?: number;
 }
 
 export interface PayrollItemRecord {

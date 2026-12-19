@@ -445,6 +445,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | "REGISTERED" | "CANCELLED">("all");
   const [supportFilter, setSupportFilter] = useState<"all" | "with" | "pending">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "invoice" | "support">("all");
   const user = useAuthStore((s) => s.user);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const { data, isLoading } = useQuery({ queryKey: ["purchases"], queryFn: listPurchases });
@@ -679,6 +680,10 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
     return !(suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true);
   };
   const pendingSupportCount = allPurchases.filter(supportPending).length;
+  // Como Siigo: "Factura de compra" (el proveedor factura) o "Documento soporte" (no obligado a facturar).
+  const isSupportDocument = (p: PurchaseRecord) =>
+    !!p.supportDocument || !(suppliers.find((s) => s.id === p.supplierId)?.isObligatedToInvoice ?? true);
+  const transactionType = (p: PurchaseRecord) => (isSupportDocument(p) ? "Documento soporte" : "Factura de compra");
   const purchaseTerm = search.trim().toLowerCase();
   const filteredPurchases = allPurchases.filter((p) => {
     if (purchaseTerm) {
@@ -687,11 +692,16 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       if (!haystack.includes(purchaseTerm)) return false;
     }
     if (statusFilter !== "all" && p.status !== statusFilter) return false;
+    if (typeFilter === "invoice" && isSupportDocument(p)) return false;
+    if (typeFilter === "support" && !isSupportDocument(p)) return false;
     if (supportFilter === "with" && !p.supportDocument) return false;
     if (supportFilter === "pending" && !supportPending(p)) return false;
     return true;
   });
   const purchaseFilters: ActiveFilter[] = [];
+  if (typeFilter !== "all") {
+    purchaseFilters.push({ label: typeFilter === "support" ? "Documento soporte" : "Factura de compra", onRemove: () => setTypeFilter("all") });
+  }
   if (statusFilter !== "all") purchaseFilters.push({ label: `Estado: ${PURCHASE_STATUS_LABEL[statusFilter]}`, onRemove: () => setStatusFilter("all") });
   if (supportFilter !== "all") {
     purchaseFilters.push({
@@ -702,12 +712,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
 
   function exportPurchases() {
     const rows: unknown[][] = [
-      ["Fecha", "Factura", "Proveedor", "NIT", "Subtotal", "IVA", "Total", "Retenciones", "Neto a pagar", "Estado", "Documento soporte"],
+      ["Tipo de transacción", "Comprobante", "Factura proveedor", "Fecha elaboración", "Proveedor", "Identificación", "Subtotal", "IVA", "Total", "Retenciones", "Neto a pagar", "Estado", "Envío a la DIAN"],
       ...filteredPurchases.map((p) => {
         const supplier = suppliers.find((s) => s.id === p.supplierId);
         return [
-          p.createdAt.slice(0, 10),
+          transactionType(p),
+          p.supportDocument?.fullNumber ?? "",
           p.invoiceNumber,
+          p.createdAt.slice(0, 10),
           supplier?.name ?? "",
           supplier?.nit ?? "",
           p.subtotal,
@@ -720,14 +732,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         ];
       }),
     ];
-    return downloadWorkbook("compras.xlsx", "Compras", rows, [11, 16, 36, 14, 14, 12, 14, 13, 14, 11, 26]);
+    return downloadWorkbook("compras-y-documento-soporte.xlsx", "Compras", rows, [18, 14, 16, 12, 36, 14, 14, 12, 14, 13, 14, 11, 26]);
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Compras"
-        subtitle={`${allPurchases.length} compras registradas · ${pendingSupportCount} con documento soporte pendiente`}
+        title="Compras y Documento Soporte"
+        subtitle={`${allPurchases.length} documentos · ${pendingSupportCount} documentos soporte pendientes de envío a la DIAN`}
         actions={
           <>
             <Button variant="secondary" onClick={() => void exportPurchases()} disabled={filteredPurchases.length === 0}>
@@ -745,7 +757,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             </Button>
             <Button onClick={() => setShowForm((v) => !v)}>
               <Plus size={16} aria-hidden="true" />
-              Registrar compra
+              Nueva Compra / Doc Soporte
             </Button>
           </>
         }
@@ -809,7 +821,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       </div>
 
       {showForm && (
-      <Card title="Registrar compra" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
+      <Card title="Nueva Compra / Doc Soporte" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
         <form
           id="purchase-form"
           className="grid grid-cols-2 gap-3 sm:grid-cols-6"
@@ -1109,6 +1121,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
           filters={
             <>
               <label className="text-xs font-medium text-slate-700">
+                Tipo de transacción
+                <Select className="mt-1" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
+                  <option value="all">Todos</option>
+                  <option value="invoice">Factura de compra</option>
+                  <option value="support">Documento soporte</option>
+                </Select>
+              </label>
+              <label className="text-xs font-medium text-slate-700">
                 Estado
                 <Select className="mt-1" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
                   <option value="all">Todos</option>
@@ -1137,29 +1157,37 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
           <Table>
             <TableHead>
               <tr>
-                <Th>Fecha</Th>
-                <Th>Factura</Th>
+                <Th>Tipo de transacción</Th>
+                <Th>Comprobante</Th>
+                <Th>Factura proveedor</Th>
+                <Th>Fecha elaboración</Th>
                 <Th>Proveedor</Th>
-                <Th>Total</Th>
-                <Th>Neto (retencion)</Th>
+                <Th className="text-right">Valor</Th>
                 <Th>Estado</Th>
-                <Th>Doc. soporte</Th>
-                <Th></Th>
+                <Th>Envío a la DIAN</Th>
+                <Th className="text-right">Acciones</Th>
               </tr>
             </TableHead>
             <TableBody>
               {filteredPurchases.map((p) => (
                 <TableRow key={p.id}>
+                  <Td className="whitespace-nowrap text-slate-700">{transactionType(p)}</Td>
+                  <Td className="whitespace-nowrap font-medium text-slate-900">{p.supportDocument?.fullNumber ?? "—"}</Td>
+                  <Td className="whitespace-nowrap">{isSupportDocument(p) && !p.invoiceNumber ? "—" : p.invoiceNumber}</Td>
                   <Td className="whitespace-nowrap tabular-nums text-slate-600">{p.createdAt.slice(0, 10)}</Td>
-                  <Td className="font-medium text-slate-900">{p.invoiceNumber}</Td>
-                  <Td>{supplierName(p.supplierId)}</Td>
                   <Td>
+                    <div className="font-medium text-slate-900">{supplierName(p.supplierId)}</div>
+                    {suppliers.find((s) => s.id === p.supplierId)?.nit && (
+                      <div className="text-xs text-slate-600">{suppliers.find((s) => s.id === p.supplierId)?.nit}</div>
+                    )}
+                  </Td>
+                  <Td className="whitespace-nowrap text-right tabular-nums">
                     {formatCOP(p.total)}
+                    {p.retentionTotal > 0 && <span className="block text-xs text-slate-600">Neto {formatCOP(p.total - p.retentionTotal)}</span>}
                     {p.currency !== "COP" && p.foreignTotal !== null && (
                       <span className="block text-xs text-slate-400">{formatCurrency(p.foreignTotal, p.currency)}</span>
                     )}
                   </Td>
-                  <Td>{p.retentionTotal > 0 ? formatCOP(p.total - p.retentionTotal) : "-"}</Td>
                   <Td>
                     <Badge tone={p.status === "CANCELLED" ? "danger" : "neutral"}>{PURCHASE_STATUS_LABEL[p.status] ?? p.status}</Badge>
                   </Td>
@@ -1410,14 +1438,15 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
 
   return (
     <AppLayout>
-      <h1 className="mb-3 text-lg font-semibold text-slate-900">Compras y proveedores</h1>
+      <h1 className="mb-3 text-lg font-semibold text-slate-900">Compras y gastos</h1>
+      {/* Mismos nombres que Siigo (Compras y gastos): quien viene de alla encuentra todo donde lo dejo. */}
       <ModuleTabs
-        label="Compras y proveedores"
+        label="Compras y gastos"
         value={section}
         onChange={setSection}
         tabs={[
+          { value: "purchases", label: "Documentos de compras y gastos" },
           { value: "suppliers", label: "Proveedores" },
-          { value: "purchases", label: "Compras" },
           { value: "payable", label: "Cuentas por pagar" },
         ]}
       />

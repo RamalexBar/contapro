@@ -43,6 +43,9 @@ export interface PayrollRecord {
   paidAt: string | null;
   /** PAID_ENTRY = "Nomina ya pagada" (valores digitados, no liquidada por Contapro). */
   entryMode?: string;
+  /** Neto a pagar total y empleados liquidados (GET /payrolls). */
+  totalNetPay?: number;
+  employeeCount?: number;
 }
 
 export interface PayrollItem {
