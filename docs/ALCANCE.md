@@ -968,3 +968,7 @@ cuando se implemente, mismo criterio que la lista de arriba:
     las líneas con producto descuentan el inventario al costo PEPS con asiento 6135/1435; "Facturar" abre la factura
     electrónica llena y la remisión queda facturada; "Anular" devuelve la mercancía y reversa el asiento. Impresión
     con firma de recibido. Ver `modules/remissions/README.md`.
+69. ~~Envío masivo de facturas por correo~~ — 2026-12-18. Factura electrónica → Facturas emitidas: casillas y
+    "Enviar por correo" para varias facturas a la vez (solo aceptadas por la DIAN, sin anular, de cliente con correo);
+    cada una sale al correo del cliente y sus copias con el envío ya existente, una por una, con resumen de cuáles
+    fallaron. Solo web (reusa `POST /electronic-invoicing/manual-invoices/:id/email`). Probado sin enviar correos reales.

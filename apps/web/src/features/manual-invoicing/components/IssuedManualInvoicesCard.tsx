@@ -14,6 +14,7 @@ import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/
 import { Download, History, Plus } from "lucide-react";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { SiigoInvoicesImport } from "./SiigoInvoicesImport";
+import { BulkInvoiceEmailBar, type BulkEmailTarget } from "./BulkInvoiceEmailBar";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { emailManualInvoice, listIssuedManualInvoices, openManualInvoicePdf, resubmitManualInvoice, voidManualInvoice, type ManualInvoiceListRow } from "../api/manual-invoicing.api";
 import { listCustomers } from "../../customers/api/customer.api";
@@ -128,6 +129,22 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
   const [to, setTo] = useState("");
 
   const customerOf = (r: ManualInvoiceListRow) => customers?.data.find((c) => c.id === r.customerId);
+
+  // Envio masivo: solo facturas aceptadas por la DIAN, sin anular, de un cliente con correo.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const emailsOf = (r: ManualInvoiceListRow) => {
+    const c = customerOf(r);
+    return [c?.email, ...(c?.additionalEmails ?? [])].filter((e): e is string => !!e);
+  };
+  const canBulkEmail = (r: ManualInvoiceListRow) => r.electronic?.status === "ACCEPTED" && !r.voidNote && emailsOf(r).length > 0;
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
   const term = search.trim().toLowerCase();
   const rows = all.filter((r) => {
     if (term) {
@@ -250,10 +267,24 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
           {all.length === 0 ? "Todavía no hay facturas." : "Ninguna factura coincide con la búsqueda."}
         </p>
       )}
+      <BulkInvoiceEmailBar
+        targets={all
+          .filter((r) => selected.has(r.id) && canBulkEmail(r))
+          .map((r): BulkEmailTarget => ({ id: r.id, number: numberOf(r) || r.id.slice(0, 8), customerName: customerOf(r)?.name ?? "", emails: emailsOf(r) }))}
+        onClear={() => setSelected(new Set())}
+      />
       {rows.length > 0 && (
         <Table>
           <TableHead>
             <tr>
+              <Th className="w-8">
+                <input
+                  type="checkbox"
+                  aria-label="Marcar todas las que se pueden enviar por correo"
+                  checked={rows.some(canBulkEmail) && rows.filter(canBulkEmail).every((r) => selected.has(r.id))}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(rows.filter(canBulkEmail).map((r) => r.id)) : new Set())}
+                />
+              </Th>
               <Th>Número</Th>
               <Th>Fecha</Th>
               <Th>Cliente</Th>
@@ -269,6 +300,16 @@ export function IssuedManualInvoicesCard({ onNew }: { onNew?: () => void }) {
               const c = customerOf(r);
               return (
                 <TableRow key={r.id}>
+                  <Td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Marcar ${numberOf(r) || "factura"} para enviar por correo`}
+                      disabled={!canBulkEmail(r)}
+                      title={canBulkEmail(r) ? undefined : "Solo facturas aceptadas por la DIAN, sin anular, de un cliente con correo"}
+                      checked={selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                    />
+                  </Td>
                   <Td className="whitespace-nowrap font-medium text-slate-900">
                     {numberOf(r) || "—"}
                     {r.imported?.dianNumber && <div className="text-xs font-normal text-slate-600">DIAN {r.imported.dianNumber}</div>}

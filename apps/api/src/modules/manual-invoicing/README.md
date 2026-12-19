@@ -186,3 +186,9 @@ solo en comprobantes contables.
   crea hoy pero es de otros años.
 - Verificado en vivo contra el demo local con el Excel real de TecniNacional 2026 (4 facturas, totales exactos) y el XML
   de la FV-3-561. Todavía no se ha corrido en producción.
+
+## Envío masivo por correo (2026-12-18)
+
+Solo web (`BulkInvoiceEmailBar.tsx`): en Facturas emitidas se marcan varias facturas aceptadas por la DIAN, sin
+anular y de un cliente con correo, y "Enviar por correo" las manda una por una con el mismo endpoint de envío
+individual (correo principal + copias del cliente). Si una falla, las demás siguen y al final se listan las fallidas.
