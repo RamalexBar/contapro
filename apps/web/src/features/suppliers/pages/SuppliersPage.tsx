@@ -1,4 +1,5 @@
 import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
+import { RadianEventsSection } from "../components/RadianEventsSection";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -610,6 +611,8 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         total,
         dueDate: form.dueDate,
         ...(form.purchaseDate && form.purchaseDate !== todayStr() ? { date: form.purchaseDate } : {}),
+        // CUFE del XML importado (solo si sigue siendo esa misma factura): habilita el Registro de eventos.
+        ...(extractResult?.extracted.cufe && extractResult.extracted.invoiceNumber === form.invoiceNumber ? { cufe: extractResult.extracted.cufe } : {}),
         withholdings,
         ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
         ...(isService ? { expenseCategoryId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
@@ -1425,9 +1428,9 @@ function AccountsPayableSection({ suppliers }: { suppliers: SupplierRecord[] }) 
   );
 }
 
-type Section = "suppliers" | "purchases" | "payable";
+type Section = "suppliers" | "purchases" | "events" | "payable";
 
-const SUPPLIER_SECTIONS: Section[] = ["suppliers", "purchases", "payable"];
+const SUPPLIER_SECTIONS: Section[] = ["suppliers", "purchases", "events", "payable"];
 
 export function SuppliersPage({ initialSection = "suppliers" }: { initialSection?: Section }) {
   // ?tab=purchases|payable abre esa pestana (enlaces desde Reportes y "+ Crear").
@@ -1446,6 +1449,7 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
         onChange={setSection}
         tabs={[
           { value: "purchases", label: "Documentos de compras y gastos" },
+          { value: "events", label: "Registro de eventos" },
           { value: "suppliers", label: "Proveedores" },
           { value: "payable", label: "Cuentas por pagar" },
         ]}
@@ -1453,6 +1457,7 @@ export function SuppliersPage({ initialSection = "suppliers" }: { initialSection
 
       {section === "suppliers" && <SuppliersSection />}
       {section === "purchases" && <PurchasesSection suppliers={suppliers?.data ?? []} openForm={initialSection === "purchases"} />}
+      {section === "events" && <RadianEventsSection suppliers={suppliers?.data ?? []} />}
       {section === "payable" && (
         <>
           <AccountsPayableSection suppliers={suppliers?.data ?? []} />

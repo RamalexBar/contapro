@@ -38,6 +38,7 @@ const TENANT_MODELS = new Set([
   "PurchaseOrder",
   "GoodsReceipt",
   "Purchase",
+  "PurchaseRadianEvent",
   "AccountPayable",
   "CashRegister",
   "CashSession",

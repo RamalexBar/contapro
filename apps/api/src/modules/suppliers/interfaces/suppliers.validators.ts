@@ -87,6 +87,8 @@ export const createPurchaseSchema = z
     expenseCategoryId: z.string().uuid().optional(),
     // Fecha real de la compra si se registra despues (aaaa-mm-dd). Vacia = hoy.
     date: z.coerce.date().optional(),
+    // CUFE de la factura electronica del proveedor (importada del XML): habilita los eventos RADIAN.
+    cufe: z.string().trim().regex(/^[0-9a-fA-F]{40,200}$/, "CUFE invalido").optional(),
   })
   .refine((v) => v.currency === "COP" || v.exchangeRate !== 1, {
     message: "Debes indicar la tasa de cambio (TRM) cuando la moneda no es COP",

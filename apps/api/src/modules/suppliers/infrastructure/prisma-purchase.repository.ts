@@ -19,6 +19,7 @@ type PurchaseRow = {
   status: string;
   createdAt: Date;
   journalEntryId: string | null;
+  cufe?: string | null;
   accountsPayable: { id: string; dueDate: Date }[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   withholdings: any[];
@@ -51,6 +52,7 @@ function toRecord(row: PurchaseRow): PurchaseRecord {
     accountPayableId: accountPayable.id,
     dueDate: accountPayable.dueDate,
     journalEntryId: row.journalEntryId,
+    cufe: row.cufe ?? null,
   };
 }
 
@@ -82,6 +84,7 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
           retentionTotal: data.retentionTotal,
           currency: data.currency,
           exchangeRate: data.exchangeRate,
+          cufe: data.cufe?.trim().toLowerCase() || null,
           status: "REGISTERED",
           withholdings: {
             create: data.withholdings.map((w) => ({
@@ -140,6 +143,11 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
       select: { purchaseId: true, fullNumber: true, status: true, rejectionReason: true, dianResponseXml: true },
     });
     const docByPurchase = new Map(docs.map((d) => [d.purchaseId, d]));
+    const events = await prisma.purchaseRadianEvent.findMany({
+      where: { purchaseId: { in: rows.map((r) => r.id) } },
+      select: { purchaseId: true, eventCode: true, status: true, message: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    });
     return rows.map((row) => {
       const doc = docByPurchase.get(row.id);
       return {
@@ -147,6 +155,7 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
         supportDocument: doc
           ? { fullNumber: providerDocumentNumber(doc.dianResponseXml) ?? doc.fullNumber, status: doc.status, rejectionReason: doc.rejectionReason }
           : null,
+        radianEvents: events.filter((e) => e.purchaseId === row.id).map(({ purchaseId: _p, ...e }) => e),
       };
     });
   }

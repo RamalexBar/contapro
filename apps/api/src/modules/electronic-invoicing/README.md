@@ -514,3 +514,42 @@ adquirente y fechas/forma de pago; tabla con # de ítem, descripción con alto v
 página repitiendo el encabezado; totales en recuadro; total de ítems, **valor en letras**
 (`application/amount-in-words.ts`) y observaciones; pie con resolución, CIIU, CUFE y la nota de
 representación gráfica, pegado al final de la página. La tirilla térmica no cambió.
+
+## Eventos RADIAN de facturas de proveedores — «Registro de eventos» (2026-12-18)
+
+UI en Compras y gastos → **Registro de eventos** (mismo nombre que Siigo). Rutas en `electronic-invoicing.routes.ts`,
+permiso `suppliers.manage`:
+
+- `POST /purchases/:id/radian-events` `{ eventCode: "030"|"032"|"033"|"031", claimConceptCode?, person }`.
+- `PUT /purchases/:id/cufe` para compras registradas sin el XML. No se puede cambiar el CUFE después de un evento aceptado.
+
+**Cómo funciona.** `SendRadianEventUseCase` valida el orden con `nextRadianEvents` (domain/radian.ts):
+1. 030 acuse de recibo.
+2. 032 recibo del bien o servicio.
+3. 033 aceptación expresa, o 031 reclamo (este exige el concepto 01-04).
+
+Después de 033 o 031 la factura no admite más eventos. El 034 (aceptación tácita) no se envía: lo genera el emisor.
+
+**Requisitos.** El evento solo se envía si:
+- la compra tiene CUFE;
+- la empresa usa Factus como proveedor tecnológico;
+- la empresa tiene cargadas las credenciales de Factus.
+
+El resultado (aceptado o rechazado, con el motivo) se guarda en `PurchaseRadianEvent`, que es inmutable, y se registra
+en la auditoría como `RADIAN_EVENT_SENT`.
+
+**`FactusRadianClient`.** Sigue la documentación de developers.factus.com.co/recepcion-de-documentos (leída el 2026-12-18):
+1. Busca la factura en recepción con `GET /v2/receptions/bills?filter[cufe]=`.
+2. Si no está, la carga con `POST /v2/receptions/upload { track_id: cufe }`.
+3. Emite el evento con `PATCH /v2/receptions/bills/:id/radian/events/:codigo`.
+
+Detalles del cuerpo y de las respuestas:
+- El cuerpo usa los campos de la documentación: `identification_document_code` (códigos DIAN, 31 = NIT, con `dv`),
+  `identification`, `first_name`, `last_name`, `job_title`, `organization_department` y `claim_concept_code`.
+- Factus no documenta el cuerpo de las respuestas. Por eso cualquier 2xx se toma como aceptado, y el motivo de un
+  rechazo se lee de `message` y `errors`.
+- Contradicción en la documentación: la página de eventos dice que el `dv` aplica con el código 6, pero su tabla de
+  tipos de documento usa 31 para NIT. El cliente envía el `dv` con 31 o con 6.
+
+**Sin verificar contra Factus (ni sandbox ni producción).** Probar primero en el sandbox con un CUFE real de una
+factura recibida, antes de usarlo con un cliente.

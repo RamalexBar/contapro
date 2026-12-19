@@ -55,6 +55,9 @@ export interface PurchaseRecord {
   foreignTotal: number | null;
   /** Documento soporte electronico (compras a proveedores no obligados a facturar). */
   supportDocument?: { fullNumber: string; status: string; rejectionReason: string | null } | null;
+  /** CUFE de la factura electronica del proveedor (para los eventos RADIAN). */
+  cufe?: string | null;
+  radianEvents?: { eventCode: string; status: string; message: string | null; createdAt: string }[];
 }
 
 export interface PurchaseWithholdingInput {
@@ -79,6 +82,8 @@ export interface CreatePurchaseInput {
   expenseCategoryId?: string;
   /** Fecha real de la compra (aaaa-mm-dd) si se registra despues; sin ella, hoy. */
   date?: string;
+  /** CUFE de la factura electronica (importada del XML). */
+  cufe?: string;
 }
 
 export interface PurchaseItemInput {
@@ -213,4 +218,29 @@ export async function listSupplierPayments(range: { from: string; to: string }) 
     `/supplier-payments?from=${range.from}&to=${range.to}`
   );
   return res.data.map((p) => ({ ...p, partyName: p.supplierName, partyDocument: p.supplierDocument }));
+}
+
+export type RadianEventCode = "030" | "031" | "032" | "033";
+
+export interface RadianPersonInput {
+  identificationDocumentCode: number;
+  identification: string;
+  dv?: string;
+  firstName: string;
+  lastName: string;
+  jobTitle: string;
+  department: string;
+}
+
+/** Envia un evento RADIAN (acuse, recibo del bien, aceptacion o reclamo) a la DIAN por Factus. */
+export function sendRadianEvent(
+  purchaseId: string,
+  input: { eventCode: RadianEventCode; claimConceptCode?: string; person: RadianPersonInput }
+): Promise<{ status: "ACCEPTED" | "REJECTED"; message: string | null }> {
+  return apiFetch(`/purchases/${purchaseId}/radian-events`, { method: "POST", body: input });
+}
+
+/** CUFE de una compra registrada sin el XML. */
+export function setPurchaseCufe(purchaseId: string, cufe: string): Promise<void> {
+  return apiFetch(`/purchases/${purchaseId}/cufe`, { method: "PUT", body: { cufe } });
 }

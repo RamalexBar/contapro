@@ -947,4 +947,10 @@ cuando se implemente, mismo criterio que la lista de arriba:
     la DIAN; botón «Nueva Compra / Doc Soporte». Nómina: pestañas «Nóminas | Empleados | Documentos electrónicos | Más
     procesos»; «Mis nóminas» con Nombre (JUNIO 2026), Tipo liquidación, Periodo de pago y Total nómina (`GET /payrolls`
     trae `totalNetPay`/`employeeCount`); «Documentos electrónicos» por Periodo de nómina con un documento por empleado y
-    «Generar y enviar a la DIAN». No hay RADIAN («Registro de eventos») ni «Soporte por legalizar» todavía.
+    «Generar y enviar a la DIAN». «Soporte por legalizar» todavía no existe.
+65. ~~Registro de eventos RADIAN de facturas de proveedores~~ — 2026-12-18. Compras y gastos → Registro de eventos:
+    acuse de recibo (030), recibo del bien o servicio (032), aceptación expresa (033) o reclamo (031, con concepto),
+    en el orden que exige la DIAN, enviados por Factus (`POST /purchases/:id/radian-events`). La compra guarda el CUFE
+    del XML importado (o se digita con `PUT /purchases/:id/cufe`); cada evento queda en `PurchaseRadianEvent` con su
+    resultado. Los datos de quien recibe se guardan en el navegador. **No verificado contra Factus** (ni sandbox ni
+    producción). Ver `modules/electronic-invoicing/README.md`.

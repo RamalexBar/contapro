@@ -32,6 +32,8 @@ export interface CreatePurchaseData {
   // mercancia -- ver PostPurchaseJournalEntryUseCase. Si se omite, se contabiliza como siempre
   // (Inventario).
   destinationAccount?: { code: string; name: string };
+  /** CUFE de la factura electronica del proveedor (del XML), para los eventos RADIAN. */
+  cufe?: string | null;
 }
 
 export interface PurchaseRecord {
@@ -55,6 +57,9 @@ export interface PurchaseRecord {
   foreignTotal: number | null;
   /** Solo en el listado: documento soporte electronico (compras a no obligados a facturar). */
   supportDocument?: { fullNumber: string; status: string; rejectionReason: string | null } | null;
+  cufe?: string | null;
+  /** Solo en el listado: eventos RADIAN enviados (codigo y estado), del mas antiguo al mas reciente. */
+  radianEvents?: { eventCode: string; status: string; message: string | null; createdAt: Date }[];
 }
 
 export interface IPurchaseRepository {

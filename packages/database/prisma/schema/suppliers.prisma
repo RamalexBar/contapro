@@ -131,13 +131,41 @@ model Purchase {
   // (CancelPurchaseUseCase, suppliers). Null si la contabilizacion fallo o no dejo comprobante
   // (total = 0).
   journalEntryId String?
+  // CUFE de la factura electronica del proveedor (leido del XML o digitado): con el se envian los
+  // eventos RADIAN (acuse de recibo, recibo del bien, aceptacion o reclamo) -- ver PurchaseRadianEvent.
+  cufe          String?
 
   accountsPayable AccountPayable[]
+  radianEvents    PurchaseRadianEvent[]
   withholdings    PurchaseWithholding[]
   electronicSupportDocument ElectronicSupportDocument?
 
   @@index([companyId, branchId])
   @@map("purchases")
+}
+
+/// Evento RADIAN enviado a la DIAN (via el proveedor tecnologico) sobre la factura de un proveedor:
+/// 030 acuse de recibo, 032 recibo del bien o servicio, 033 aceptacion expresa, 031 reclamo.
+/// Inmutable: un evento aceptado por la DIAN no se puede deshacer.
+model PurchaseRadianEvent {
+  id              String   @id @default(uuid())
+  companyId       String
+  purchaseId      String
+  eventCode       String
+  // ACCEPTED o REJECTED (con el motivo en message).
+  status          String
+  message         String?
+  claimConceptCode String?
+  // Persona que recibio/acepto/reclamo, tal como se envio.
+  personJson      String
+  rawResponse     String?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id])
+
+  @@index([companyId, purchaseId])
+  @@map("purchase_radian_events")
 }
 
 model PurchaseWithholding {

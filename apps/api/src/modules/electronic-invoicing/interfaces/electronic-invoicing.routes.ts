@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { tenantContextMiddleware } from "../../../shared/middlewares/tenant-context.middleware";
 import { requirePermission } from "../../../shared/middlewares/require-permission.middleware";
-import { electronicInvoicingController } from "../electronic-invoicing.container";
+import { electronicInvoicingController, radianController } from "../electronic-invoicing.container";
 
 export const electronicInvoicingRouter = Router();
 electronicInvoicingRouter.use(tenantContextMiddleware);
@@ -186,3 +186,7 @@ electronicInvoicingRouter.post(
   requirePermission("electronic-invoicing.manage"),
   electronicInvoicingController.resendSaleWhatsApp
 );
+
+// Registro de eventos RADIAN sobre facturas de proveedores (acuse, recibo del bien, aceptacion, reclamo).
+electronicInvoicingRouter.post("/purchases/:id/radian-events", requirePermission("suppliers.manage"), radianController.sendEvent);
+electronicInvoicingRouter.put("/purchases/:id/cufe", requirePermission("suppliers.manage"), radianController.setCufe);

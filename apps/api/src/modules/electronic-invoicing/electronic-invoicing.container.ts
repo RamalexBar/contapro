@@ -1,3 +1,7 @@
+import { SendRadianEventUseCase } from "./application/use-cases/send-radian-event.use-case";
+import { FactusRadianClient } from "./infrastructure/factus-radian-client";
+import { PrismaRadianEventStore } from "./infrastructure/prisma-radian-event.store";
+import { RadianController } from "./interfaces/radian.controller";
 import { SendInvoiceEmailUseCase } from "./application/use-cases/send-invoice-email.use-case";
 import { ResendInvoiceEmailSender } from "./infrastructure/resend-invoice-email-sender";
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
@@ -285,4 +289,9 @@ export const pollDianPayrollSubmissionsUseCase = new PollDianSubmissionsUseCase(
   auditService,
   "PayrollDetail",
   "Nomina electronica"
+);
+
+// «Registro de eventos» RADIAN (facturas de proveedores) via Factus.
+export const radianController = new RadianController(
+  new SendRadianEventUseCase(new PrismaRadianEventStore(), companyReader, new FactusRadianClient(), auditService)
 );
