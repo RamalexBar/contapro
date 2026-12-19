@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { endOfDayInBogota } from "@erp/shared-utils";
+import { buildReceivablesAsOf } from "../application/receivables-as-of";
+import type { PrismaReceivableHistoryReader } from "../infrastructure/prisma-receivable-history.reader";
 import type { AdjustReceivableUseCase } from "../application/use-cases/adjust-receivable.use-case";
 import { parseDateRange, paymentMethodLabel } from "../../../shared/http/payment-history-query";
 import type { NextFunction, Request, Response } from "express";
@@ -23,8 +27,27 @@ export class CollectionsController {
     private readonly confirmReceivableWompiPaymentUseCase: ConfirmReceivableWompiPaymentUseCase,
     private readonly accountReceivableRepo: IAccountReceivableRepository,
     private readonly customerRepo: ICustomerRepository,
-    private readonly adjustReceivableUseCase: AdjustReceivableUseCase
+    private readonly adjustReceivableUseCase: AdjustReceivableUseCase,
+    private readonly historyReader: PrismaReceivableHistoryReader
   ) {}
+
+  /** Cartera a una fecha de corte: saldo de cada factura ese dia y sus dias de mora. */
+  listAsOf = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(req.query.date);
+      const cutoffEnd = endOfDayInBogota(date);
+      const rows = buildReceivablesAsOf(cutoffEnd, await this.historyReader.list(cutoffEnd));
+      const ids = [...new Set(rows.map((r) => r.customerId))];
+      const customers = await Promise.all(ids.map((id) => this.customerRepo.findByIdOrThrow(id).catch(() => null)));
+      const byId = new Map(customers.filter((x) => x).map((x) => [x!.id, x!]));
+      res.json({
+        date,
+        data: rows.map((r) => ({ ...r, customerName: byId.get(r.customerId)?.name ?? "", customerDocument: byId.get(r.customerId)?.documentNumber ?? "" })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
 
   /** Ajuste de cartera: baja el saldo sin recibo de caja (descuento, diferencia menor, castigo). */
   adjust = async (req: Request, res: Response, next: NextFunction) => {

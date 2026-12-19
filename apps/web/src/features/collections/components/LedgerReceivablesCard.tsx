@@ -28,12 +28,15 @@ function sameDocument(a: string, b: string): boolean {
 export function LedgerReceivablesCard({
   openReceivables,
   onStatement,
+  asOf,
 }: {
+  /** Fecha de corte (aaaa-mm-dd); por defecto hoy. */
+  asOf?: string;
   /** Saldo abierto en Contapro por documento del cliente (solo digitos). */
   openReceivables: Array<{ document: string; balance: number }>;
   onStatement: (party: StatementParty) => void;
 }) {
-  const today = todayStr();
+  const today = asOf ?? todayStr();
   const { data, isLoading, error } = useQuery({
     queryKey: ["accounting", "trial-balance-third-party", "2000-01-01", today, ""],
     queryFn: () => getTrialBalanceByThirdParty("2000-01-01", today),
@@ -66,7 +69,7 @@ export function LedgerReceivablesCard({
   return (
     <Card
       noPadding
-      title="Cartera según la contabilidad (cuenta 1305 Clientes)"
+      title={`Cartera según la contabilidad (cuenta 1305 Clientes)${asOf ? ` al ${asOf}` : ""}`}
       className="mt-6"
     >
       <p className="px-4 pt-3 text-sm text-slate-600">

@@ -138,3 +138,12 @@ abonada y el medio de pago en español. Los recibos no llevan numero consecutivo
 accountId?, note? }`. Botón "Ajustar" en Cuentas por cobrar. Se guarda como un abono con `method: "ADJUSTMENT"` (baja
 el saldo y el estado igual que un abono) y no aparece en el historial de recibos de caja. Contabilización en
 `accounting` (ver su README). Solo rebaja saldos: no hay ajuste que aumente la cartera.
+
+## Cartera a fecha de corte (2026-12-18)
+
+`GET /accounts-receivable/as-of?date=aaaa-mm-dd` (`collection.read`). `buildReceivablesAsOf` (función pura, con spec)
+reconstruye el saldo de cada cuenta por cobrar emitida hasta el corte: valor menos abonos y ajustes REGISTERED con
+`paidAt` hasta el fin de ese día (no cuenta pagos en línea pendientes o fallidos), y los días de mora a esa fecha.
+Fecha de emisión: `Sale.createdAt` o `ManualInvoice.issueDate`. **Limitación:** las cuentas anuladas se excluyen
+siempre (no se guarda cuándo se anularon). Pantalla `/reports/receivables-as-of` con edades, Excel y la cartera
+contable (1305) por tercero a la misma fecha.

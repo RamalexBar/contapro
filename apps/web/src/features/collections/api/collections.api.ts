@@ -60,3 +60,22 @@ export function adjustReceivable(
 ): Promise<{ accountReceivable: AccountReceivableRecord }> {
   return apiFetch(`/accounts-receivable/${accountReceivableId}/adjustments`, { method: "POST", body: input });
 }
+
+export interface ReceivableAsOfRow {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerDocument: string;
+  documentLabel: string;
+  issueDate: string;
+  dueDate: string;
+  amount: number;
+  paid: number;
+  balance: number;
+  daysOverdue: number;
+}
+
+/** Cartera a una fecha de corte: saldo de cada factura ese dia y sus dias de mora. */
+export function listReceivablesAsOf(date: string): Promise<{ date: string; data: ReceivableAsOfRow[] }> {
+  return apiFetch(`/accounts-receivable/as-of?date=${date}`);
+}

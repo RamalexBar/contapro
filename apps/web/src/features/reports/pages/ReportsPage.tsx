@@ -45,6 +45,7 @@ const GROUPS: ReportGroup[] = [
     title: "Cuánto me deben y cuánto debo",
     reports: [
       { label: "Cuentas por cobrar por cliente", hint: "Saldo, vencimiento, días de mora y cartera por edades", to: "/collections", permissions: ["collection.read"] },
+      { label: "Cartera a fecha de corte", hint: "Lo que debía cada cliente en una fecha, con mora a ese día y Excel", to: "/reports/receivables-as-of", permissions: ["collection.read"] },
       { label: "Recibos de caja", hint: "Historial de abonos de clientes", to: "/collections", permissions: ["collection.read"] },
       { label: "Cuentas por pagar por proveedor", hint: "Lo que se debe, vencido y por vencer", to: "/suppliers?tab=payable", permissions: ["suppliers.read"] },
       { label: "Estado de cuenta de un cliente", hint: "Todas las cuentas movidas con su NIT", to: "/customers", permissions: ["customer.read"] },
