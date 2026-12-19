@@ -37,6 +37,7 @@ import { manualInvoicingRouter } from "./modules/manual-invoicing/interfaces/man
 import { syncRouter } from "./modules/sync/interfaces/sync.routes";
 import { billingRouter } from "./modules/billing/interfaces/billing.routes";
 import { collectionsRouter } from "./modules/collections/interfaces/collections.routes";
+import { remissionRouter } from "./modules/remissions/interfaces/remission.routes";
 import { contactRouter } from "./modules/contact/interfaces/contact.routes";
 import { collectionsWebhookRouter } from "./modules/collections/interfaces/collections-webhook.routes";
 import { opportunityRouter } from "./modules/crm/opportunity/interfaces/opportunity.routes";
@@ -136,6 +137,7 @@ app.use("/api", manualInvoicingRouter);
 app.use("/api", syncRouter);
 app.use("/api", billingRouter);
 app.use("/api", collectionsRouter);
+app.use("/api", remissionRouter);
 app.use("/api", opportunityRouter);
 app.use("/api", recurringInvoiceRouter);
 app.use("/api", exogenaRouter);

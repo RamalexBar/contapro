@@ -1,3 +1,4 @@
+import { remissionUseCases } from "../remissions/remissions.container";
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../audit/application/audit.service";
 import { companyProfileRepo } from "../company/company.container";
@@ -30,7 +31,8 @@ export const createUseCase = new CreateManualInvoiceUseCase(
   auditService,
   postManualInvoiceJournalEntryUseCase,
   accountReceivableRepo,
-  numberingResolutionRepo
+  numberingResolutionRepo,
+  remissionUseCases
 );
 export const getUseCase = new GetManualInvoiceUseCase(manualInvoiceRepo);
 const listUseCase = new ListManualInvoicesUseCase(manualInvoiceRepo);

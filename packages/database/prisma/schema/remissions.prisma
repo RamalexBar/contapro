@@ -1,0 +1,45 @@
+// Remisiones (como en Siigo): documento de entrega de mercancia a un cliente sin factura todavia.
+// Descuenta el inventario al costo PEPS (asiento Costo de ventas / Inventarios) y despues se
+// factura (ManualInvoice) o se anula (la mercancia vuelve). Ver apps/api/src/modules/remissions.
+model Remission {
+  id              String    @id @default(uuid())
+  companyId       String
+  branchId        String
+  number          Int
+  customerId      String
+  date            DateTime
+  status          String    @default("PENDING") // PENDING (por facturar), INVOICED, CANCELLED
+  observation     String?
+  subtotal        Decimal   @db.Decimal(14, 2)
+  taxTotal        Decimal   @db.Decimal(14, 2)
+  total           Decimal   @db.Decimal(14, 2)
+  // Costo PEPS de la mercancia que salio (para el asiento y para devolverla al anular).
+  costTotal       Decimal   @db.Decimal(14, 2) @default(0)
+  manualInvoiceId String?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  cancelledAt     DateTime?
+
+  items RemissionItem[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@map("remissions")
+}
+
+model RemissionItem {
+  id          String    @id @default(uuid())
+  remissionId String
+  remission   Remission @relation(fields: [remissionId], references: [id])
+  // Producto del inventario (descuenta existencias); null = linea libre (servicio, sin inventario).
+  productId   String?
+  description String
+  quantity    Decimal   @db.Decimal(14, 4)
+  unitPrice   Decimal   @db.Decimal(14, 4)
+  taxPercent  Decimal   @db.Decimal(5, 2)
+  total       Decimal   @db.Decimal(14, 2)
+  // Costo unitario PEPS con que salio (0 en lineas libres).
+  unitCost    Decimal   @db.Decimal(14, 4) @default(0)
+
+  @@map("remission_items")
+}

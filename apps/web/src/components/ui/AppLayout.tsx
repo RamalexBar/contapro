@@ -33,6 +33,7 @@ import {
   Wallet2,
   X,
   type LucideIcon,
+  ClipboardCheck,
 } from "lucide-react";
 import { useAuthStore } from "../../features/auth/hooks/useAuthStore";
 import { BranchSwitcher } from "./BranchSwitcher";
@@ -73,6 +74,7 @@ const NAV_SECTIONS: NavSection[] = [
         icon: FileText,
         permissions: ["quote.create", "creditnote.create", "debitnote.create", "return.create", "sale.read"],
       },
+      { to: "/remissions", label: "Remisiones", icon: ClipboardCheck, permissions: ["sale.read"] },
       { to: "/collections", label: "Cuentas por cobrar", icon: Wallet2, permissions: ["collection.read"] },
       { to: "/customers", label: "Clientes", icon: UserRound, permissions: ["customer.read"] },
       { to: "/crm", label: "Seguimiento comercial", icon: Target, permissions: ["opportunity.read"] },

@@ -11,6 +11,8 @@ export const createManualInvoiceSchema = z.object({
   paymentMethod: z.enum(["CASH", "TRANSFER", "CARD"]).optional(),
   /** Observaciones (Factus acepta hasta 250 caracteres). */
   observation: z.string().trim().max(250).optional(),
+  /** Factura que nace de una remision pendiente (queda facturada). */
+  remissionId: z.string().uuid().optional(),
   items: z
     .array(
       z.object({

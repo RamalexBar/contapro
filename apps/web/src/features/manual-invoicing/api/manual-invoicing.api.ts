@@ -40,6 +40,8 @@ export interface CreateManualInvoiceInput {
   paymentForm: "CASH" | "CREDIT";
   paymentMethod?: "CASH" | "TRANSFER" | "CARD";
   observation?: string;
+  /** Factura que nace de una remision (queda facturada al guardar). */
+  remissionId?: string;
   items: Array<{ description: string; quantity: number; unitPrice: number; taxPercent: number }>;
 }
 

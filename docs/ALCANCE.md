@@ -964,3 +964,7 @@ cuando se implemente, mismo criterio que la lista de arriba:
     por cobrar → Ajustar (`POST /accounts-receivable/:id/adjustments`): rebaja el saldo sin recibo de caja por
     descuento por pronto pago (530535), diferencia menor (539595) o castigo de cartera (519910), comprobante
     RECEIVABLE_ADJUSTMENT contra 1305 con el tercero del cliente. Cuentas por motivo **no validadas con contador**.
+68. ~~Remisiones~~ — 2026-12-18. Ventas → Remisiones (`/remissions`): documento RM-n de entrega al cliente;
+    las líneas con producto descuentan el inventario al costo PEPS con asiento 6135/1435; "Facturar" abre la factura
+    electrónica llena y la remisión queda facturada; "Anular" devuelve la mercancía y reversa el asiento. Impresión
+    con firma de recibido. Ver `modules/remissions/README.md`.

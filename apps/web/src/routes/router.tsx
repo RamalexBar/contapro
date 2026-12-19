@@ -47,6 +47,7 @@ import { PlatformProtectedRoute } from "../features/platform-admin/routes/Platfo
 import { ProtectedRoute } from "./ProtectedRoute";
 import { ReportsPage } from "../features/reports/pages/ReportsPage";
 import { SalesReportPage } from "../features/reports/pages/SalesReportPage";
+import { RemissionsPage } from "../features/remissions/pages/RemissionsPage";
 import { OfficialBooksPage } from "../features/reports/pages/OfficialBooksPage";
 
 export const router = createBrowserRouter([
@@ -179,6 +180,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <AuditLogPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/remissions",
+        element: (
+          <ProtectedRoute>
+            <RemissionsPage />
           </ProtectedRoute>
         ),
       },

@@ -44,6 +44,14 @@ export interface CreateManualInvoiceInput {
    * externo ya se contabilizan con su cierre de turno, y hacerlo aqui duplicaria el ingreso.
    */
   postAccounting?: boolean;
+  /** Factura que nace de una remision (Remisiones -> Facturar): al guardarla la remision queda facturada. */
+  remissionId?: string;
+}
+
+/** Lo que la factura necesita de Remisiones (ver remissions.container.ts). */
+export interface IInvoiceRemissionLink {
+  assertInvoiceable(id: string): Promise<{ customerId: string }>;
+  markInvoiced(id: string, manualInvoiceId: string): Promise<void>;
 }
 
 /**
@@ -71,7 +79,8 @@ export class CreateManualInvoiceUseCase {
     private readonly postJournalEntry: PostManualInvoiceJournalEntryUseCase,
     private readonly accountReceivableRepo: IAccountReceivableRepository,
     /** Opcional (los specs viejos no lo pasan): si viene, se exige una resolucion DIAN vigente antes de guardar. */
-    private readonly numberingResolutionRepo?: IInvoiceNumberingResolutionRepository
+    private readonly numberingResolutionRepo?: IInvoiceNumberingResolutionRepository,
+    private readonly remissions?: IInvoiceRemissionLink
   ) {}
 
   async execute(input: CreateManualInvoiceInput): Promise<CreatedManualInvoice> {
@@ -96,6 +105,11 @@ export class CreateManualInvoiceUseCase {
       throw new ValidationError("Una factura a credito necesita un cliente (queda en Cuentas por cobrar a su nombre)");
     }
     const paymentMethod = paymentForm === "CASH" ? (input.paymentMethod ?? null) : null;
+    if (input.remissionId) {
+      if (!this.remissions) throw new ValidationError("Facturar remisiones no está disponible aquí");
+      const remission = await this.remissions.assertInvoiceable(input.remissionId);
+      if (remission.customerId !== input.customerId) throw new ValidationError("La factura de una remisión debe ser al mismo cliente de la remisión");
+    }
     const observation = input.observation?.trim() || null;
 
     let subtotal = 0;
@@ -142,6 +156,8 @@ export class CreateManualInvoiceUseCase {
       description: `Factura manual creada por ${total}`,
       metadata: { total },
     });
+
+    if (input.remissionId) await this.remissions!.markInvoiced(input.remissionId, invoice.id);
 
     if (input.postAccounting !== false) await this.postAccountingAndReceivable(invoice, items);
 

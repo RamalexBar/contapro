@@ -9,6 +9,8 @@ const STANDARD_ACCOUNTS = {
   aportes: { code: "3115", name: "Aportes sociales", type: "EQUITY" as const },
   sobrantes: { code: "4295", name: "Diversos (otros ingresos)", type: "INCOME" as const },
   faltantes: { code: "5195", name: "Diversos (gastos)", type: "EXPENSE" as const },
+  // Remisiones: la mercancia sale del inventario al costo de ventas (y vuelve si se anula).
+  costoVenta: { code: "6135", name: "Costo de ventas", type: "EXPENSE" as const },
 };
 
 /**
@@ -19,7 +21,7 @@ const STANDARD_ACCOUNTS = {
  * - REGULARIZATION: cuadre de la 1435 contra el inventario valorizado real; `amount` con signo
  *   (positivo = la 1435 estaba por debajo: Debito 1435 / Credito 3115; negativo, al reves).
  */
-export type InventoryJournalKind = "OPENING" | "ENTRY" | "SURPLUS" | "SHORTAGE" | "REGULARIZATION";
+export type InventoryJournalKind = "OPENING" | "ENTRY" | "SURPLUS" | "SHORTAGE" | "REGULARIZATION" | "COST_OF_SALES" | "COST_OF_SALES_RETURN";
 
 export interface InventoryJournalEntryInput {
   kind: InventoryJournalKind;
@@ -51,11 +53,18 @@ export class PostInventoryJournalEntryUseCase {
 
     const accounts = await this.ensureAccounts();
     const increasesInventory =
-      input.kind === "OPENING" || input.kind === "ENTRY" || input.kind === "SURPLUS" || (input.kind === "REGULARIZATION" && input.amount > 0);
-    const counterpart =
-      input.kind === "SURPLUS" ? accounts.sobrantes : input.kind === "SHORTAGE" ? accounts.faltantes : accounts.aportes;
-    const counterpartLabel =
-      input.kind === "SURPLUS" ? "Sobrante de inventario" : input.kind === "SHORTAGE" ? "Faltante de inventario" : "Aporte de mercancia";
+      input.kind === "OPENING" ||
+      input.kind === "ENTRY" ||
+      input.kind === "SURPLUS" ||
+      input.kind === "COST_OF_SALES_RETURN" ||
+      (input.kind === "REGULARIZATION" && input.amount > 0);
+    const isCostOfSales = input.kind === "COST_OF_SALES" || input.kind === "COST_OF_SALES_RETURN";
+    const counterpart = isCostOfSales
+      ? accounts.costoVenta
+      : input.kind === "SURPLUS" ? accounts.sobrantes : input.kind === "SHORTAGE" ? accounts.faltantes : accounts.aportes;
+    const counterpartLabel = isCostOfSales
+      ? "Costo de ventas"
+      : input.kind === "SURPLUS" ? "Sobrante de inventario" : input.kind === "SHORTAGE" ? "Faltante de inventario" : "Aporte de mercancia";
 
     const entry = await this.createEntry.execute({
       branchId: input.branchId ?? undefined,

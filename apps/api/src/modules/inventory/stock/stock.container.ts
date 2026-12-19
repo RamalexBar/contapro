@@ -1,3 +1,4 @@
+import { PrismaDocumentStockIssuer } from "./infrastructure/prisma-document-stock-issuer";
 import { postInventoryJournalEntryUseCase } from "../../accounting/accounting.container";
 import { PrismaAuditLogRepository } from "../../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../../audit/application/audit.service";
@@ -20,6 +21,9 @@ const auditService = new AuditService(new PrismaAuditLogRepository());
 /** Usado por suppliers.container.ts para el impacto en inventario de una recepcion de
  * mercancia (ReceiveGoodsUseCase). */
 export const stockRepo = repo;
+
+/** Salida/regreso de mercancia por documento (remisiones), ver remissions.container.ts. */
+export const documentStockIssuer = new PrismaDocumentStockIssuer();
 
 export const stockController = new StockController(
   new RegisterStockEntryUseCase(repo, auditService, postInventoryJournalEntryUseCase),

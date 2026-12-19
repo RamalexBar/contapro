@@ -15,6 +15,7 @@ import { getCompanyProfile } from "../../company/api/company.api";
 import { listBranches } from "../../inventory/api/branch.api";
 import { createCustomer, listCustomers, updateCustomerEmails } from "../../customers/api/customer.api";
 import { getQuote, listQuotes } from "../../pos/api/notes.api";
+import { getRemission, remissionLabel } from "../../remissions/api/remissions.api";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { invalidEmails, parseEmailList } from "../../../lib/email-list";
 import { fileToBase64 } from "../../../lib/file-to-base64";
@@ -98,7 +99,9 @@ export function ManualInvoicePage() {
   const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
   // Lista primero (como en Siigo); "Facturar" desde una cotizacion abre directo el formulario.
-  const [tab, setTab] = useState<"list" | "new">(searchParams.get("quoteId") || searchParams.get("new") ? "new" : "list");
+  const [tab, setTab] = useState<"list" | "new">(searchParams.get("quoteId") || searchParams.get("remissionId") || searchParams.get("new") ? "new" : "list");
+  // «Facturar» desde Remisiones: la factura se guarda con remissionId y la remision queda facturada.
+  const [remissionId, setRemissionId] = useState<string | null>(null);
   // Tambien si ya se estaba en esta pantalla (la ruta no cambia, el componente no se vuelve a montar).
   useEffect(() => {
     if (searchParams.get("new") === "1") {
@@ -138,6 +141,7 @@ export function ManualInvoicePage() {
   /** Reemplaza las lineas de la factura por las de una cotizacion. */
   function loadLines(items: LineItem[]) {
     setLines(items.length > 0 ? items : [{ ...EMPTY_LINE }]);
+    setRemissionId(null);
     setShowAiu(false);
     setInvoice(null);
     setEmailOutcome(null);
@@ -159,6 +163,28 @@ export function ManualInvoicePage() {
       setQuoteSource({ label: `Cotización de Contapro del ${quote.createdAt.slice(0, 10)}${quote.customerName ? ` para ${quote.customerName}` : ""}`, warnings: [] });
     },
   });
+
+  const copyRemissionMutation = useMutation({
+    mutationFn: getRemission,
+    onSuccess: (remission) => {
+      loadLines(remission.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, taxPercent: i.taxPercent })));
+      selectCustomer(remission.customerId);
+      setBranchId(remission.branchId);
+      setRemissionId(remission.id);
+      setQuoteSource({
+        label: `Remisión ${remissionLabel(remission.number)} del ${remission.date.slice(0, 10)} para ${remission.customerName}`,
+        warnings: ["Al guardar la factura, la remisión queda facturada. La mercancía ya salió del inventario con la remisión."],
+      });
+    },
+  });
+
+  useEffect(() => {
+    const id = searchParams.get("remissionId");
+    if (!id || !customers) return;
+    setSearchParams({}, { replace: true });
+    copyRemissionMutation.mutate(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, customers]);
 
   // «Facturar» desde Cotizaciones llega con ?quoteId=...: se copia una sola vez y se limpia la URL.
   useEffect(() => {
@@ -259,7 +285,7 @@ export function ManualInvoicePage() {
         await updateCustomerEmails(selectedCustomer.id, copyEmailList);
         queryClient.invalidateQueries({ queryKey: ["customers"] });
       }
-      const created = await createManualInvoice({ ...invoiceData(), branchId, customerId: buyerId });
+      const created = await createManualInvoice({ ...invoiceData(), branchId, customerId: buyerId, remissionId: remissionId ?? undefined });
       // Las copias se envian despues: si fallan, la factura ya quedo emitida y se puede reenviar desde «Facturas emitidas».
       let outcome: { sentTo: string[] } | { error: string } | null = null;
       if (copyEmailList.length > 0 && created.electronic?.status === "ACCEPTED") {
@@ -271,6 +297,8 @@ export function ManualInvoicePage() {
       setInvoice(result);
       setEmailOutcome(outcome);
       setQuoteSource(null);
+      if (remissionId) queryClient.invalidateQueries({ queryKey: ["remissions"] });
+      setRemissionId(null);
       setCopyEmails("");
       queryClient.invalidateQueries({ queryKey: ["manual-invoices"] });
       setLines([{ ...EMPTY_LINE }]);

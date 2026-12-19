@@ -12,6 +12,7 @@ import { getTenantContext } from "../context/request-context";
 // PrismaRoleRepository usando el companyId que le pasa el caso de uso.
 const TENANT_MODELS = new Set([
   "Branch",
+  "Remission",
   "User",
   "AuditLog",
   "CashierDiscountLimit",
