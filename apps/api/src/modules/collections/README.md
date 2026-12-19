@@ -131,3 +131,10 @@ esta configurado en este entorno).
 fallidos (no los pagos en linea pendientes), con cliente, documento y factura abonada, para reimprimir cualquiera desde
 Cobranza → Historial de recibos de caja. El PDF del recibo ahora muestra el documento del cliente, la venta o factura
 abonada y el medio de pago en español. Los recibos no llevan numero consecutivo propio.
+
+## Ajuste de cartera (2026-12-18)
+
+`POST /accounts-receivable/:id/adjustments` (`collection.manage`) con `{ amount, reason: DISCOUNT|ROUNDING|WRITE_OFF,
+accountId?, note? }`. Botón "Ajustar" en Cuentas por cobrar. Se guarda como un abono con `method: "ADJUSTMENT"` (baja
+el saldo y el estado igual que un abono) y no aparece en el historial de recibos de caja. Contabilización en
+`accounting` (ver su README). Solo rebaja saldos: no hay ajuste que aumente la cartera.

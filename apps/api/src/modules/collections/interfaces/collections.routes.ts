@@ -16,6 +16,7 @@ collectionsRouter.post(
   requirePermission("collection.manage"),
   collectionsController.registerPayment
 );
+collectionsRouter.post("/accounts-receivable/:id/adjustments", requirePermission("collection.manage"), collectionsController.adjust);
 collectionsRouter.post(
   "/accounts-receivable/:id/checkout",
   requirePermission("collection.manage"),

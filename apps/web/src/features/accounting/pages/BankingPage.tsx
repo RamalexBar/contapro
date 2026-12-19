@@ -18,6 +18,7 @@ import { Spinner } from "../../../components/ui/Spinner";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { getTrialBalanceByThirdParty, listAccounts } from "../api/accounting.api";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
+import { TransfersSection } from "../components/TransfersSection";
 import {
   closeBankReconciliation,
   createBankAccount,
@@ -939,7 +940,7 @@ function ReconciliationsSection({ canManage }: { canManage: boolean }) {
   );
 }
 
-type BankSection = "accounts" | "transactions" | "reconciliations";
+type BankSection = "accounts" | "transactions" | "transfers" | "reconciliations";
 
 export function BankingPage() {
   const [section, setSection] = useState<BankSection>("accounts");
@@ -966,6 +967,7 @@ export function BankingPage() {
         tabs={[
           { value: "accounts", label: "Cajas y bancos" },
           { value: "transactions", label: "Movimientos" },
+          { value: "transfers", label: "Traslados" },
           { value: "reconciliations", label: "Conciliaciones" },
         ]}
       />
@@ -982,6 +984,7 @@ export function BankingPage() {
       {section === "transactions" && (
         <BankTransactionsSection canManage={canManage} bankAccountId={selectedAccountId} setBankAccountId={setSelectedAccountId} />
       )}
+      {section === "transfers" && <TransfersSection canManage={canManage} />}
       {section === "reconciliations" && <ReconciliationsSection canManage={canManage} />}
     </AppLayout>
   );

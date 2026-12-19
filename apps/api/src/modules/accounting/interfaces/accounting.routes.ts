@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { tenantContextMiddleware } from "../../../shared/middlewares/tenant-context.middleware";
 import { requirePermission } from "../../../shared/middlewares/require-permission.middleware";
-import { accountingController, closingController, inventoryReconciliationController, vatSummaryController, officialBooksController } from "../accounting.container";
+import { accountingController, closingController, inventoryReconciliationController, vatSummaryController, officialBooksController, transfersController } from "../accounting.container";
 
 export const accountingRouter = Router();
 accountingRouter.use(tenantContextMiddleware);
@@ -101,6 +101,8 @@ accountingRouter.get(
   accountingController.getTrialBalanceByThirdParty
 );
 
+accountingRouter.get("/transfers", requirePermission("accounting.read"), transfersController.list);
+accountingRouter.post("/transfers", requirePermission("accounting.manage"), transfersController.create);
 accountingRouter.post("/bank-accounts", requirePermission("accounting.manage"), accountingController.createBankAccount);
 accountingRouter.get("/bank-accounts", requirePermission("accounting.read"), accountingController.listBankAccounts);
 accountingRouter.post("/bank-accounts/:id/ledger-account", requirePermission("accounting.manage"), accountingController.linkBankLedgerAccount);

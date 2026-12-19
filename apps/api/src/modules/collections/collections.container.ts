@@ -1,6 +1,7 @@
 import { PrismaAuditLogRepository } from "../audit/infrastructure/prisma-audit-log.repository";
 import { AuditService } from "../audit/application/audit.service";
-import { postReceivableCollectionJournalEntryUseCase } from "../accounting/accounting.container";
+import { postReceivableAdjustmentJournalEntryUseCase, postReceivableCollectionJournalEntryUseCase } from "../accounting/accounting.container";
+import { AdjustReceivableUseCase } from "./application/use-cases/adjust-receivable.use-case";
 import { paymentGateway } from "../saas-admin/saas-admin.container";
 import { PrismaCustomerRepository } from "../customers/infrastructure/prisma-customer.repository";
 // Instancia propia, NO importada de sale.container.ts: ese container ya importa
@@ -37,7 +38,8 @@ export const collectionsController = new CollectionsController(
   new CreateReceivableCheckoutUseCase(accountReceivableRepo, customerRepo, paymentGateway, auditService),
   confirmReceivableWompiPaymentUseCase,
   accountReceivableRepo,
-  customerRepo
+  customerRepo,
+  new AdjustReceivableUseCase(accountReceivableRepo, customerRepo, postReceivableAdjustmentJournalEntryUseCase, auditService)
 );
 
 /** Usado por server.ts para arrancar el poller de recordatorios de cobro. */

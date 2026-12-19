@@ -958,3 +958,9 @@ cuando se implemente, mismo criterio que la lista de arriba:
     Balances, Libro Diario (resumido por día y cuenta), Libro de Inventarios y Balances (a una fecha, con chequeo de
     cuadre) y Estado de cambios en el patrimonio, con encabezado de razón social y NIT, nivel (clase, grupo, cuenta,
     subcuenta, auxiliar), Excel e impresión (`GET /reports/official-books`). Ver `modules/accounting/README.md`.
+67. ~~Traslados entre caja y bancos y ajuste de cartera~~ — 2026-12-18. Cajas y bancos → Traslados
+    (`POST/GET /transfers`): de una caja (1105xx) a un banco, de un banco a una caja o entre dos bancos; comprobante
+    TRANSFER (débito destino, crédito origen) y el movimiento en cada banco involucrado para la conciliación. Cuentas
+    por cobrar → Ajustar (`POST /accounts-receivable/:id/adjustments`): rebaja el saldo sin recibo de caja por
+    descuento por pronto pago (530535), diferencia menor (539595) o castigo de cartera (519910), comprobante
+    RECEIVABLE_ADJUSTMENT contra 1305 con el tercero del cliente. Cuentas por motivo **no validadas con contador**.

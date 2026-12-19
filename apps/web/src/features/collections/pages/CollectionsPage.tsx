@@ -28,6 +28,7 @@ import {
   registerReceivablePayment,
   type AccountReceivableRecord,
 } from "../api/collections.api";
+import { AdjustReceivableInline } from "../components/AdjustReceivableInline";
 
 function todayStr(): string {
   const d = new Date();
@@ -65,10 +66,12 @@ const RECEIVABLE_STATUS_LABEL: Record<string, string> = {
 };
 
 export function CollectionsPage() {
+  const canManageAdjust = useAuthStore((s) => s.hasPermission("collection.manage"));
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["accounts-receivable"], queryFn: () => listAccountsReceivable() });
   const { data: customers } = useQuery({ queryKey: ["customers"], queryFn: () => listCustomers() });
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const [payForm, setPayForm] = useState({ amount: "", method: "CASH", bankAccountId: "" });
   const [checkoutResult, setCheckoutResult] = useState<{ id: string; url: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -299,11 +302,29 @@ export function CollectionsPage() {
                         Estado de cuenta
                       </Button>
                     )}
-                    {ar.status !== "PAID" && ar.status !== "CANCELLED" && payingId !== ar.id && (
+                    {adjustingId === ar.id && (
+                      <AdjustReceivableInline
+                        receivableId={ar.id}
+                        balance={ar.balance}
+                        label={c?.name ?? "el cliente"}
+                        onCancel={() => setAdjustingId(null)}
+                        onDone={() => {
+                          setAdjustingId(null);
+                          void invalidate();
+                          void queryClient.invalidateQueries({ queryKey: ["accounting"] });
+                        }}
+                      />
+                    )}
+                    {ar.status !== "PAID" && ar.status !== "CANCELLED" && payingId !== ar.id && adjustingId !== ar.id && (
                       <span className="inline-flex items-center gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setPayingId(ar.id)}>
                           Abonar
                         </Button>
+                        {canManageAdjust && (
+                          <Button size="sm" variant="secondary" onClick={() => setAdjustingId(ar.id)}>
+                            Ajustar
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="secondary"

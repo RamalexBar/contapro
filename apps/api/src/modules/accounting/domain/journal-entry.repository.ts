@@ -73,7 +73,7 @@ export interface PostedLineAggregate {
 
 export interface IJournalEntryRepository {
   create(data: CreateJournalEntryData): Promise<JournalEntryRecord>;
-  list(filter?: { status?: string }): Promise<JournalEntryRecord[]>;
+  list(filter?: { status?: string; type?: string }): Promise<JournalEntryRecord[]>;
   findByIdOrThrow(id: string): Promise<JournalEntryRecord>;
   updateStatus(id: string, status: string, postedAt?: Date): Promise<JournalEntryRecord>;
   /** Lineas de comprobantes POSTED, para libro mayor y reportes financieros. `costCenterId`

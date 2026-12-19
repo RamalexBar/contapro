@@ -1,3 +1,4 @@
+import type { AdjustReceivableUseCase } from "../application/use-cases/adjust-receivable.use-case";
 import { parseDateRange, paymentMethodLabel } from "../../../shared/http/payment-history-query";
 import type { NextFunction, Request, Response } from "express";
 import { basePrisma } from "@erp/database";
@@ -12,7 +13,7 @@ import type { CreateReceivableCheckoutUseCase } from "../application/use-cases/c
 import type { ConfirmReceivableWompiPaymentUseCase } from "../application/use-cases/confirm-receivable-wompi-payment.use-case";
 import type { IAccountReceivableRepository } from "../domain/account-receivable.repository";
 import type { ICustomerRepository } from "../../customers/domain/customer.repository";
-import { createReceivableCheckoutSchema, registerReceivablePaymentSchema } from "./collections.validators";
+import { createReceivableCheckoutSchema, registerReceivablePaymentSchema, adjustReceivableSchema } from "./collections.validators";
 
 export class CollectionsController {
   constructor(
@@ -21,8 +22,19 @@ export class CollectionsController {
     private readonly createReceivableCheckoutUseCase: CreateReceivableCheckoutUseCase,
     private readonly confirmReceivableWompiPaymentUseCase: ConfirmReceivableWompiPaymentUseCase,
     private readonly accountReceivableRepo: IAccountReceivableRepository,
-    private readonly customerRepo: ICustomerRepository
+    private readonly customerRepo: ICustomerRepository,
+    private readonly adjustReceivableUseCase: AdjustReceivableUseCase
   ) {}
+
+  /** Ajuste de cartera: baja el saldo sin recibo de caja (descuento, diferencia menor, castigo). */
+  adjust = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = adjustReceivableSchema.parse(req.body);
+      res.status(201).json(await this.adjustReceivableUseCase.execute({ accountReceivableId: req.params.id, ...body }));
+    } catch (err) {
+      next(err);
+    }
+  };
 
   listAccountsReceivable = async (req: Request, res: Response, next: NextFunction) => {
     try {

@@ -50,3 +50,13 @@ export async function listReceivablePayments(range: { from: string; to: string }
   );
   return res.data.map((p) => ({ ...p, partyName: p.customerName, partyDocument: p.customerDocument }));
 }
+
+export type ReceivableAdjustmentReason = "DISCOUNT" | "ROUNDING" | "WRITE_OFF";
+
+/** Ajuste de cartera: rebaja el saldo sin recibo de caja (descuento, diferencia menor o castigo). */
+export function adjustReceivable(
+  accountReceivableId: string,
+  input: { amount: number; reason: ReceivableAdjustmentReason; note?: string }
+): Promise<{ accountReceivable: AccountReceivableRecord }> {
+  return apiFetch(`/accounts-receivable/${accountReceivableId}/adjustments`, { method: "POST", body: input });
+}

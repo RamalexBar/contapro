@@ -674,3 +674,19 @@ iniciales: cuentas de resultado arrancan el 1 de enero). Nivel 0 = auxiliar (la 
 niveles 1/2/4/6 agrupan por los primeros dígitos del código PUC. La web descarga Excel e imprime con encabezado de
 razón social y NIT. **Limitaciones:** no numera folios ni guarda el libro "registrado"; el diario no reemplaza el
 detalle por comprobante.
+
+## Traslados entre caja y bancos (2026-12-18)
+
+`POST /transfers` (`accounting.manage`) y `GET /transfers` (`accounting.read`), pestaña Cajas y bancos → Traslados.
+`RegisterTransferUseCase`: origen y destino son un banco del módulo Bancos (su subcuenta 1110xx) o una caja (subcuenta
+1105xx; sin id, Caja general). Crea el comprobante TRANSFER ya publicado (débito destino, crédito origen,
+`sourceType` Transfer) y en cada banco involucrado un `BankTransaction` (DEBIT en el origen, CREDIT en el destino) para
+conciliar contra el extracto. Audita `FUNDS_TRANSFERRED`. Para anular un traslado se anula su comprobante; los
+movimientos de banco se quitan aparte (no hay reverso automático todavía).
+
+## Ajuste de cartera (2026-12-18)
+
+`PostReceivableAdjustmentJournalEntryUseCase` (lo usa collections): débito a la cuenta del motivo, crédito 1305
+Clientes. Motivos y cuentas por defecto (no validadas con contador): descuento por pronto pago 530535, diferencia
+menor/ajuste al peso 539595, castigo de cartera 519910; se crean bajo 5305/5395/5199 la primera vez. Acepta otra
+cuenta (`accountId`, ej. 1399 si se lleva provisión de cartera) desde la API; la web todavía no la ofrece.

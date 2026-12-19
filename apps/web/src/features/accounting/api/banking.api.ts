@@ -141,3 +141,24 @@ export function matchBankReconciliationItem(
 export function closeBankReconciliation(id: string): Promise<BankReconciliationRecord> {
   return apiFetch(`/bank-reconciliations/${id}/close`, { method: "POST" });
 }
+
+export type TransferSide = { kind: "BANK"; bankAccountId: string } | { kind: "CASH"; ledgerAccountId?: string };
+
+export interface TransferRecord {
+  id: string;
+  number: number;
+  date: string;
+  description: string;
+  amount: number;
+  fromAccount: string;
+  toAccount: string;
+  status: string;
+}
+
+export function listTransfers(): Promise<TransferRecord[]> {
+  return apiFetch("/transfers");
+}
+
+export function registerTransfer(body: { from: TransferSide; to: TransferSide; amount: number; date: string; description?: string }): Promise<unknown> {
+  return apiFetch("/transfers", { method: "POST", body });
+}

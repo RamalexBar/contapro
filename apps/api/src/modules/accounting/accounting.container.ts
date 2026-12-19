@@ -1,3 +1,6 @@
+import { RegisterTransferUseCase } from "./application/use-cases/register-transfer.use-case";
+import { TransfersController } from "./interfaces/transfers.controller";
+import { PostReceivableAdjustmentJournalEntryUseCase } from "./application/use-cases/post-receivable-adjustment-journal-entry.use-case";
 import { OfficialBooksService } from "./application/official-books.service";
 import { OfficialBooksController } from "./interfaces/official-books.controller";
 import { companyProfileRepo } from "../company/company.container";
@@ -286,3 +289,11 @@ export const postNoteJournalEntryUseCase = new PostNoteJournalEntryUseCase(accou
 
 /** Libros oficiales (Mayor y Balances, Diario, Inventarios y Balances, Cambios en el patrimonio). */
 export const officialBooksController = new OfficialBooksController(new OfficialBooksService(journalRepo, accountRepo, companyProfileRepo));
+
+/** Traslados de fondos entre caja y bancos (Cajas y bancos -> Traslados). */
+export const transfersController = new TransfersController(
+  new RegisterTransferUseCase(accountRepo, bankAccountRepo, bankLedgerAccounts, bankTransactionRepo, journalRepo, createEntryUseCase, postEntryUseCase, auditService)
+);
+
+/** Ajuste de cartera (lo usa collections.container.ts). */
+export const postReceivableAdjustmentJournalEntryUseCase = new PostReceivableAdjustmentJournalEntryUseCase(accountRepo, createEntryUseCase, postEntryUseCase);

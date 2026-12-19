@@ -239,6 +239,8 @@ export class PrismaAccountReceivableRepository implements IAccountReceivableRepo
     const rows = await prisma.accountReceivablePayment.findMany({
       where: {
         status: { not: "PENDING" },
+        // Los ajustes de cartera no son recibos de caja (no entro plata).
+        method: { not: "ADJUSTMENT" },
         paidAt: { gte: filter.from, lte: filter.to },
         accountReceivable: { companyId: getTenantContext().companyId, customerId: filter.customerId },
       },

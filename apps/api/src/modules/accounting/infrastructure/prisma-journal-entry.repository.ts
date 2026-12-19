@@ -157,9 +157,9 @@ export class PrismaJournalEntryRepository implements IJournalEntryRepository {
     });
   }
 
-  async list(filter?: { status?: string }): Promise<JournalEntryRecord[]> {
+  async list(filter?: { status?: string; type?: string }): Promise<JournalEntryRecord[]> {
     const rows = await prisma.journalEntry.findMany({
-      where: { status: filter?.status },
+      where: { status: filter?.status, type: filter?.type },
       include: { lines: true },
       orderBy: { number: "desc" },
     });
