@@ -9,6 +9,7 @@ import { PartyCombobox } from "../../../components/ui/PartyCombobox";
 import { listCustomers } from "../../customers/api/customer.api";
 import { listSuppliers } from "../../suppliers/api/supplier.api";
 import { listEmployees } from "../../employees/api/employee.api";
+import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -250,9 +251,27 @@ function AccountsSection({ canManage }: { canManage: boolean }) {
       )}
 
       <Card title="Plan unico de cuentas (PUC)">
-        <p className="mb-3 text-sm text-slate-500">
-          Escriba un numero (ej. 5 para gastos, 1110 para bancos) o una palabra, y active con un clic las cuentas que vaya a usar.
-        </p>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <p className="text-sm text-slate-500">
+            Escriba un numero (ej. 5 para gastos, 1110 para bancos) o una palabra, y active con un clic las cuentas que vaya a usar.
+          </p>
+          {/* Para mandarle el plan de cuentas al contador (lo pidio la contadora de TecniNacional). */}
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={accounts.length === 0}
+            onClick={() => {
+              const typeLabel = Object.fromEntries(ACCOUNT_TYPES.map((t) => [t.value, t.label]));
+              const rows: unknown[][] = [["Codigo", "Nombre", "Tipo", "Nivel", "Recibe movimientos", "Estado"]];
+              for (const a of [...accounts].sort((x, y) => x.code.localeCompare(y.code))) {
+                rows.push([a.code, a.name, typeLabel[a.type] ?? a.type, a.level, a.acceptsEntries ? "Si" : "No", a.isActive ? "Activa" : "Inactiva"]);
+              }
+              void downloadWorkbook(`plan-de-cuentas_${new Date().toISOString().slice(0, 10)}.xlsx`, "PUC", rows, [12, 50, 14, 7, 18, 10]);
+            }}
+          >
+            Descargar Excel
+          </Button>
+        </div>
         <Input
           placeholder="Escriba un codigo (ej. 5) o una palabra (ej. bancos)..."
           value={search}
