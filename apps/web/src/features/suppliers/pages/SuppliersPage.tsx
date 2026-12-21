@@ -29,8 +29,8 @@ import { PartyCombobox } from "../../../components/ui/PartyCombobox";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { ThirdPartyStatementDrawer } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
-import { listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
-import { listExpenseCategories } from "../../expenses/api/expense.api";
+import { listAccounts, listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
+import { AccountCombobox } from "../../accounting/components/AccountCombobox";
 import { getCompanyProfile } from "../../company/api/company.api";
 import {
   cancelPurchase,
@@ -550,9 +550,10 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const [registeredMessage, setRegisteredMessage] = useState("");
   // Compra de un servicio (contrato AIU, honorarios, mantenimiento...): va a una cuenta de gasto, sin inventario.
   const [isService, setIsService] = useState(false);
-  const [expenseCategoryId, setExpenseCategoryId] = useState("");
-  const { data: expenseCategories } = useQuery({ queryKey: ["expense-categories"], queryFn: listExpenseCategories, enabled: isService });
-  const activeExpenseCategories = expenseCategories?.data.filter((c) => c.isActive) ?? [];
+  // Cuenta de costo o gasto del servicio: cualquier cuenta del PUC de las clases 5, 6 o 7 que reciba
+  // movimientos (como en Siigo), no solo las de las categorias de Gastos.
+  const [destinationAccountId, setDestinationAccountId] = useState("");
+  const { data: chartAccounts } = useQuery({ queryKey: ["accounts"], queryFn: listAccounts, enabled: isService });
 
   const extractMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -680,7 +681,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       ? "Escriba el nombre y la cédula (solo números) del proveedor nuevo."
       : form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
       ? "Falta la TRM de la moneda."
-      : isService && !expenseCategoryId
+      : isService && !destinationAccountId
         ? "Elija la cuenta de gasto del servicio."
       : linesIncomplete
         ? "Hay un producto incompleto en «Productos que entran al inventario»: complételo o quítelo."
@@ -721,7 +722,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         ...(extractResult?.extracted.cufe && extractResult.extracted.invoiceNumber === form.invoiceNumber ? { cufe: extractResult.extracted.cufe } : {}),
         withholdings,
         ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
-        ...(isService ? { expenseCategoryId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
+        ...(isService ? { destinationAccountId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
       });
     },
     onSuccess: (purchase) => {
@@ -744,7 +745,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       setTaxPercentHelper("");
       setWithholdings([]);
       setIsService(false);
-      setExpenseCategoryId("");
+      setDestinationAccountId("");
       setExtractResult(null);
     },
   });
@@ -1098,17 +1099,16 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             </label>
             {isService && (
               <div className="mt-2 max-w-xl">
-                <Select value={expenseCategoryId} onChange={(e) => setExpenseCategoryId(e.target.value)}>
-                  <option value="">Elija la cuenta de gasto...</option>
-                  {activeExpenseCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.accountCode} · {c.name}
-                    </option>
-                  ))}
-                </Select>
+                <AccountCombobox
+                  accounts={chartAccounts?.data ?? []}
+                  value={destinationAccountId}
+                  onChange={setDestinationAccountId}
+                  filter={(a) => a.isActive && a.acceptsEntries && ["5", "6", "7"].includes(a.code[0] ?? "")}
+                  placeholder="Escriba el código o el nombre de la cuenta de costo o gasto (clases 5, 6 y 7)..."
+                />
                 <p className="mt-1 text-xs text-slate-500">
                   No entra nada al inventario: el subtotal va a esta cuenta, el IVA a descontable y el saldo queda en Cuentas por pagar. Si no
-                  aparece la cuenta que necesita, créela en Gastos → Categorías.
+                  aparece la cuenta que necesita, créela en Contabilidad → Plan de cuentas.
                 </p>
               </div>
             )}

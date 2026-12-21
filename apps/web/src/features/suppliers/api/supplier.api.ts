@@ -83,6 +83,8 @@ export interface CreatePurchaseInput {
   items?: PurchaseItemInput[];
   /** Servicio o gasto: se contabiliza a la cuenta de esta categoria de gasto, no a Inventarios. */
   expenseCategoryId?: string;
+  /** Cuenta del PUC de costo o gasto (clases 5, 6 o 7) a la que va el subtotal de un servicio. */
+  destinationAccountId?: string;
   /** Fecha real de la compra (aaaa-mm-dd) si se registra despues; sin ella, hoy. */
   date?: string;
   /** CUFE de la factura electronica (importada del XML). */

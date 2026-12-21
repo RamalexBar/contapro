@@ -89,6 +89,8 @@ import { ListCostCentersUseCase } from "./application/use-cases/list-cost-center
 import { AccountingController } from "./interfaces/accounting.controller";
 
 const accountRepo = new PrismaChartOfAccountsRepository();
+/** Para que Compras valide la cuenta de costo o gasto elegida en una compra de servicio. */
+export const chartOfAccountsRepository = accountRepo;
 const journalRepo = new PrismaJournalEntryRepository();
 const cashSessionRepo = new PrismaCashSessionRepository();
 const bankAccountRepo = new PrismaBankAccountRepository();

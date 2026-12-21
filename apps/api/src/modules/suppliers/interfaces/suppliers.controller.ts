@@ -24,6 +24,7 @@ import { formatCOP } from "@erp/shared-utils";
 import { getTenantContext } from "../../../shared/context/request-context";
 import { NotFoundError, ValidationError } from "../../../shared/errors/app-error";
 import type { IExpenseCategoryRepository } from "../../expenses/domain/expense-category.repository";
+import type { IChartOfAccountsRepository } from "../../accounting/domain/chart-of-accounts.repository";
 import { renderSimpleDocumentPdf } from "../../../shared/pdf/simple-document-renderer";
 import {
   createPurchaseOrderSchema,
@@ -55,7 +56,8 @@ export class SuppliersController {
     private readonly supplierRepo: ISupplierRepository,
     private readonly accountPayableRepo: IAccountPayableRepository,
     private readonly updateSupplierUseCase: UpdateSupplierUseCase,
-    private readonly expenseCategoryRepo?: IExpenseCategoryRepository
+    private readonly expenseCategoryRepo?: IExpenseCategoryRepository,
+    private readonly accountRepo?: Pick<IChartOfAccountsRepository, "findByIdOrThrow">
   ) {}
 
   private async getCompanyOrThrow() {
@@ -93,11 +95,17 @@ export class SuppliersController {
 
   createPurchase = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { expenseCategoryId, ...body } = createPurchaseSchema.parse(req.body);
+      const { expenseCategoryId, destinationAccountId, ...body } = createPurchaseSchema.parse(req.body);
       // Compra de un servicio (ej. contrato AIU, honorarios): se debita la cuenta de gasto de la
       // categoria elegida en vez de 1435 Inventarios. El caso de uso rechaza si ademas trae productos.
       let destinationAccount: { code: string; name: string } | undefined;
-      if (expenseCategoryId) {
+      if (destinationAccountId) {
+        // findByIdOrThrow filtra por empresa (no se puede usar una cuenta de otro tenant).
+        const account = await this.accountRepo!.findByIdOrThrow(destinationAccountId);
+        if (!["5", "6", "7"].includes(account.code[0] ?? "")) throw new ValidationError(`La cuenta ${account.code} no es de costos ni gastos (clases 5, 6 o 7)`);
+        if (!account.isActive || !account.acceptsEntries) throw new ValidationError(`La cuenta ${account.code} ${account.name} no recibe movimientos`);
+        destinationAccount = { code: account.code, name: account.name };
+      } else if (expenseCategoryId) {
         const category = await this.expenseCategoryRepo!.findByIdOrThrow(expenseCategoryId);
         if (!category.isActive) throw new ValidationError(`La categoria de gasto ${category.name} esta inactiva`);
         destinationAccount = { code: category.accountCode, name: category.name };

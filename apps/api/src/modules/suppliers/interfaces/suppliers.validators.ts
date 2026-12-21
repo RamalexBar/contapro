@@ -85,6 +85,9 @@ export const createPurchaseSchema = z
     items: z.array(purchaseItemSchema).max(500).optional(),
     // Servicio o gasto (no mercancia): la compra se contabiliza a la cuenta de esta categoria de gasto.
     expenseCategoryId: z.string().uuid().optional(),
+    // O directamente una cuenta del PUC de costo o gasto (clases 5, 6 o 7) que reciba movimientos,
+    // como en Siigo -- ej. 73959502 Servicios de estampado. Tiene prioridad sobre expenseCategoryId.
+    destinationAccountId: z.string().uuid().optional(),
     // Fecha real de la compra si se registra despues (aaaa-mm-dd). Vacia = hoy.
     date: z.coerce.date().optional(),
     // CUFE de la factura electronica del proveedor (importada del XML): habilita los eventos RADIAN.

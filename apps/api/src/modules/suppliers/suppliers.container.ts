@@ -14,6 +14,7 @@ import {
   postSupplierPaymentJournalEntryUseCase,
   voidJournalEntryUseCase,
   withholdingConceptRepository,
+  chartOfAccountsRepository,
 } from "../accounting/accounting.container";
 // Instancia propia, no importada de accounting.container.ts (que no la exporta): mismo criterio
 // ya usado con PrismaCashSessionRepository en accounting.container.ts / PrismaSupplierRepository
@@ -111,7 +112,8 @@ export const suppliersController = new SuppliersController(
   supplierRepo,
   accountPayableRepo,
   new UpdateSupplierUseCase(supplierRepo, auditService),
-  expenseCategoryRepo
+  expenseCategoryRepo,
+  chartOfAccountsRepository
 );
 
 export const siigoPurchasesController = new SiigoPurchasesController(
