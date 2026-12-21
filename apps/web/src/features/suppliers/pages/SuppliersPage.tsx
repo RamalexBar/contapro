@@ -197,6 +197,8 @@ function SuppliersSection() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const supplierBlockReason = !form.nit.trim() ? "Escriba el número de identificación." : !form.name.trim() ? "Escriba el nombre." : null;
+
   function closeForm() {
     setEditingId(null);
     setForm(emptyForm);
@@ -273,85 +275,127 @@ function SuppliersSection() {
       />
       {showImport && data && <SupplierImportCard existing={data.data} />}
       {showForm && (
-      <Card title={editingId ? "Editar proveedor" : "Nuevo proveedor"}>
+        // Presentacion como el «Crear un tercero» de Siigo (igual que Nuevo cliente).
         <form
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
           onSubmit={(e) => {
             e.preventDefault();
             createMutation.mutate();
           }}
         >
-          <Input placeholder="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <Select value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })}>
-            <option value="NIT">NIT</option>
-            <option value="CC">CC</option>
-            <option value="CE">CE</option>
-          </Select>
-          <div>
-            <Input
-              placeholder={form.documentType === "NIT" ? "NIT (sin dígito de verificación)" : "Número de documento"}
-              value={form.nit}
-              onChange={(e) => setForm({ ...form, nit: e.target.value })}
-              required
-            />
-            <NitCheckDigitHint value={form.nit} documentType={form.documentType} />
-          </div>
-          <Input placeholder="Contacto" value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
-          <Input placeholder="Telefono" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          <Input placeholder="Correo" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <Input placeholder="Direccion" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          <MunicipalitySelect label="" value={form.municipalityCode} onChange={(m) => setForm({ ...form, municipalityCode: m?.code ?? "" })} />
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.isObligatedToInvoice}
-              onChange={(e) => setForm({ ...form, isObligatedToInvoice: e.target.checked })}
-            />
-            Obligado a facturar electronicamente
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-700" title="Si no declara renta, algunas retenciones tienen otra tarifa (servicios 6 % en vez de 4 %)">
-            <input
-              type="checkbox"
-              checked={form.incomeTaxDeclarant}
-              onChange={(e) => setForm({ ...form, incomeTaxDeclarant: e.target.checked })}
-            />
-            Declarante de renta
-          </label>
-          {(
-            [
-              ["simpleTaxRegime", "Régimen simple"],
-              ["selfWithholder", "Autorretenedor"],
-              ["largeTaxpayer", "Gran contribuyente"],
-            ] as const
-          ).map(([key, label]) => (
-            <label
-              key={key}
-              className="flex items-center gap-2 text-sm text-slate-700"
-              title="No se le practica retención en la fuente en las compras; la ReteIVA sí"
-            >
-              <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
-              {label}
-            </label>
-          ))}
-          <p className="col-span-2 text-xs text-slate-500 sm:col-span-4">
-            Régimen simple, autorretenedor o gran contribuyente: a este proveedor no se le practica retención en la fuente en las
-            compras, pero sí ReteIVA.
-          </p>
-          <div className="flex gap-2">
-            <Button type="submit" loading={createMutation.isPending}>
-              {editingId ? "Guardar cambios" : "Crear"}
-            </Button>
-            <Button type="button" variant="secondary" onClick={closeForm}>
-              Cancelar
-            </Button>
+          <Card>
+            <div className="mb-5 border-b border-slate-200 pb-4">
+              <h2 className="text-2xl font-light text-brand-600">{editingId ? "Editar proveedor" : "Nuevo proveedor"}</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Los campos marcados con <span className="text-danger-600">*</span> son obligatorios.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Datos básicos</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Select label="Tipo de identificación *" value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })}>
+                    <option value="NIT">NIT</option>
+                    <option value="CC">Cédula de ciudadanía</option>
+                    <option value="CE">Cédula de extranjería</option>
+                  </Select>
+                  <div>
+                    <Input
+                      label={form.documentType === "NIT" ? "NIT (sin dígito de verificación) *" : "Número de identificación *"}
+                      inputMode="numeric"
+                      value={form.nit}
+                      onChange={(e) => setForm({ ...form, nit: e.target.value })}
+                      required
+                    />
+                    <NitCheckDigitHint value={form.nit} documentType={form.documentType} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label={form.documentType === "NIT" ? "Razón social *" : "Nombres y apellidos *"}
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <MunicipalitySelect value={form.municipalityCode} onChange={(m) => setForm({ ...form, municipalityCode: m?.code ?? "" })} />
+                  </div>
+                  <Input label="Dirección" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                  <Input label="Teléfono o celular" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                  <Input label="Persona de contacto" value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
+                  <Input label="Correo electrónico" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Datos tributarios</h3>
+                <p className="mb-2 text-xs text-slate-500">Según el RUT del proveedor. Definen el documento de la compra y las retenciones.</p>
+                <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                  <label className="flex items-start gap-3 px-3 py-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                      checked={form.isObligatedToInvoice}
+                      onChange={(e) => setForm({ ...form, isObligatedToInvoice: e.target.checked })}
+                    />
+                    <span>
+                      Obligado a facturar electrónicamente
+                      <span className="block text-xs text-slate-500">Si no, a sus compras se les hace documento soporte.</span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-3 px-3 py-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                      checked={form.incomeTaxDeclarant}
+                      onChange={(e) => setForm({ ...form, incomeTaxDeclarant: e.target.checked })}
+                    />
+                    <span>
+                      Declarante de renta
+                      <span className="block text-xs text-slate-500">Si no declara, algunas retenciones cambian (servicios 6 % en vez de 4 %).</span>
+                    </span>
+                  </label>
+                  {(
+                    [
+                      ["simpleTaxRegime", "O-47", "Régimen simple"],
+                      ["selfWithholder", "O-15", "Autorretenedor"],
+                      ["largeTaxpayer", "O-13", "Gran contribuyente"],
+                    ] as const
+                  ).map(([key, code, label]) => (
+                    <label key={key} className="flex items-center gap-3 px-3 py-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-slate-300"
+                        checked={form[key]}
+                        onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                      />
+                      <span className="w-12 font-semibold text-slate-600">{code}</span>
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-slate-500">
+                  Régimen simple, autorretenedor o gran contribuyente: no se le practica retención en la fuente en las compras, pero sí ReteIVA.
+                </p>
+              </section>
+            </div>
+            {createMutation.isError && (
+              <Alert tone="danger" className="mt-4">
+                {(createMutation.error as Error).message}
+              </Alert>
+            )}
+          </Card>
+          <div className="sticky bottom-0 z-10 -mx-4 mt-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+            <div className="flex items-center justify-end gap-3 pr-16">
+              {supplierBlockReason && <span className="text-xs text-warning-600">{supplierBlockReason}</span>}
+              <Button type="button" variant="secondary" onClick={closeForm}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={createMutation.isPending} disabled={supplierBlockReason !== null}>
+                {editingId ? "Guardar cambios" : "Guardar proveedor"}
+              </Button>
+            </div>
           </div>
         </form>
-        {createMutation.isError && (
-          <Alert tone="danger" className="mt-2">
-            {(createMutation.error as Error).message}
-          </Alert>
-        )}
-      </Card>
       )}
 
       <Card noPadding>
