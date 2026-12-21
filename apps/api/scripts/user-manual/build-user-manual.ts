@@ -1,11 +1,13 @@
 // Genera el manual de uso en PDF: apps/web/public/manual-contapro.pdf (el menu "Ver manual" lo abre).
 // Uso: pnpm --filter @erp/api exec tsx scripts/user-manual/build-user-manual.ts
-import { createWriteStream } from "fs";
+import { createWriteStream, existsSync } from "fs";
 import { resolve } from "path";
 import PDFDocument from "pdfkit";
-import { CHECK_ACCOUNTING, FIRST_STEPS, MANUAL_INTRO, SECTIONS, type StepGroup } from "./content";
+import { CHECK_ACCOUNTING, FIRST_STEPS, MANUAL_INTRO, SECTIONS, type ManualImage, type StepGroup } from "./content";
 
 const OUT = resolve(__dirname, "../../../web/public/manual-contapro.pdf");
+/** Capturas de pantalla del manual (tomadas de la empresa demo). */
+const IMG_DIR = resolve(__dirname, "img");
 const NAVY = "#1e3a8a";
 const ORANGE = "#f97316";
 const TEXT = "#1f2937";
@@ -34,7 +36,7 @@ doc.roundedRect(M, 250, 64, 64, 14).fill("#ffffff");
 doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(40).text("Conta", M + 84, 258, { continued: true }).font("Helvetica").fillColor("#fdba74").text("Pro");
 doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(30).text("Manual de uso", M, 380);
 doc.font("Helvetica").fontSize(14).fillColor("#c7d2fe").text("Cómo funciona cada opción del menú, paso a paso", M, 420);
-doc.fontSize(11).text("Versión octubre de 2026  ·  contapro.com.co", M, doc.page.height - M - 30);
+doc.fontSize(11).text("Versión diciembre de 2026  ·  contapro.com.co", M, doc.page.height - M - 30);
 
 // ------------------------------------------------------------------ indice (se llena al final)
 for (let i = 0; i < TOC_PAGES; i++) doc.addPage();
@@ -94,6 +96,24 @@ function box(title: string, lines: string[], fill: string, accent: string) {
   doc.x = M;
 }
 
+// Captura de pantalla a todo el ancho, con borde y pie de foto.
+function screenshot(image: ManualImage) {
+  const path = resolve(IMG_DIR, image.file);
+  if (!existsSync(path)) throw new Error(`Falta la imagen del manual: ${path}`);
+  // openImage existe en pdfkit pero no en sus tipos: da el tamano para calcular el alto a todo el ancho.
+  const img = (doc as unknown as { openImage(src: string): { width: number; height: number } }).openImage(path);
+  const h = (img.height / img.width) * W;
+  const caption = clean(image.caption);
+  doc.font("Helvetica-Oblique").fontSize(9.5);
+  ensure(h + doc.heightOfString(caption, { width: W }) + 16);
+  const y = doc.y;
+  doc.image(img as unknown as string, M, y, { width: W });
+  doc.rect(M, y, W, h).lineWidth(0.5).strokeColor("#cbd5e1").stroke();
+  doc.font("Helvetica-Oblique").fontSize(9.5).fillColor(MUTED).text(caption, M, y + h + 5, { width: W });
+  doc.x = M;
+  doc.moveDown(0.9);
+}
+
 // ------------------------------------------------------------------ contenido
 chapterTitle(null, "Cómo usar este manual");
 MANUAL_INTRO.forEach((p) => paragraph(p));
@@ -104,6 +124,7 @@ for (const section of SECTIONS) {
   chapterTitle(section.group, section.title);
   paragraph(section.intro, { size: 12 });
   section.how.forEach(stepGroup);
+  section.images?.forEach(screenshot);
   if (section.accounting?.length) box("Qué queda en contabilidad", section.accounting, "#eff6ff", NAVY);
   if (section.tips?.length) box("Consejos", section.tips, "#fff7ed", "#c2410c");
 }

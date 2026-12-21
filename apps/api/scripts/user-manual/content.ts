@@ -7,6 +7,12 @@ export interface StepGroup {
   steps: string[];
 }
 
+/** Captura de pantalla (archivo en scripts/user-manual/img) con su pie de foto. */
+export interface ManualImage {
+  file: string;
+  caption: string;
+}
+
 export interface ManualSection {
   /** Seccion del menu lateral (ej. "Ventas"). */
   group: string;
@@ -18,6 +24,8 @@ export interface ManualSection {
   /** Que queda registrado en contabilidad, si aplica. */
   accounting?: string[];
   tips?: string[];
+  /** Capturas que se muestran despues de los pasos. */
+  images?: ManualImage[];
 }
 
 export const MANUAL_INTRO = [
@@ -58,9 +66,19 @@ export const SECTIONS: ManualSection[] = [
   // ---------------------------------------------------------------- PRINCIPAL
   {
     group: "Principal",
-    title: "Dashboard",
-    intro: "Es la pantalla de inicio. Muestra de un vistazo cómo va el negocio.",
+    title: "Inicio y botón + Crear",
+    intro: "Es la pantalla de inicio. Muestra de un vistazo cómo va el negocio y desde aquí se crea cualquier documento.",
     how: [
+      {
+        title: "Crear cualquier documento: botón + Crear",
+        steps: [
+          "El botón azul \"+ Crear\" está arriba en todas las pantallas. Al pulsarlo se abre un menú con los documentos agrupados como en Siigo.",
+          "Clientes: Factura de venta, Venta en el punto de venta, Recibo de caja, Cotización, Nota crédito, Nota débito (ventas) y Cliente.",
+          "Proveedores: Factura de compra / gasto, Documento soporte, Gasto, Recibo de pago / egreso, Orden de compra y Proveedor.",
+          "Personal: Empleado, Nómina y Usuario. Otros: Comprobante contable, Producto / servicio y Cuenta bancaria.",
+          "En Inicio, \"¿Qué quieres hacer hoy?\" tiene accesos directos a lo más usado: crear una factura, vender en el POS, crear un documento soporte, registrar una compra o un gasto, liquidar la nómina, revisar la cartera y consultar el Libro Diario.",
+        ],
+      },
       {
         title: "Qué muestra",
         steps: [
@@ -74,6 +92,7 @@ export const SECTIONS: ManualSection[] = [
       },
     ],
     tips: ["Si la suscripción está por vencer, arriba aparece una franja con el enlace \"Renovar ahora\"."],
+    images: [{ file: "menu-crear.jpg", caption: "El botón + Crear abierto: Clientes, Proveedores, Personal y Otros." }],
   },
 
   // ---------------------------------------------------------------- VENTAS
@@ -172,19 +191,43 @@ export const SECTIONS: ManualSection[] = [
   {
     group: "Ventas",
     title: "Factura electrónica",
-    intro: "Crea una factura electrónica con líneas de descripción libre, sin pasar por el punto de venta ni por el inventario. Sirve para servicios (por ejemplo, asesorías).",
+    intro: "Crea una factura electrónica de venta con líneas de descripción libre, sin pasar por el punto de venta ni por el inventario: ventas al por mayor, servicios, asesorías, contratos de obra. Al pulsar \"Crear factura\" sale a la DIAN y le llega al cliente por correo con su PDF y XML.",
     how: [
       {
-        title: "Crear una factura",
+        title: "Crear una factura (+ Crear → Factura de venta, o pestaña Nueva factura)",
         steps: [
-          "Antes, completa los datos fiscales en Configuración → Datos de la empresa.",
-          "Elige la sucursal y el cliente (o deja \"Consumidor final\").",
-          "En cada línea escribe la descripción, la cantidad, el valor unitario y el IVA %. Usa \"Agregar línea\" para más renglones.",
-          "Pulsa \"Crear factura\" y luego \"Ver PDF\" para descargarla.",
+          "Elige la Sucursal. Sin sucursal el botón \"Crear factura\" no se activa.",
+          "Cliente: elígelo de la lista. Si es nuevo, elige \"+ Nuevo cliente\" y escribe tipo de documento (NIT o cédula), número, nombre o razón social y correo. Si dejas \"Consumidor final\", sale a consumidor final.",
+          "Correo: le llega la factura. En \"Enviar copia a otros correos\" puedes poner más, separados por coma (por ejemplo pagaduría y contador).",
+          "Forma de pago: Contado con su medio de pago (Efectivo, Tarjeta o Transferencia), o Crédito con la fecha de vencimiento (si la dejas vacía son 30 días).",
+          "Líneas: en cada una escribe Descripción, Cantidad, Valor unitario (antes de IVA) e IVA %. \"Agregar línea\" suma otra; el total se calcula solo.",
+          "Observaciones (opcional): texto que sale impreso en la factura, por ejemplo \"Favor no aplicar ReteICA\". Se recuerda para la próxima factura.",
+          "Pulsa \"Ver cómo queda (vista previa)\" para revisar el PDF y después \"Crear factura\".",
+        ],
+      },
+      {
+        title: "Ejemplo",
+        steps: ["Asesoría contable: Cantidad 1, Valor unitario 1.000.000, IVA 19 % → Subtotal $1.000.000, IVA $190.000, Total $1.190.000."],
+      },
+      {
+        title: "Otras opciones",
+        steps: [
+          "Contratos de obra (AIU): el botón \"Agregar AIU\" calcula Administración, Imprevistos y Utilidad; el IVA se cobra solo sobre la Utilidad.",
+          "Copiar de una cotización: arriba del formulario elige una \"Cotización hecha en Contapro\" o sube una cotización en PDF o foto; las líneas y el cliente se llenan solos.",
+          "Corregir una factura ya enviada: no se borra. Se hace una Nota crédito (anula o rebaja) o una Nota débito (aumenta) desde + Crear.",
+          "Envío masivo: en Facturas emitidas marca varias facturas y envíalas por correo de una vez.",
         ],
       },
     ],
-    tips: ["Para que la factura llegue a la DIAN, tu empresa debe tener activa la facturación electrónica (Otros → Integraciones → Facturación electrónica). El equipo de Contapro te acompaña en esa activación."],
+    accounting: [
+      "A crédito: Clientes (13) contra Ingresos (4135) e IVA por pagar (2408); la factura queda en Cuentas por cobrar hasta que se abone.",
+      "De contado: Caja o Bancos contra Ingresos e IVA, y queda como pagada.",
+    ],
+    tips: [
+      "Para que la factura llegue a la DIAN, la empresa debe tener activa la facturación electrónica (Integraciones → Facturación electrónica) con su rango de numeración FE. El equipo de Contapro te acompaña en esa activación.",
+      "Cada factura toma el siguiente número del rango FE. Antes de que el rango se acabe o venza, pide uno nuevo a la DIAN y cárgalo en el proveedor tecnológico.",
+    ],
+    images: [{ file: "factura-electronica.jpg", caption: "Ejemplo lleno: asesoría contable por $1.000.000 + IVA 19 % = $1.190.000." }],
   },
 
   // ---------------------------------------------------------------- INVENTARIO
@@ -361,6 +404,34 @@ export const SECTIONS: ManualSection[] = [
     ],
   },
 
+  {
+    group: "Contabilidad",
+    title: "Historia traída de Siigo",
+    intro: "Cuando una empresa llega de Siigo, Contapro trae su contabilidad completa, comprobante por comprobante y con su fecha original. No son saldos iniciales: lo vendido, comprado y pagado en años anteriores se puede consultar en Contapro igual que en Siigo.",
+    how: [
+      {
+        title: "Dónde ver, por ejemplo, lo vendido en 2024",
+        steps: [
+          "Total vendido, costos y utilidad del año: Contabilidad → Reportes → Estado de Resultados, del 01/01/2024 al 31/12/2024.",
+          "Cada factura como asiento contable: Libro Diario, filtrado por fechas de 2024.",
+          "Saldo de una cuenta o de un tercero: Libro mayor y Balance General con esas fechas.",
+        ],
+      },
+      {
+        title: "Ver también las facturas una por una en las listas e informes",
+        steps: [
+          "En Siigo, exporta el listado de facturas de venta y el de facturas de compra.",
+          "En Contapro súbelos en Factura electrónica → \"Importar de Siigo\" y en Compras y gastos → \"Importar de Siigo\".",
+          "Las facturas quedan como históricas: aparecen en las listas y en los informes de ventas, pero no se vuelven a enviar a la DIAN ni duplican el asiento, que ya vino con la contabilidad.",
+        ],
+      },
+    ],
+    tips: [
+      "No edites ni anules los comprobantes importados de Siigo. Si algo no cuadra, el contador hace un comprobante de ajuste.",
+      "Los años importados quedan abiertos para que el contador los revise; el cierre anual se hace solo cuando él lo decida.",
+    ],
+  },
+
   // ---------------------------------------------------------------- COMPRAS
   {
     group: "Compras",
@@ -396,6 +467,91 @@ export const SECTIONS: ManualSection[] = [
     tips: [
       "La lectura con foto usa inteligencia artificial: siempre revisa antes de guardar. Una foto derecha, con buena luz y sin sombras se lee mejor; si tienes el PDF del proveedor, úsalo.",
       "Si una compra quedó mal, puedes cancelarla en la lista de Compras: se reversa la entrada de inventario.",
+      "Si tienes el XML o el ZIP de la factura electrónica del proveedor, usa \"Importar factura (XML, ZIP, foto o PDF)\": los datos salen exactos, con su CUFE.",
+      "Servicios sin inventario (honorarios, mantenimiento, arriendo, contratos AIU): marca \"Es un servicio o gasto, no mercancía\" y elige la cuenta de gasto.",
+    ],
+  },
+  {
+    group: "Compras",
+    title: "Documento soporte electrónico",
+    intro: "El documento soporte es la factura que la empresa le hace a un proveedor que no está obligado a facturar (una persona natural, un contratista). En Contapro sale solo: al registrar la compra o el gasto, se genera, se envía a la DIAN y se contabiliza. No hay un paso aparte.",
+    how: [
+      {
+        title: "1. Crear el proveedor una sola vez",
+        steps: [
+          "+ Crear → Proveedor (o Compras y gastos → pestaña Proveedores).",
+          "Obligatorios: nombre completo y cédula o NIT. Recomendados: correo, dirección y municipio.",
+          "Lo importante: DESMARCA \"Obligado a facturar electrónicamente\". Así Contapro sabe que a ese proveedor se le hace documento soporte.",
+          "Si el proveedor no declara renta, desmarca también \"Declarante de renta\": algunas retenciones cambian de tarifa (servicios 6 % en vez de 4 %).",
+        ],
+      },
+      {
+        title: "2. Registrar la compra (+ Crear → Documento soporte, o botón + Nueva Compra / Doc Soporte)",
+        steps: [
+          "Elige el proveedor.",
+          "Número factura (obligatorio): el número de la cuenta de cobro que entregó el proveedor. Si no tiene, inventa una referencia propia, por ejemplo CC-001.",
+          "Subtotal e IVA (normalmente 0). Fecha de la compra: el día en que se compró o se prestó el servicio.",
+          "Si es un servicio, marca \"Es un servicio o gasto, no mercancía\" y elige la cuenta (por ejemplo 5145 Mantenimiento y reparaciones). Si es mercancía, agrega los productos.",
+          "Si aplica, agrega la retención en \"Retenciones al proveedor\".",
+          "Pulsa \"Registrar compra\". En la lista aparece como \"Documento soporte\" con su número DS y su estado ante la DIAN.",
+        ],
+      },
+      {
+        title: "Ejemplo",
+        steps: ["Un técnico que no factura hace un mantenimiento por $500.000 y entrega la cuenta de cobro CC-015 → Número factura \"CC-015\", Subtotal 500.000, servicio en 5145, retención de servicios → Registrar compra → sale el documento soporte con el siguiente número del rango DS."],
+      },
+    ],
+    accounting: ["Gasto o Inventario contra Proveedores (2205) y la retención por pagar (2365). El pago se registra después en Cuentas por pagar."],
+    tips: [
+      "Compra de días atrás: el documento sale con fecha de hoy e indica la fecha real de la compra (acumulado semanal). Con más de 6 días la DIAN lo acepta, pero con una notificación.",
+      "\"No se generó\" en la columna Envío a la DIAN: casi siempre falta el rango de numeración de documento soporte activo en el proveedor tecnológico. Desde la lista puedes ver el PDF y reenviarlo.",
+    ],
+    images: [{ file: "documento-soporte.jpg", caption: "Ejemplo lleno: proveedor que no factura, cuenta de cobro CC-015 por $500.000, gasto 5145 y retención de servicios." }],
+  },
+  {
+    group: "Compras",
+    title: "Facturas recibidas en la DIAN",
+    intro: "Con el Excel de \"Documentos recibidos\" que se descarga del portal de la DIAN, Contapro dice qué facturas de proveedores ya están registradas y cuáles faltan, y las que faltan se causan con un clic.",
+    how: [
+      {
+        title: "Paso a paso",
+        steps: [
+          "El representante legal entra a catalogo-vpfe.dian.gov.co con su token, abre Documentos → Recibidos, elige el rango de fechas y pulsa \"Exportar a Excel\".",
+          "En Contapro: Compras y gastos → Documentos de compras y gastos → botón \"Facturas recibidas DIAN\".",
+          "Pulsa \"Subir Excel de la DIAN\" y elige el archivo, sin modificarlo.",
+          "Contapro cruza cada factura con las compras y gastos ya registrados y muestra: Facturas recibidas, Ya causadas, Posibles (revisar) y Por causar con su valor.",
+          "En \"Por causar\" pulsa \"Causar\": se abre la compra con proveedor, número, fecha, IVA, total y CUFE. Elige la cuenta o los productos y pulsa \"Registrar compra\". Si el proveedor no existe, se crea desde ahí.",
+        ],
+      },
+      {
+        title: "Qué quiere decir cada estado",
+        steps: [
+          "Causada: ya está registrada (mismo CUFE, o mismo NIT y número).",
+          "Posible: hay una compra o gasto del mismo proveedor por el mismo valor en fechas cercanas. Revisa si es la misma.",
+          "Por causar: no está registrada. Pulsa \"Causar\".",
+          "Nota: nota crédito o débito del proveedor; revísala aparte.",
+        ],
+      },
+    ],
+    tips: [
+      "Las facturas emitidas por la propia empresa y los \"Application response\" que vienen en el Excel se ignoran solos.",
+      "Si tienes el XML de la factura, súbelo con \"Importar factura\" para traer también el detalle de los productos.",
+    ],
+    images: [{ file: "facturas-dian.jpg", caption: "Después de subir el Excel: 4 facturas recibidas, 2 ya causadas y 2 por causar." }],
+  },
+  {
+    group: "Compras",
+    title: "Soporte por legalizar",
+    intro: "Una bandeja para los soportes que llegan y todavía no se han registrado: la foto de un recibo, el PDF de una cuenta de cobro, un XML. Se suben primero y se causan después.",
+    how: [
+      {
+        title: "Paso a paso (Compras y gastos → pestaña Soporte por legalizar)",
+        steps: [
+          "Escribe una nota opcional (por ejemplo \"almuerzo con cliente, pagó Julián\") y pulsa \"Importar nuevo documento\". Puedes subir varios archivos a la vez: foto, PDF o XML.",
+          "Cuando se vaya a registrar, pulsa \"Causar compra\" o \"Causar gasto\": el formulario se llena leyendo el soporte. Revisa y guarda.",
+          "\"Descartar\" lo saca de la lista si no corresponde.",
+        ],
+      },
     ],
   },
   {
@@ -511,34 +667,68 @@ export const SECTIONS: ManualSection[] = [
       {
         title: "Crear un empleado",
         steps: [
-          "En \"Nuevo empleado\" escribe cédula, nombres, apellidos, cargo, salario base, fecha de ingreso, tipo de contrato, EPS, fondo de pensión y caja de compensación. Pulsa \"Crear\".",
+          "+ Crear → Empleado (o Nómina → pestaña Empleados). En \"Nuevo empleado\" escribe cédula, nombres, apellidos, cargo, tipo de contrato, salario base, tipo de salario, fecha de ingreso, nivel de riesgo ARL, EPS, fondo de pensión, caja de compensación, correo, celular, banco y número de cuenta. Pulsa \"Crear\".",
+          "El correo sirve para enviarle el desprendible; el banco y la cuenta, para el archivo de pago masivo.",
           "Para que el empleado pueda pedir vacaciones y marcar horario, vincúlalo a su usuario en \"Usuario de cada empleado\".",
           "Si se retira, usa \"Dar de baja\".",
         ],
       },
+      {
+        title: "Importar empleados desde Excel",
+        steps: ["Con \"Importar empleados desde Excel\" se cargan varios de una vez, también los que ya se retiraron (con su fecha de retiro)."],
+      },
     ],
+    images: [{ file: "empleado.jpg", caption: "Formulario Nuevo empleado lleno con una empleada de ejemplo." }],
   },
   {
     group: "Nómina",
     title: "Nómina",
-    intro: "Liquida la nómina por períodos con los parámetros legales de Colombia.",
+    intro: "Liquida la nómina por quincena o por mes con la ley laboral colombiana vigente, y una vez al mes la envía a la DIAN como nómina electrónica. Tiene cuatro pestañas: Nóminas, Empleados, Documentos electrónicos y Más procesos.",
     how: [
       {
-        title: "Liquidar un período",
+        title: "1. Liquidar (pestaña Nóminas)",
         steps: [
-          "Revisa una vez al año los \"Parámetros legales por año\" (salario mínimo, auxilio de transporte, porcentajes de salud, pensión, ARL, prestaciones y parafiscales).",
-          "En \"Nuevo período de nómina\" elige el año, el mes y las fechas, y pulsa \"Crear período\".",
-          "Pulsa \"Calcular\": verás devengado, deducciones, neto a pagar y costo del empleador de cada empleado.",
-          "Revisa y pulsa \"Aprobar\". Cuando pagues, pulsa \"Pagar\".",
-          "\"Desprendible PDF\" genera el comprobante de pago de cada empleado (también se puede enviar por WhatsApp).",
+          "Pulsa \"+ Crear nómina\" (o + Crear → Nómina): elige año, mes y periodo (1ª quincena, 2ª quincena o mes completo).",
+          "Pulsa \"Calcular\": verás devengado, deducciones, neto a pagar y costo del empleador de cada empleado. Agrega horas extra, recargos, incapacidades, vacaciones o bonificaciones si las hubo.",
+          "Revisa y pulsa \"Aprobar\". Al aprobar queda el asiento contable.",
         ],
       },
       {
-        title: "Libranzas y embargos",
-        steps: ["En \"Deducciones recurrentes\" registra la libranza o el embargo del empleado con la cuota por período; se descuenta sola en cada nómina."],
+        title: "2. Pagar",
+        steps: [
+          "\"Archivo para el banco\": Excel con documento, banco, cuenta y neto de cada empleado, para el pago masivo en el portal del banco.",
+          "\"Pagar\": registra la salida del dinero.",
+          "\"Enviar desprendibles por correo\" (o \"Desprendible PDF\" en Ver detalle): el comprobante de pago de cada empleado.",
+        ],
+      },
+      {
+        title: "3. Enviar la nómina electrónica a la DIAN (pestaña Documentos electrónicos)",
+        steps: [
+          "La nómina electrónica es mensual: si pagas por quincenas, aprueba primero las dos quincenas del mes.",
+          "Elige el \"Periodo de nómina\" (el mes) y pulsa \"Generar y enviar a la DIAN\". El número entre paréntesis dice cuántos empleados faltan.",
+          "Revisa el Estado (DIAN) de cada empleado: Aceptado DIAN, Pendiente o Rechazado (el motivo queda en Auditoría). Los rechazados se corrigen y se vuelven a enviar con el mismo botón.",
+          "También se puede enviar una sola nómina con \"Emitir nómina electrónica\" en la lista de Nóminas.",
+        ],
+      },
+      {
+        title: "Más procesos",
+        steps: [
+          "Nómina ya pagada (meses atrasados): para enviar a la DIAN nóminas de meses anteriores que se pagaron por fuera de Contapro; se cargan con los valores pagados y se envían igual.",
+          "Prestaciones sociales: prima, cesantías, intereses de cesantías y liquidación de un empleado que se retira (renuncia, despido con o sin justa causa, fin del plazo, mutuo acuerdo).",
+          "Bonificaciones no salariales, parámetros legales por año (salario mínimo, auxilio de transporte, porcentajes) y la exoneración de aportes del art. 114-1.",
+          "Deducciones recurrentes (libranzas y embargos): se registra la cuota por periodo y se descuenta sola en cada nómina.",
+        ],
       },
     ],
-    accounting: ["Al aprobar el período se genera el comprobante \"Nómina mes/año\" con salarios, seguridad social, prestaciones y aportes."],
+    accounting: ["Al aprobar se genera el comprobante \"Nómina mes/año\" con salarios, seguridad social, prestaciones y aportes."],
+    tips: [
+      "La reforma laboral se aplica sola según la fecha: jornada nocturna desde las 7 p. m., recargo dominical y festivo creciente y jornada de 42 horas desde el 15/07/2026.",
+      "Para enviar la nómina electrónica la empresa debe tener habilitada la nómina electrónica con su proveedor tecnológico.",
+    ],
+    images: [
+      { file: "nominas.jpg", caption: "Pestaña Nóminas: \"+ Crear nómina\" y, en cada nómina aprobada, Pagar, Archivo para el banco, desprendibles y Emitir nómina electrónica." },
+      { file: "nomina-dian.jpg", caption: "Pestaña Documentos electrónicos: periodo del mes y botón \"Generar y enviar a la DIAN\"." },
+    ],
   },
   {
     group: "Nómina",
