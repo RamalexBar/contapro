@@ -20,4 +20,11 @@ export interface DashboardMetrics {
   topProducts: Array<{ productId: string; name: string; quantitySold: number; total: number }>;
   pendingInvoices: number;
   newCustomersMonth: number;
+  /** Pestana «Indicadores» (como el Inicio de Siigo): ultimos 6 meses, valores antes de IVA. */
+  indicators: {
+    /** Mes "2026-07" .. mes actual, en hora de Colombia. */
+    months: Array<{ month: string; sales: number; purchases: number; expenses: number }>;
+    /** Los 5 mas vendidos del semestre por valor (facturas electronicas + POS), agrupados por nombre. */
+    topProducts: Array<{ name: string; total: number }>;
+  };
 }
