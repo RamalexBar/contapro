@@ -2,6 +2,7 @@ import { PaymentHistoryCard } from "../../../components/ui/PaymentHistoryCard";
 import { RadianEventsSection } from "../components/RadianEventsSection";
 import { PendingSupportsSection } from "../components/PendingSupportsSection";
 import { SiigoPurchasesImport } from "../components/SiigoPurchasesImport";
+import { DianReceivedSection } from "../components/DianReceivedSection";
 import { usePendingSupportFromUrl } from "../hooks/usePendingSupportFromUrl";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
@@ -23,7 +24,7 @@ import { Spinner } from "../../../components/ui/Spinner";
 import { ModuleTabs } from "../../../components/ui/ModuleTabs";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
-import { Download, Plus, ScanLine, Upload } from "lucide-react";
+import { Download, FileSearch, Plus, ScanLine, Upload } from "lucide-react";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { ThirdPartyStatementDrawer } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
@@ -45,6 +46,7 @@ import {
   listSupplierPayments,
   registerSupplierPayment,
   type ExtractPurchaseInvoiceResult,
+  type DianReceivedRow,
   type PurchaseRecord,
   type AccountPayableRecord,
   type PurchaseWithholdingInput,
@@ -446,6 +448,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   // Desde el menu "Registrar compra" el formulario arranca abierto; desde la pestana, la lista primero.
   const [showForm, setShowForm] = useState(openForm);
   const [showSiigoImport, setShowSiigoImport] = useState(false);
+  const [showDianReceived, setShowDianReceived] = useState(false);
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | "REGISTERED" | "CANCELLED">("all");
@@ -529,6 +532,50 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       setLines(linesFromExtraction(result));
     },
   });
+
+  // "Causar" desde Facturas recibidas DIAN: el listado de la DIAN trae proveedor, numero, fecha, IVA, total y
+  // CUFE (no el detalle). Se arma el mismo resultado que deja el lector del XML para reusar su flujo
+  // (crear el proveedor si no existe, guardar el CUFE para RADIAN).
+  function causeFromDianList(row: DianReceivedRow) {
+    setRegisteredMessage("");
+    setTaxPercentHelper("");
+    setLines([]);
+    setExtractResult({
+      extracted: {
+        supplierName: row.issuerName,
+        supplierNit: row.issuerNit,
+        invoiceNumber: row.number,
+        issueDate: row.issueDate,
+        subtotal: row.subtotal,
+        taxTotal: row.iva,
+        total: row.total,
+        currency: "COP",
+        items: [],
+        warnings: [],
+        // Un CUFE que no tiene la forma de la DIAN no se guarda (el servidor lo rechazaria y bloquearia la compra).
+        cufe: /^[0-9a-f]{40,200}$/i.test(row.cufe) ? row.cufe : null,
+        source: "DIAN_LIST",
+      },
+      matchedSupplier: row.supplier ? { id: row.supplier.id, name: row.supplier.name, nit: row.issuerNit } : null,
+      suggestedDueDate: null,
+      lines: [],
+      supplierDetails: null,
+      alreadyRegistered: false,
+    });
+    setForm((prev) => ({
+      ...prev,
+      supplierId: row.supplier?.id ?? "",
+      invoiceNumber: row.number,
+      subtotal: String(row.subtotal),
+      taxTotal: String(row.iva),
+      purchaseDate: row.issueDate && row.issueDate <= todayStr() ? row.issueDate : todayStr(),
+      dueDate: row.issueDate && row.issueDate > todayStr() ? row.issueDate : todayStr(),
+      currency: "COP",
+    }));
+    setShowForm(true);
+    // El formulario queda debajo del listado de la DIAN: se lleva la vista hasta el.
+    setTimeout(() => document.getElementById("purchase-extract-notes")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
 
   // "Causar compra" desde Soporte por legalizar: el soporte pasa por el mismo lector.
   const pendingSupport = usePendingSupportFromUrl((file) => {
@@ -755,6 +802,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
     <div className="space-y-6">
       {pendingSupport.banner}
       {showSiigoImport && <SiigoPurchasesImport onClose={() => setShowSiigoImport(false)} />}
+      {showDianReceived && <DianReceivedSection onClose={() => setShowDianReceived(false)} onCausar={causeFromDianList} />}
       <PageHeader
         title="Compras y Documento Soporte"
         subtitle={`${allPurchases.length} documentos · ${pendingSupportCount} documentos soporte pendientes de envío a la DIAN`}
@@ -772,6 +820,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             >
               <ScanLine size={16} aria-hidden="true" />
               Importar factura (XML, ZIP, foto o PDF)
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setShowDianReceived((v) => !v)}
+              title="Suba el Excel de «Documentos recibidos» del portal de la DIAN: Contapro le dice qué facturas de proveedores faltan por causar"
+            >
+              <FileSearch size={16} aria-hidden="true" />
+              Facturas recibidas DIAN
             </Button>
             <Button variant="secondary" onClick={() => setShowSiigoImport((v) => !v)}>
               <Upload size={16} aria-hidden="true" />
@@ -804,11 +860,17 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
           </Alert>
         )}
         {extractResult && (
-          <div className="mt-3 space-y-2">
+          <div id="purchase-extract-notes" className="mt-3 scroll-mt-4 space-y-2">
             {extractResult.extracted.source === "XML" && (
               <Alert tone="info">
                 Leída del XML de la factura electrónica: datos exactos del documento DIAN
                 {extractResult.extracted.cufe ? ` (CUFE ${extractResult.extracted.cufe.slice(0, 12)}…)` : ""}.
+              </Alert>
+            )}
+            {extractResult.extracted.source === "DIAN_LIST" && (
+              <Alert tone="info">
+                Datos tomados del listado de la DIAN (CUFE {extractResult.extracted.cufe?.slice(0, 12)}…): proveedor, número, fecha, IVA y total. El
+                subtotal es el total menos el IVA. Elija la cuenta de gasto o los productos y registre.
               </Alert>
             )}
             {extractResult.extracted.warnings.map((w, i) => (
@@ -818,7 +880,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             ))}
             {extractResult.matchedSupplier ? (
               <Alert tone="success">Proveedor identificado: {extractResult.matchedSupplier.name}. Revisa el resto de los datos abajo.</Alert>
-            ) : extractResult.extracted.source === "XML" && extractResult.extracted.supplierName && extractResult.extracted.supplierNit ? (
+            ) : extractResult.extracted.source !== "AI" && extractResult.extracted.supplierName && extractResult.extracted.supplierNit ? (
               <Alert tone="warning">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>

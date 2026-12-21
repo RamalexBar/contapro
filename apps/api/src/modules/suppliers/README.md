@@ -383,3 +383,18 @@ POSTED con `sourceType: "SiigoImport"` y número FC-/DS-/RP- (ya cargados por Co
 
 Los RC de Siigo de TecniNacional son anticipos de clientes (2805), no abonos a facturas: no hay documento de anticipo
 en Contapro, siguen en la contabilidad y en el estado de cuenta del cliente. La lista de compras ahora trae hasta 2000.
+
+## Causación desde la DIAN (facturas recibidas) — 2026-12-21
+
+`POST /purchases/dian-received/review` (`suppliers.manage`), `ReviewDianReceivedUseCase`. El navegador lee el Excel
+de «Documentos recibidos» del portal de la DIAN y manda la hoja (filas x celdas); el servidor busca las columnas por
+nombre (CUFE/CUDE, Folio, Prefijo, Fecha Emisión, NIT Emisor, Nombre Emisor, NIT Receptor, IVA, Total, Tipo de
+documento, Grupo), omite lo emitido por la empresa, lo dirigido a otro NIT y los tipos que no son facturas o notas, y
+cruza con compras y gastos: CUFE → proveedor + número (con o sin prefijo) → «Posible» por proveedor/beneficiario,
+total (±1) y fecha (±45 días). Cada compra o gasto se usa una sola vez. Sin estado guardado: se vuelve a subir el
+Excel cuando se quiera revisar. En la web, «Causar» arma el mismo resultado que el lector del XML (fuente
+`DIAN_LIST`) y reusa su flujo: crear el proveedor si no existe y guardar el CUFE (si tiene la forma de la DIAN).
+Subtotal = Total − IVA (INC y otros impuestos al costo). Las notas crédito/débito solo se listan.
+
+Pendiente: probar con una exportación real de la DIAN (los nombres de columna se tomaron de la exportación conocida y
+se buscan con tolerancia); buzón de correo de recepción como segunda etapa si se decide.

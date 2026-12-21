@@ -989,3 +989,11 @@ cuando se implemente, mismo criterio que la lista de arriba:
     Siigo (229999) y un abono posterior la debita a ella. Los RC de Siigo son anticipos de clientes (2805), no
     abonos a facturas: siguen solo en la contabilidad. Probado con la contabilidad 2025-2026 de TecniNacional en una
     empresa local de prueba: 386 compras, 386 pagos amarrados, CxP abierta = saldo 229999 al peso.
+73. ~~Causación desde la DIAN (facturas recibidas)~~ — 2026-12-21. Compras → "Facturas recibidas DIAN": se sube el
+    Excel de «Documentos recibidos» que el representante legal exporta del portal de la DIAN
+    (catalogo-vpfe.dian.gov.co) y Contapro lo cruza con lo ya causado: Causada (mismo CUFE, o mismo proveedor y
+    número), Posible (mismo proveedor o beneficiario del gasto, mismo total y fecha cercana) o Por causar.
+    «Causar» prellena la compra (proveedor —o lo crea con el NIT y nombre—, número, fecha, IVA, total y CUFE para
+    RADIAN). No es descarga automática: Factus no ofrece listar ni bajar el XML de lo recibido (su API de
+    recepción solo carga una factura por CUFE). Columnas buscadas por nombre; probado en local con un Excel armado
+    con ese formato, **no con una exportación real de la DIAN todavía**.

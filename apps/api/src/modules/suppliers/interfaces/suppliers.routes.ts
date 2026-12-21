@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { tenantContextMiddleware } from "../../../shared/middlewares/tenant-context.middleware";
 import { requirePermission } from "../../../shared/middlewares/require-permission.middleware";
-import { suppliersController, siigoPurchasesController } from "../suppliers.container";
+import { suppliersController, siigoPurchasesController, dianReceivedController } from "../suppliers.container";
 
 export const suppliersRouter = Router();
 suppliersRouter.use(tenantContextMiddleware);
@@ -12,6 +12,7 @@ suppliersRouter.patch("/suppliers/:id", requirePermission("suppliers.manage"), s
 
 suppliersRouter.post("/purchases", requirePermission("suppliers.manage"), suppliersController.createPurchase);
 suppliersRouter.post("/purchases/import-siigo", requirePermission("suppliers.manage"), siigoPurchasesController.import);
+suppliersRouter.post("/purchases/dian-received/review", requirePermission("suppliers.manage"), dianReceivedController.review);
 suppliersRouter.post("/purchases/extract", requirePermission("suppliers.manage"), suppliersController.extractPurchaseInvoice);
 suppliersRouter.get("/purchases", requirePermission("suppliers.read"), suppliersController.listPurchases);
 suppliersRouter.post("/purchases/:id/cancel", requirePermission("suppliers.manage"), suppliersController.cancelPurchase);

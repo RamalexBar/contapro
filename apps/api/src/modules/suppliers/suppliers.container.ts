@@ -1,3 +1,6 @@
+import { DianReceivedController } from "./interfaces/dian-received.controller";
+import { ReviewDianReceivedUseCase } from "./application/use-cases/review-dian-received.use-case";
+import { PrismaDianReceivedStore } from "./infrastructure/prisma-dian-received.store";
 import { SiigoPurchasesController } from "./interfaces/siigo-purchases.controller";
 import { ImportSiigoPurchasesUseCase } from "./application/use-cases/import-siigo-purchases.use-case";
 import { PrismaSiigoPurchaseImportStore } from "./infrastructure/prisma-siigo-purchase-import.store";
@@ -114,3 +117,5 @@ export const suppliersController = new SuppliersController(
 export const siigoPurchasesController = new SiigoPurchasesController(
   new ImportSiigoPurchasesUseCase(new PrismaSiigoPurchaseImportStore(), siigoThirdPartyDirectory, auditService)
 );
+
+export const dianReceivedController = new DianReceivedController(new ReviewDianReceivedUseCase(new PrismaDianReceivedStore()));

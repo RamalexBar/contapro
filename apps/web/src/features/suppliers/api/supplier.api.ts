@@ -143,7 +143,7 @@ export interface ExtractedPurchaseInvoice {
   cufe?: string | null;
   dueDate?: string | null;
   /** "XML" = leida del XML/ZIP DIAN (exacta); "AI" = foto/PDF leida con IA. */
-  source?: "XML" | "AI";
+  source?: "XML" | "AI" | "DIAN_LIST";
 }
 
 export interface ExtractedSupplierDetails {
@@ -266,4 +266,37 @@ export interface ImportSiigoPurchasesResult {
 /** Compras (FC/DS) y pagos (RP) historicos de Siigo, desde los comprobantes ya importados a la contabilidad. */
 export function importSiigoPurchases(dryRun: boolean): Promise<ImportSiigoPurchasesResult> {
   return apiFetch("/purchases/import-siigo", { method: "POST", body: { dryRun } });
+}
+
+/** Causacion desde el listado "Documentos recibidos" del portal de la DIAN (ver ReviewDianReceivedUseCase). */
+export type DianReceivedStatus = "CAUSADA" | "POSIBLE" | "PENDIENTE" | "NOTA";
+
+export interface DianReceivedRow {
+  row: number;
+  kind: "INVOICE" | "CREDIT_NOTE" | "DEBIT_NOTE";
+  typeLabel: string;
+  cufe: string;
+  prefix: string;
+  folio: string;
+  number: string;
+  issueDate: string | null;
+  issuerNit: string;
+  issuerName: string;
+  iva: number;
+  total: number;
+  subtotal: number;
+  status: DianReceivedStatus;
+  matchedLabel: string | null;
+  matchedPurchaseId: string | null;
+  supplier: { id: string; name: string } | null;
+}
+
+export interface DianReceivedReview {
+  rows: DianReceivedRow[];
+  summary: { invoices: number; caused: number; possible: number; pending: number; pendingTotal: number; notes: number };
+  warnings: string[];
+}
+
+export function reviewDianReceived(rows: unknown[][]): Promise<DianReceivedReview> {
+  return apiFetch("/purchases/dian-received/review", { method: "POST", body: { rows } });
 }
