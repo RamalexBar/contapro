@@ -97,6 +97,12 @@ export function CustomerListPage() {
     },
   });
 
+  const customerBlockReason = !form.documentNumber.trim()
+    ? "Escriba el número de identificación."
+    : !form.name.trim()
+      ? "Escriba el nombre."
+      : null;
+
   const priceListMutation = useMutation({
     mutationFn: ({ id, priceListId }: { id: string; priceListId: string | null }) =>
       updateCustomerPriceList(id, priceListId),
@@ -165,114 +171,155 @@ export function CustomerListPage() {
       />
 
       {canManage && showForm && (
-        <Card title="Nuevo cliente" className="mb-6" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
-          <form
-            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              createMutation.mutate();
-            }}
-          >
-            <Select value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })}>
-              <option value="CC">Cédula de ciudadanía</option>
-              <option value="NIT">NIT</option>
-              <option value="CE">Cédula de extranjería</option>
-              <option value="PASSPORT">Pasaporte</option>
-            </Select>
-            <div>
-              <Input
-                placeholder={form.documentType === "NIT" ? "NIT (sin dígito de verificación)" : "Número de documento"}
-                value={form.documentNumber}
-                onChange={(e) => setForm({ ...form, documentNumber: e.target.value })}
-                required
-              />
-              <NitCheckDigitHint value={form.documentNumber} documentType={form.documentType} />
+        // Presentacion como el «Crear un tercero» de Siigo: titulo, campos con nombre y * en los
+        // obligatorios, bloques de datos basicos / facturacion electronica, y Cancelar/Guardar a la vista.
+        <form
+          className="mb-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            createMutation.mutate();
+          }}
+        >
+          <Card>
+            <div className="mb-5 border-b border-slate-200 pb-4">
+              <h2 className="text-2xl font-light text-brand-600">Nuevo cliente</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Los campos marcados con <span className="text-danger-600">*</span> son obligatorios.
+              </p>
             </div>
-            <Input
-              placeholder="Nombre"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-            />
-            <Input placeholder="Correo principal (le llega la factura)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <div className="col-span-2">
-              <Input
-                placeholder="Otros correos que reciben copia (pagaduría, contador...), separados por comas"
-                value={form.additionalEmails}
-                onChange={(e) => setForm({ ...form, additionalEmails: e.target.value })}
-              />
-            </div>
-            <Input placeholder="Telefono" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <Input
-              placeholder="Direccion"
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-            />
-            <Input
-              placeholder="Cupo de credito"
-              type="number"
-              value={form.creditLimit}
-              onChange={(e) => setForm({ ...form, creditLimit: e.target.value })}
-            />
-            <div className="col-span-2">
-              <MunicipalitySelect
-                label=""
-                value={form.municipalityCode}
-                onChange={(m) => setForm({ ...form, municipalityCode: m?.code ?? "" })}
-                hint={form.documentType === "NIT" ? "Obligatorio para facturarle electrónicamente a una empresa (NIT)." : undefined}
-              />
-            </div>
-            <Select value={form.priceListId} onChange={(e) => setForm({ ...form, priceListId: e.target.value })}>
-              <option value="">Sin lista de precios (precio base)</option>
-              {activePriceLists.map((pl) => (
-                <option key={pl.id} value={pl.id}>
-                  {pl.name}
-                </option>
-              ))}
-            </Select>
-            <div className="col-span-2 rounded-lg border border-slate-200 p-3 sm:col-span-4">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Datos tributarios para la factura electrónica (según el RUT del cliente)</p>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300"
-                  checked={form.ivaResponsible}
-                  onChange={(e) => setForm({ ...form, ivaResponsible: e.target.checked })}
-                />
-                Responsable de IVA
-              </label>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                {RESPONSIBILITIES.map((r) => (
-                  <label key={r.code} className="flex items-center gap-2 text-sm text-slate-700">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-slate-300"
-                      checked={form.responsibilities.includes(r.code)}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          responsibilities: e.target.checked
-                            ? [...form.responsibilities, r.code]
-                            : form.responsibilities.filter((c) => c !== r.code),
-                        })
-                      }
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Datos básicos</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Select label="Tipo de identificación *" value={form.documentType} onChange={(e) => setForm({ ...form, documentType: e.target.value })}>
+                    <option value="CC">Cédula de ciudadanía</option>
+                    <option value="NIT">NIT</option>
+                    <option value="CE">Cédula de extranjería</option>
+                    <option value="PASSPORT">Pasaporte</option>
+                  </Select>
+                  <div>
+                    <Input
+                      label={form.documentType === "NIT" ? "NIT (sin dígito de verificación) *" : "Número de identificación *"}
+                      inputMode={form.documentType === "PASSPORT" ? undefined : "numeric"}
+                      value={form.documentNumber}
+                      onChange={(e) => setForm({ ...form, documentNumber: e.target.value })}
+                      required
                     />
-                    {r.label} ({r.code})
-                  </label>
-                ))}
-              </div>
-              <p className="mt-1 text-xs text-slate-500">Si no aplica ninguna, se informa "No responsable" (R-99-PN).</p>
+                    <NitCheckDigitHint value={form.documentNumber} documentType={form.documentType} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label={form.documentType === "NIT" ? "Razón social *" : "Nombres y apellidos *"}
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <MunicipalitySelect
+                      value={form.municipalityCode}
+                      onChange={(m) => setForm({ ...form, municipalityCode: m?.code ?? "" })}
+                      hint={form.documentType === "NIT" ? "Obligatorio para facturarle electrónicamente a una empresa (NIT)." : undefined}
+                    />
+                  </div>
+                  <Input label="Dirección" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                  <Input label="Teléfono o celular" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Datos para facturación electrónica</h3>
+                <div className="space-y-3">
+                  <Input
+                    label="Correo electrónico (le llega la factura)"
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  />
+                  <Input
+                    label="Otros correos que reciben copia"
+                    placeholder="pagaduría, contador..., separados por comas"
+                    value={form.additionalEmails}
+                    onChange={(e) => setForm({ ...form, additionalEmails: e.target.value })}
+                  />
+                  <div>
+                    <p className="mb-1 text-sm font-medium text-slate-700">Responsabilidad fiscal</p>
+                    <p className="mb-2 text-xs text-slate-500">Verifique en el RUT del cliente (casilla 53). Si no aplica ninguna, se informa R-99-PN «No responsable».</p>
+                    <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                      <label className="flex items-center gap-3 px-3 py-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-slate-300"
+                          checked={form.ivaResponsible}
+                          onChange={(e) => setForm({ ...form, ivaResponsible: e.target.checked })}
+                        />
+                        <span className="w-14 font-semibold text-slate-600">IVA</span>
+                        Responsable de IVA
+                      </label>
+                      {RESPONSIBILITIES.map((r) => (
+                        <label key={r.code} className="flex items-center gap-3 px-3 py-2 text-sm text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded border-slate-300"
+                            checked={form.responsibilities.includes(r.code)}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                responsibilities: e.target.checked
+                                  ? [...form.responsibilities, r.code]
+                                  : form.responsibilities.filter((c) => c !== r.code),
+                              })
+                            }
+                          />
+                          <span className="w-14 font-semibold text-slate-600">{r.code}</span>
+                          {r.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-200 p-4 lg:col-span-2">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Condiciones comerciales</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <Input
+                    label="Cupo de crédito"
+                    type="number"
+                    min={0}
+                    placeholder="Sin cupo"
+                    value={form.creditLimit}
+                    onChange={(e) => setForm({ ...form, creditLimit: e.target.value })}
+                  />
+                  <Select label="Lista de precios" value={form.priceListId} onChange={(e) => setForm({ ...form, priceListId: e.target.value })}>
+                    <option value="">Precio base</option>
+                    {activePriceLists.map((pl) => (
+                      <option key={pl.id} value={pl.id}>
+                        {pl.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </section>
             </div>
-            <Button type="submit" loading={createMutation.isPending}>
-              Crear
-            </Button>
-          </form>
-          {createMutation.isError && (
-            <Alert tone="danger" className="mt-2">
-              {(createMutation.error as Error).message}
-            </Alert>
-          )}
-        </Card>
+            {createMutation.isError && (
+              <Alert tone="danger" className="mt-4">
+                {(createMutation.error as Error).message}
+              </Alert>
+            )}
+          </Card>
+          <div className="sticky bottom-0 z-10 -mx-4 mt-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+            <div className="flex items-center justify-end gap-3 pr-16">
+              {customerBlockReason && <span className="text-xs text-warning-600">{customerBlockReason}</span>}
+              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={createMutation.isPending} disabled={customerBlockReason !== null}>
+                Guardar cliente
+              </Button>
+            </div>
+          </div>
+        </form>
       )}
 
       <Card noPadding>
