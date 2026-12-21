@@ -709,3 +709,11 @@ pedir cualquier año (ej. 2024), el saldo anterior de cada cuenta cuadra débito
 o reste a mano, y sin hacer comprobantes ni tocar la historia importada de Siigo. Con el cierre anual hecho, la fila
 desaparece sola. Pedido de la contadora de TecniNacional. Verificado contra la copia local de la contabilidad de
 Siigo: saldo anterior 2026 cuadrado, fila 37 = utilidad 2025 (296.232.444).
+
+## Tercero por linea en el comprobante manual (2026-12-21)
+
+`journalEntryLineSchema` acepta `thirdPartyType` ("Customer" | "Supplier" | "Employee") + `thirdPartyId` opcionales
+(los dos o ninguno), como la columna «Tercero» del comprobante contable de Siigo. Se guardan en las columnas que ya
+usaban los comprobantes importados de Siigo, asi que salen en el Balance de prueba por tercero sin cambios en los
+informes. La pantalla (Contabilidad → Comprobantes) muestra ademas #, totales debito/credito y la diferencia, y los
+tipos de comprobante en palabras.

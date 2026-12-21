@@ -3,7 +3,12 @@ import { useSearchParams } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listAllBranches } from "../../inventory/api/branch.api";
-import { formatCOP } from "@erp/shared-utils";
+import { formatCOP, round2 } from "@erp/shared-utils";
+import { Plus, Trash2 } from "lucide-react";
+import { PartyCombobox } from "../../../components/ui/PartyCombobox";
+import { listCustomers } from "../../customers/api/customer.api";
+import { listSuppliers } from "../../suppliers/api/supplier.api";
+import { listEmployees } from "../../employees/api/employee.api";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -766,6 +771,27 @@ function CostCentersSection({ canManage }: { canManage: boolean }) {
   );
 }
 
+const EMPTY_ENTRY_LINE = { accountId: "", thirdParty: "", debit: "", credit: "", description: "" };
+
+/** Tipo de comprobante en palabras (antes se veia el codigo interno, ej. RECEIVABLE_COLLECTION). */
+const ENTRY_TYPE_LABEL: Record<string, string> = {
+  MANUAL: "Manual",
+  SALE: "Venta",
+  RETURN: "Devolución",
+  PURCHASE: "Compra",
+  SUPPLIER_PAYMENT: "Pago a proveedor",
+  RECEIVABLE_COLLECTION: "Recaudo de cartera",
+  RECEIVABLE_ADJUSTMENT: "Ajuste de cartera",
+  PAYROLL: "Nómina",
+  SETTLEMENT: "Prestaciones / liquidación",
+  SHIFT_CLOSE: "Cierre de caja",
+  CASH_ADJUSTMENT: "Ajuste de caja",
+  INVENTORY: "Inventario",
+  CLOSING: "Cierre anual",
+  SIIGO: "Importado de Siigo",
+  EXPENSE: "Gasto",
+};
+
 function EntriesSection({ canManage }: { canManage: boolean }) {
   const queryClient = useQueryClient();
   const { data: entries, isLoading } = useQuery({ queryKey: ["accounting", "entries"], queryFn: () => listEntries() });
@@ -775,10 +801,33 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
   const [date, setDate] = useState(todayStr());
   const [description, setDescription] = useState("");
   const [costCenterId, setCostCenterId] = useState("");
-  const [lines, setLines] = useState([
-    { accountId: "", debit: "", credit: "", description: "" },
-    { accountId: "", debit: "", credit: "", description: "" },
-  ]);
+  const [lines, setLines] = useState([{ ...EMPTY_ENTRY_LINE }, { ...EMPTY_ENTRY_LINE }]);
+  // Terceros para la columna «Tercero» (como Siigo): clientes, proveedores y empleados. Valor "Tipo:id".
+  const { data: customerList } = useQuery({ queryKey: ["customers"], queryFn: () => listCustomers(), enabled: canManage });
+  const { data: supplierList } = useQuery({ queryKey: ["suppliers"], queryFn: () => listSuppliers(), enabled: canManage });
+  const { data: employeeList } = useQuery({ queryKey: ["employees"], queryFn: () => listEmployees(), enabled: canManage, retry: false });
+  const thirdParties = useMemo(
+    () => [
+      ...(customerList?.data ?? []).map((c) => ({ id: `Customer:${c.id}`, name: c.name, document: `Cliente ${c.documentNumber}` })),
+      ...(supplierList?.data ?? []).map((s) => ({ id: `Supplier:${s.id}`, name: s.name, document: `Proveedor ${s.nit}` })),
+      ...(employeeList?.data ?? []).map((e) => ({ id: `Employee:${e.id}`, name: `${e.firstName} ${e.lastName}`, document: `Empleado ${e.documentNumber}` })),
+    ],
+    [customerList, supplierList, employeeList]
+  );
+  const totalDebit = round2(lines.reduce((sum, l) => sum + (Number(l.debit) || 0), 0));
+  const totalCredit = round2(lines.reduce((sum, l) => sum + (Number(l.credit) || 0), 0));
+  const difference = round2(totalDebit - totalCredit);
+  const entryBlockReason = !description.trim()
+    ? "Escriba la descripción."
+    : lines.filter((l) => l.accountId).length < 2
+      ? "Elija al menos dos cuentas."
+      : lines.some((l) => Number(l.debit) > 0 && Number(l.credit) > 0)
+        ? "Cada línea va al débito o al crédito, no a los dos."
+        : totalDebit === 0
+          ? "Escriba los valores."
+          : difference !== 0
+            ? `No cuadra: diferencia de ${formatCOP(difference)}.`
+            : null;
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -793,16 +842,16 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
             debit: Number(l.debit) || 0,
             credit: Number(l.credit) || 0,
             description: l.description || undefined,
+            ...(l.thirdParty
+              ? { thirdPartyType: l.thirdParty.split(":")[0] as "Customer" | "Supplier" | "Employee", thirdPartyId: l.thirdParty.split(":")[1] }
+              : {}),
           })),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["accounting", "entries"] });
       setDescription("");
       setCostCenterId("");
-      setLines([
-        { accountId: "", debit: "", credit: "", description: "" },
-        { accountId: "", debit: "", credit: "", description: "" },
-      ]);
+      setLines([{ ...EMPTY_ENTRY_LINE }, { ...EMPTY_ENTRY_LINE }]);
     },
   });
 
@@ -832,17 +881,22 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-6">
       {canManage && (
-        <Card title="Nuevo comprobante manual">
+        <Card>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               createMutation.mutate();
             }}
           >
-            <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-              <Input placeholder="Descripcion" value={description} onChange={(e) => setDescription(e.target.value)} required />
-              <Select value={costCenterId} onChange={(e) => setCostCenterId(e.target.value)}>
+            {/* Encabezado tipo documento, como el «Nuevo comprobante contable» de Siigo. */}
+            <div className="mb-5 border-b border-slate-200 pb-4">
+              <h2 className="text-2xl font-light text-brand-600">Nuevo comprobante contable</h2>
+              <p className="mt-1 text-xs text-slate-500">Asiento manual (ajustes, causaciones, reclasificaciones). Queda en borrador hasta confirmarlo.</p>
+            </div>
+            <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-[180px_1fr_240px]">
+              <Input type="date" label="Fecha de elaboración" value={date} onChange={(e) => setDate(e.target.value)} required />
+              <Input label="Descripción" placeholder="ej. Ajuste por diferencia en cambio" value={description} onChange={(e) => setDescription(e.target.value)} required />
+              <Select label="Centro de costo" value={costCenterId} onChange={(e) => setCostCenterId(e.target.value)}>
                 <option value="">Sin centro de costo</option>
                 {costCenters?.data
                   .filter((c) => c.isActive)
@@ -853,47 +907,91 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
                   ))}
               </Select>
             </div>
-            <Table className="mb-3">
-              <TableHead>
-                <tr>
-                  <Th>Cuenta</Th>
-                  <Th>Debito</Th>
-                  <Th>Credito</Th>
-                  <Th>Descripcion</Th>
-                </tr>
-              </TableHead>
-              <TableBody>
-                {lines.map((line, i) => (
-                  <TableRow key={i} className="hover:bg-transparent">
-                    <Td className="pr-2">
-                      <AccountCombobox
-                        accounts={accounts?.data ?? []}
-                        value={line.accountId}
-                        onChange={(id) => updateLine(i, "accountId", id)}
-                      />
-                    </Td>
-                    <Td className="pr-2">
-                      <Input type="number" className="w-28" value={line.debit} onChange={(e) => updateLine(i, "debit", e.target.value)} />
-                    </Td>
-                    <Td className="pr-2">
-                      <Input type="number" className="w-28" value={line.credit} onChange={(e) => updateLine(i, "credit", e.target.value)} />
-                    </Td>
-                    <Td>
-                      <Input value={line.description} onChange={(e) => updateLine(i, "description", e.target.value)} />
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <div className="flex items-center gap-2">
-              <Button
+            <div className="overflow-x-auto rounded-md border border-slate-200">
+              <table className="w-full min-w-[960px] text-sm">
+                <thead className="bg-slate-100 text-left text-xs font-semibold text-slate-600">
+                  <tr>
+                    <th className="w-10 px-2 py-2 text-center">#</th>
+                    <th className="w-[260px] px-2 py-2">Cuenta contable</th>
+                    <th className="w-[230px] px-2 py-2">Tercero</th>
+                    <th className="px-2 py-2">Descripción</th>
+                    <th className="w-32 px-2 py-2 text-right">Débito</th>
+                    <th className="w-32 px-2 py-2 text-right">Crédito</th>
+                    <th className="w-10 px-2 py-2" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {lines.map((line, i) => (
+                    <tr key={i}>
+                      <td className="px-2 py-2 text-center text-xs text-slate-400">{i + 1}</td>
+                      <td className="px-2 py-2">
+                        <AccountCombobox accounts={accounts?.data ?? []} value={line.accountId} onChange={(id) => updateLine(i, "accountId", id)} />
+                      </td>
+                      <td className="px-2 py-2">
+                        <PartyCombobox
+                          ariaLabel={`Tercero línea ${i + 1}`}
+                          parties={thirdParties}
+                          value={line.thirdParty}
+                          onChange={(v) => updateLine(i, "thirdParty", v)}
+                          special={[{ value: "", label: "Sin tercero" }]}
+                          emptyLabel="Sin tercero"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <Input aria-label={`Descripción línea ${i + 1}`} value={line.description} onChange={(e) => updateLine(i, "description", e.target.value)} />
+                      </td>
+                      <td className="px-2 py-2">
+                        <Input aria-label={`Débito línea ${i + 1}`} type="number" min={0} step="any" className="text-right" value={line.debit} onChange={(e) => updateLine(i, "debit", e.target.value)} />
+                      </td>
+                      <td className="px-2 py-2">
+                        <Input aria-label={`Crédito línea ${i + 1}`} type="number" min={0} step="any" className="text-right" value={line.credit} onChange={(e) => updateLine(i, "credit", e.target.value)} />
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        <button
+                          type="button"
+                          title="Quitar línea"
+                          aria-label={`Quitar línea ${i + 1}`}
+                          disabled={lines.length <= 2}
+                          onClick={() => setLines(lines.filter((_, idx) => idx !== i))}
+                          className="rounded p-1 text-danger-500 hover:bg-danger-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t border-slate-200 bg-slate-50 text-sm">
+                  <tr>
+                    <td colSpan={4} className="px-2 py-2 text-right font-semibold text-slate-700">
+                      Total
+                    </td>
+                    <td className="px-4 py-2 text-right font-semibold text-slate-900">{formatCOP(totalDebit)}</td>
+                    <td className="px-4 py-2 text-right font-semibold text-slate-900">{formatCOP(totalCredit)}</td>
+                    <td />
+                  </tr>
+                  <tr>
+                    <td colSpan={4} className={`px-2 pb-2 text-right font-semibold ${difference === 0 ? "text-success-700" : "text-danger-600"}`}>
+                      Diferencia
+                    </td>
+                    <td colSpan={2} className={`px-4 pb-2 text-right font-semibold ${difference === 0 ? "text-success-700" : "text-danger-600"}`}>
+                      {formatCOP(difference)}
+                    </td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
                 type="button"
-                variant="secondary"
-                onClick={() => setLines([...lines, { accountId: "", debit: "", credit: "", description: "" }])}
+                className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline"
+                onClick={() => setLines([...lines, { ...EMPTY_ENTRY_LINE }])}
               >
-                + Linea
-              </Button>
-              <Button type="submit" loading={createMutation.isPending}>
+                <Plus size={14} /> Agregar línea
+              </button>
+              <span className="ml-auto text-xs text-warning-600">{entryBlockReason}</span>
+              <Button type="submit" loading={createMutation.isPending} disabled={entryBlockReason !== null}>
                 Crear comprobante
               </Button>
             </div>
@@ -953,7 +1051,7 @@ function EntriesSection({ canManage }: { canManage: boolean }) {
                       <span className="block text-xs text-slate-500">Corregido con el #{numberById.get(entry.correctedByEntryId)}</span>
                     )}
                   </Td>
-                  <Td>{entry.type}</Td>
+                  <Td>{ENTRY_TYPE_LABEL[entry.type] ?? entry.type}</Td>
                   <Td>
                     <Badge tone={entryStatusTone(entry.status)}>{ENTRY_STATUS_LABEL[entry.status] ?? entry.status}</Badge>
                   </Td>

@@ -91,12 +91,18 @@ export const updateAccountSchema = z.object({
 });
 export type UpdateAccountInput = z.infer<typeof updateAccountSchema>;
 
-export const journalEntryLineSchema = z.object({
-  accountId: z.string().uuid(),
-  debit: z.number().nonnegative().default(0),
-  credit: z.number().nonnegative().default(0),
-  description: z.string().optional(),
-});
+export const journalEntryLineSchema = z
+  .object({
+    accountId: z.string().uuid(),
+    debit: z.number().nonnegative().default(0),
+    credit: z.number().nonnegative().default(0),
+    description: z.string().optional(),
+    /** Tercero de la linea (cliente, proveedor o empleado), como la columna «Tercero» del comprobante de
+     * Siigo: sale en el Balance de prueba por tercero. Los dos o ninguno. */
+    thirdPartyType: z.enum(["Customer", "Supplier", "Employee"]).optional(),
+    thirdPartyId: z.string().uuid().optional(),
+  })
+  .refine((l) => Boolean(l.thirdPartyType) === Boolean(l.thirdPartyId), { message: "El tercero de la linea necesita tipo e id" });
 
 export const createJournalEntrySchema = z.object({
   branchId: z.string().uuid().optional(),

@@ -62,6 +62,9 @@ export interface CreateJournalEntryLineInput {
   debit: number;
   credit: number;
   description?: string;
+  /** Tercero de la linea (columna «Tercero», como Siigo). */
+  thirdPartyType?: "Customer" | "Supplier" | "Employee";
+  thirdPartyId?: string;
 }
 
 export interface CreateJournalEntryInput {
