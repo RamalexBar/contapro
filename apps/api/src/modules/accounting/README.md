@@ -698,3 +698,14 @@ cuenta (`accountId`, ej. 1399 si se lleva provisión de cartera) desde la API; l
 `netIncome` sigue siendo la suma. La web y el estado de situacion NIIF muestran "Utilidad del ejercicio" y
 "Resultados de años anteriores sin cerrar" por separado. Pedido de la contadora de TecniNacional: cada año debe
 mostrar sus propios ingresos aunque los años anteriores no esten cerrados.
+
+## Saldos iniciales de cada año sin cierre anual (2026-12-21)
+
+`buildTrialBalanceByThirdParty` (base del Libro Mayor y Balances, Inventarios y Balances, Cambios en el patrimonio y
+el Balance de prueba por tercero) agrega una fila calculada **"37 Resultados de ejercicios anteriores (sin cierre)"**
+(`PRIOR_YEARS_RESULT_CODE`, `accountId` "prior-years-result", no existe en el plan de cuentas): su saldo inicial es
+ingresos menos gastos y costos de los años anteriores al del periodo que no tienen comprobante de cierre. Así, al
+pedir cualquier año (ej. 2024), el saldo anterior de cada cuenta cuadra débitos con créditos sin que el contador sume
+o reste a mano, y sin hacer comprobantes ni tocar la historia importada de Siigo. Con el cierre anual hecho, la fila
+desaparece sola. Pedido de la contadora de TecniNacional. Verificado contra la copia local de la contabilidad de
+Siigo: saldo anterior 2026 cuadrado, fila 37 = utilidad 2025 (296.232.444).

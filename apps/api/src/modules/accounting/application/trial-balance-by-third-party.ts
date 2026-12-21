@@ -49,6 +49,15 @@ export interface TrialBalanceByThirdParty {
 const UNIDENTIFIED = "Sin tercero identificado";
 const NOMINAL_TYPES = new Set<AccountType>(["INCOME", "EXPENSE"]);
 
+/**
+ * Fila calculada (no es una cuenta del plan) con el resultado de los anos anteriores que no tienen comprobante de
+ * cierre anual (ej. la historia importada de Siigo, que nunca cerro). Codigo "37" = grupo PUC "Resultados de
+ * ejercicios anteriores", para que quede en patrimonio y el saldo anterior cuadre sin hacer ningun comprobante.
+ */
+export const PRIOR_YEARS_RESULT_CODE = "37";
+export const PRIOR_YEARS_RESULT_ACCOUNT_ID = "prior-years-result";
+export const PRIOR_YEARS_RESULT_NAME = "Resultados de ejercicios anteriores (sin cierre)";
+
 function natureOf(type: AccountType): "DEBIT" | "CREDIT" {
   return type === "ASSET" || type === "EXPENSE" ? "DEBIT" : "CREDIT";
 }
@@ -63,8 +72,10 @@ function signed(nature: "DEBIT" | "CREDIT", debit: number, credit: number): numb
  * comprobante).
  *
  * El saldo inicial de las cuentas de balance (activo, pasivo, patrimonio) es todo lo anterior a `from`. El de las de
- * resultado (ingresos, gastos y costos) arranca el 1 de enero del ano de `from`: se cierran cada ano, y el modulo no
- * genera asiento de cierre formal (ver README de contabilidad).
+ * resultado (ingresos, gastos y costos) arranca el 1 de enero del ano de `from`. Lo que esas cuentas acumularon en
+ * anos anteriores y nunca se cerro (sin comprobante de cierre anual) sale como saldo inicial de la fila calculada
+ * PRIOR_YEARS_RESULT_CODE, asi el saldo anterior de cada ano cuadra sin sumar ni restar a mano. Con el cierre anual
+ * hecho, ingresos y gastos de ese ano suman cero y la fila desaparece sola.
  *
  * @param lines lineas POSTED hasta `to` inclusive (todo el historico; esta funcion separa saldo inicial y periodo)
  * @param thirdPartyByKey tercero de cada linea, clave segun thirdPartyKeyOf (tercero propio de la linea o documento origen)
@@ -84,12 +95,17 @@ export function buildTrialBalanceByThirdParty(params: {
 
   type Acc = { openDebit: number; openCredit: number; debit: number; credit: number; name: string; document: string | null };
   const byAccount = new Map<string, Map<string, Acc>>();
+  // Ingresos menos gastos y costos de anos anteriores al de `from` (cero si cada ano tiene su cierre).
+  let priorYearsResult = 0;
 
   for (const line of lines) {
     const account = accountById.get(line.accountId);
     if (!account || line.date > to) continue;
     const inPeriod = line.date >= from;
-    if (!inPeriod && NOMINAL_TYPES.has(account.type) && line.date < fiscalYearStart) continue;
+    if (!inPeriod && NOMINAL_TYPES.has(account.type) && line.date < fiscalYearStart) {
+      priorYearsResult += line.credit - line.debit;
+      continue;
+    }
 
     const lineKey = thirdPartyKeyOf(line);
     const ref = lineKey ? thirdPartyByKey.get(lineKey) : undefined;
@@ -144,6 +160,23 @@ export function buildTrialBalanceByThirdParty(params: {
     totalDebit += row.debit;
     totalCredit += row.credit;
     rows.push(row);
+  }
+
+  const prior = round2(priorYearsResult);
+  if (prior !== 0) {
+    const amounts = { opening: prior, debit: 0, credit: 0, closing: prior };
+    const row: TrialBalanceAccountRow = {
+      accountId: PRIOR_YEARS_RESULT_ACCOUNT_ID,
+      code: PRIOR_YEARS_RESULT_CODE,
+      name: PRIOR_YEARS_RESULT_NAME,
+      type: "EQUITY",
+      nature: "CREDIT",
+      ...amounts,
+      thirdParties: [{ thirdPartyId: null, name: UNIDENTIFIED, document: null, ...amounts }],
+    };
+    // Antes de las cuentas que empiezan por "37" y despues de las demas de patrimonio (orden por codigo).
+    const at = rows.findIndex((r) => r.code.localeCompare(PRIOR_YEARS_RESULT_CODE) > 0);
+    rows.splice(at === -1 ? rows.length : at, 0, row);
   }
 
   return { from: from.toISOString(), to: to.toISOString(), accounts: rows, totalDebit: round2(totalDebit), totalCredit: round2(totalCredit) };

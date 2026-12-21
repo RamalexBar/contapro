@@ -1,6 +1,6 @@
 import { round2 } from "@erp/shared-utils";
 import type { AccountType } from "../domain/chart-of-accounts.repository";
-import { buildTrialBalanceByThirdParty, type TrialBalanceLine } from "./trial-balance-by-third-party";
+import { buildTrialBalanceByThirdParty, PRIOR_YEARS_RESULT_CODE, type TrialBalanceLine } from "./trial-balance-by-third-party";
 
 /**
  * Libros oficiales (como los de Siigo): Libro Mayor y Balances, Libro Diario, Inventarios y Balances y Estado de
@@ -156,6 +156,8 @@ export function buildInventoryAndBalancesBook(p: { asOf: Date; level: BookLevel;
   const yearStart = new Date(`${bogotaDay(p.asOf).slice(0, 4)}-01-01T00:00:00.000-05:00`);
   const detail = detailRows(yearStart, p.asOf, p.accounts, p.lines).filter((r) => r.closing !== 0);
   const typeByCode = new Map(p.accounts.map((a) => [a.code, a.type]));
+  // Resultado de anos anteriores sin cierre: fila calculada que va en patrimonio.
+  if (!typeByCode.has(PRIOR_YEARS_RESULT_CODE)) typeByCode.set(PRIOR_YEARS_RESULT_CODE, "EQUITY");
   const pick = (type: AccountType) => detail.filter((r) => typeByCode.get(r.code) === type);
   const sum = (rows: BalanceRow[]) => round2(rows.reduce((s, r) => s + r.closing, 0));
   const assets = rollUp(pick("ASSET"), p.level, p.accounts);
@@ -203,7 +205,9 @@ export function buildEquityChangesBook(p: {
 }): EquityChangesBook {
   const equityIds = new Set(p.accounts.filter((a) => a.type === "EQUITY").map((a) => a.id));
   const equity = rollUp(
-    detailRows(p.from, p.to, p.accounts, p.lines).filter((r) => p.accounts.some((a) => a.code === r.code && equityIds.has(a.id))),
+    detailRows(p.from, p.to, p.accounts, p.lines).filter(
+      (r) => r.code === PRIOR_YEARS_RESULT_CODE || p.accounts.some((a) => a.code === r.code && equityIds.has(a.id))
+    ),
     p.level,
     p.accounts
   );

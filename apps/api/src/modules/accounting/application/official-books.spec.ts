@@ -74,3 +74,34 @@ describe("official books", () => {
     expect(closed).toMatchObject({ totalIncreases: 400, totalClosing: 1400, periodResult: 400, resultAlreadyInEquity: true, totalEquityWithResult: 1400 });
   });
 });
+
+describe("official books - anos anteriores sin cierre (historia de Siigo)", () => {
+  const history: BookLine[] = [
+    line("banco", "2024-02-01", 1000, 0),
+    line("capital", "2024-02-01", 0, 1000),
+    line("caja", "2025-05-10", 800, 0),
+    line("ventas", "2025-05-10", 0, 800),
+    line("gasto", "2025-06-10", 300, 0),
+    line("caja", "2025-06-10", 0, 300),
+    line("caja", "2026-03-10", 100, 0),
+    line("ventas", "2026-03-10", 0, 100),
+  ];
+
+  it("Libro Mayor y Balances: el saldo anterior de 2026 incluye la utilidad de 2025 sin cerrar y cuadra", () => {
+    const book = buildGeneralLedgerBook({ from, to, level: 0, accounts, lines: history });
+    expect(book.rows.find((r) => r.code === "37")).toMatchObject({ name: "Resultados de ejercicios anteriores (sin cierre)", opening: 500, closing: 500 });
+    expect(book.rows.find((r) => r.code === "413595")).toMatchObject({ opening: 0, closing: 100 });
+    const classes = buildGeneralLedgerBook({ from, to, level: 1, accounts, lines: history });
+    expect(classes.rows.map((r) => `${r.code} ${r.opening}`)).toEqual(["1 1500", "3 1500", "4 0"]);
+  });
+
+  it("Inventarios y Balances cuadra con los anos anteriores sin cerrar en patrimonio", () => {
+    const book = buildInventoryAndBalancesBook({ asOf: to, level: 0, accounts, lines: history });
+    expect(book).toMatchObject({ totalAssets: 1600, totalEquity: 1500, netIncome: 100, difference: 0 });
+  });
+
+  it("Cambios en el patrimonio: el saldo inicial incluye los anos anteriores sin cerrar", () => {
+    const book = buildEquityChangesBook({ from, to, level: 0, accounts, lines: history, closingSourceType: "AnnualClosing" });
+    expect(book).toMatchObject({ totalOpening: 1500, periodResult: 100, totalEquityWithResult: 1600 });
+  });
+});

@@ -68,8 +68,45 @@ describe("buildTrialBalanceByThirdParty", () => {
   });
 
   it("omite cuentas sin saldo ni movimiento, ordena por codigo y cuadra debitos con creditos", () => {
-    expect(report.accounts.map((a) => a.code)).toEqual(["110505", "130505", "413505"]);
+    expect(report.accounts.map((a) => a.code)).toEqual(["110505", "130505", "37", "413505"]);
     expect(report.totalDebit).toBe(950);
     expect(report.totalCredit).toBe(950);
+  });
+});
+
+describe("buildTrialBalanceByThirdParty - resultados de anos anteriores sin cierre", () => {
+  const y2024From = new Date("2024-01-01T05:00:00.000Z");
+  const y2024To = new Date("2025-01-01T04:59:59.999Z");
+  // Historia tipo Siigo: 2023 vende 1000 y gasta 300, nunca se cierra; 2024 vende 200.
+  const history = [
+    line("caja", "2023-05-10T15:00:00Z", 1000, 0, null, null),
+    line("ventas", "2023-05-10T15:00:00Z", 0, 1000, null, null),
+    line("gastos", "2023-08-10T15:00:00Z", 300, 0, null, null),
+    line("caja", "2023-08-10T15:00:00Z", 0, 300, null, null),
+    line("caja", "2024-03-10T15:00:00Z", 200, 0, null, null),
+    line("ventas", "2024-03-10T15:00:00Z", 0, 200, null, null),
+  ];
+  const withExpense = [...accounts, { id: "gastos", code: "513505", name: "Aseo", type: "EXPENSE" as const }];
+  const openingBalance = (r: ReturnType<typeof buildTrialBalanceByThirdParty>) =>
+    r.accounts.reduce((s, a) => s + (a.nature === "DEBIT" ? a.opening : -a.opening), 0);
+
+  it("muestra la utilidad de 2023 sin cerrar como saldo inicial en patrimonio y el saldo anterior cuadra", () => {
+    const r = buildTrialBalanceByThirdParty({ from: y2024From, to: y2024To, accounts: withExpense, lines: history, thirdPartyByKey: new Map() });
+    const prior = r.accounts.find((a) => a.code === "37")!;
+    expect(prior).toMatchObject({ name: "Resultados de ejercicios anteriores (sin cierre)", type: "EQUITY", opening: 700, debit: 0, credit: 0, closing: 700 });
+    expect(r.accounts.find((a) => a.code === "413505")).toMatchObject({ opening: 0, credit: 200, closing: 200 });
+    expect(r.accounts.find((a) => a.code === "110505")).toMatchObject({ opening: 700, closing: 900 });
+    expect(openingBalance(r)).toBe(0);
+  });
+
+  it("con el cierre anual hecho la fila no aparece", () => {
+    const closed = [
+      ...history,
+      line("ventas", "2023-12-31T20:00:00Z", 1000, 0, "AnnualClosing", "c1"),
+      line("gastos", "2023-12-31T20:00:00Z", 0, 300, "AnnualClosing", "c1"),
+      line("caja", "2023-12-31T20:00:00Z", 0, 0, "AnnualClosing", "c1"),
+    ];
+    const r = buildTrialBalanceByThirdParty({ from: y2024From, to: y2024To, accounts: withExpense, lines: closed, thirdPartyByKey: new Map() });
+    expect(r.accounts.some((a) => a.code === "37")).toBe(false);
   });
 });
