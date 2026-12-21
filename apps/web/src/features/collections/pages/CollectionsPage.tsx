@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
@@ -13,7 +14,8 @@ import { Alert } from "../../../components/ui/Alert";
 import { Spinner } from "../../../components/ui/Spinner";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
-import { Download } from "lucide-react";
+import { Download, Plus } from "lucide-react";
+import { CashReceiptForm } from "../components/CashReceiptForm";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { ThirdPartyStatementDrawer, type StatementParty } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { listCustomers } from "../../customers/api/customer.api";
@@ -73,6 +75,15 @@ export function CollectionsPage() {
   const [payingId, setPayingId] = useState<string | null>(null);
   const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const [payForm, setPayForm] = useState({ amount: "", method: "CASH", bankAccountId: "" });
+  // Recibo de caja (varias facturas de un cliente a la vez, como Siigo); «+ Crear → Recibo de caja» llega con ?new=1.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showReceipt, setShowReceipt] = useState(searchParams.get("new") === "1");
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setShowReceipt(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [checkoutResult, setCheckoutResult] = useState<{ id: string; url: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
@@ -177,12 +188,22 @@ export function CollectionsPage() {
           </>
         }
         actions={
-          <Button variant="secondary" onClick={() => void exportReceivables()} disabled={filtered.length === 0}>
-            <Download size={16} className="text-success-700" aria-hidden="true" />
-            Descargar Excel
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => void exportReceivables()} disabled={filtered.length === 0}>
+              <Download size={16} className="text-success-700" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+            {canManageAdjust && !showReceipt && (
+              <Button onClick={() => setShowReceipt(true)}>
+                <Plus size={16} aria-hidden="true" />
+                Recibo de caja
+              </Button>
+            )}
+          </>
         }
       />
+
+      {showReceipt && canManageAdjust && <CashReceiptForm openReceivables={open} customers={customers?.data ?? []} onClose={() => setShowReceipt(false)} />}
 
       {open.length > 0 && (
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Cartera por edades">

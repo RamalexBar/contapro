@@ -45,7 +45,7 @@ const GROUPS: CreateGroup[] = [
     items: [
       { label: "Factura de venta", hint: "Factura electrónica DIAN", to: "/manual-invoices?new=1", icon: FileText, permissions: ["sale.create"] },
       { label: "Venta en el punto de venta", hint: "Venta rápida con productos", to: "/pos", icon: ShoppingCart, permissions: ["sale.create"] },
-      { label: "Recibo de caja", hint: "Abono de un cliente a una factura", to: "/collections", icon: Wallet2, permissions: ["collection.read"] },
+      { label: "Recibo de caja", hint: "Pago o abono de un cliente a una o varias facturas", to: "/collections?new=1", icon: Wallet2, permissions: ["collection.read"] },
       { label: "Cotización", hint: "Propuesta para un cliente", to: "/quotes-notes?new=1", icon: FileText, permissions: ["quote.create"] },
       { label: "Nota crédito", hint: "Descuento o anulación de una factura", to: "/quotes-notes?tab=credit", icon: FileMinus, permissions: ["creditnote.create"] },
       { label: "Nota débito (ventas)", hint: "Cobro adicional sobre una factura", to: "/quotes-notes?tab=debit", icon: FilePlus, permissions: ["debitnote.create"] },
