@@ -30,7 +30,7 @@ import {
 } from "../api/manual-invoicing.api";
 import { IssuedManualInvoicesCard } from "../components/IssuedManualInvoicesCard";
 import { ModuleTabs } from "../../../components/ui/ModuleTabs";
-import { CustomerCombobox } from "../components/CustomerCombobox";
+import { PartyCombobox } from "../../../components/ui/PartyCombobox";
 import { Plus, Trash2 } from "lucide-react";
 
 interface LineItem {
@@ -499,7 +499,14 @@ export function ManualInvoicePage() {
           </Select>
           <div>
             <span className="mb-1 block text-sm font-medium text-slate-700">Cliente</span>
-            <CustomerCombobox customers={customers?.data ?? []} value={customerId} onChange={selectCustomer} newValue={NEW_CUSTOMER} allowNew />
+            <PartyCombobox
+              ariaLabel="Cliente"
+              parties={(customers?.data ?? []).filter((c) => c.isActive).map((c) => ({ id: c.id, name: c.name, document: `${c.documentType} ${c.documentNumber}` }))}
+              value={customerId}
+              onChange={selectCustomer}
+              special={[{ value: "", label: "Consumidor final" }, { value: NEW_CUSTOMER, label: "+ Nuevo cliente", create: true }]}
+              emptyLabel="Consumidor final"
+            />
           </div>
           {isNewCustomer && (
             <div className="grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 md:col-span-2 md:grid-cols-2">

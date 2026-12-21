@@ -24,7 +24,8 @@ import { Spinner } from "../../../components/ui/Spinner";
 import { ModuleTabs } from "../../../components/ui/ModuleTabs";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
-import { Download, FileSearch, Plus, ScanLine, Upload } from "lucide-react";
+import { Download, FileSearch, Plus, ScanLine, Trash2, Upload } from "lucide-react";
+import { PartyCombobox } from "../../../components/ui/PartyCombobox";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { ThirdPartyStatementDrawer } from "../../accounting/components/ThirdPartyStatementDrawer";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
@@ -629,7 +630,9 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const linesOff = !isService && lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
   // Por que el boton de registrar esta deshabilitado (antes solo se veia gris, sin explicacion).
   const submitBlockReason =
-    isQuickSupplier && (quickSupplier.name.trim().length < 2 || !/^\d{5,12}$/.test(quickSupplier.nit.trim()))
+    !form.supplierId
+      ? "Elija el proveedor."
+      : isQuickSupplier && (quickSupplier.name.trim().length < 2 || !/^\d{5,12}$/.test(quickSupplier.nit.trim()))
       ? "Escriba el nombre y la cédula (solo números) del proveedor nuevo."
       : form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
       ? "Falta la TRM de la moneda."
@@ -905,149 +908,138 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       </div>
 
       {showForm && (
-      <Card title="Nueva Compra / Doc Soporte" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
+      <>
+      <Card className="mb-4">
         <form
           id="purchase-form"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-6"
           onSubmit={(e) => {
             e.preventDefault();
             setRegisteredMessage("");
             createMutation.mutate();
           }}
         >
-          <Select
-            value={form.supplierId}
-            onChange={(e) => {
-              setForm({ ...form, supplierId: e.target.value });
-              if (e.target.value === QUICK_SUPPLIER && !quickSupplier.municipalityCode && companyProfile?.municipalityCode) {
-                setQuickSupplier({ ...quickSupplier, municipalityCode: companyProfile.municipalityCode });
-              }
-            }}
-            required
-          >
-            <option value="">Proveedor...</option>
-            <option value={QUICK_SUPPLIER}>+ Proveedor nuevo (rápido, no factura)</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-          {isQuickSupplier && (
-            <div className="col-span-2 rounded-lg border border-brand-200 bg-brand-50/40 p-3 sm:col-span-6">
-              <p className="mb-2 text-sm font-medium text-slate-900">Proveedor nuevo que no factura</p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                <Input
-                  label="Nombre completo *"
-                  value={quickSupplier.name}
-                  onChange={(e) => setQuickSupplier({ ...quickSupplier, name: e.target.value })}
-                />
-                <Input
-                  label="Cédula *"
-                  inputMode="numeric"
-                  placeholder="Solo números"
-                  value={quickSupplier.nit}
-                  onChange={(e) => setQuickSupplier({ ...quickSupplier, nit: e.target.value.replace(/\D/g, "") })}
-                />
-                <Input label="Celular" value={quickSupplier.phone} onChange={(e) => setQuickSupplier({ ...quickSupplier, phone: e.target.value })} />
-                <MunicipalitySelect
-                  value={quickSupplier.municipalityCode}
-                  onChange={(m) => setQuickSupplier({ ...quickSupplier, municipalityCode: m?.code ?? "" })}
-                />
-              </div>
-              <label className="mt-2 flex items-center gap-2 text-sm text-slate-700" title="Si no declara renta, algunas retenciones tienen otra tarifa (servicios 6 % en vez de 4 %)">
-                <input
-                  type="checkbox"
-                  checked={quickSupplier.incomeTaxDeclarant}
-                  onChange={(e) => setQuickSupplier({ ...quickSupplier, incomeTaxDeclarant: e.target.checked })}
-                />
-                Declara renta
-              </label>
-              <label className="mt-1 flex items-center gap-2 text-sm text-slate-700" title="No se le practica retención en la fuente; la ReteIVA sí">
-                <input
-                  type="checkbox"
-                  checked={quickSupplier.simpleTaxRegime}
-                  onChange={(e) => setQuickSupplier({ ...quickSupplier, simpleTaxRegime: e.target.checked })}
-                />
-                Régimen simple (no se le practica retención en la fuente)
-              </label>
+          {/* Encabezado tipo documento, como la «Nueva factura de compra» de Siigo. */}
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <h2 className="text-2xl font-light text-brand-600">Nueva factura de compra</h2>
               <p className="mt-1 text-xs text-slate-500">
-                Se guarda como proveedor no obligado a facturar, así que la compra genera documento soporte. La próxima vez ya aparece en la
-                lista. Para completar sus datos (dirección, correo), edítelo en Proveedores.
+                O documento soporte, si el proveedor no está obligado a facturar: Contapro lo genera solo.
               </p>
             </div>
-          )}
-          <Input
-            placeholder="Numero factura"
-            value={form.invoiceNumber}
-            onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })}
-            required
-          />
-          <Input
-            type="number"
-            placeholder="Subtotal"
-            value={form.subtotal}
-            onChange={(e) => setForm({ ...form, subtotal: e.target.value })}
-            required
-          />
-          <Input
-            type="number"
-            min={0}
-            max={100}
-            step="any"
-            placeholder="IVA % (opcional, calcula el valor)"
-            value={taxPercentHelper}
-            onChange={(e) => {
-              const pct = e.target.value;
-              setTaxPercentHelper(pct);
-              setForm((prev) => ({ ...prev, taxTotal: pct === "" ? prev.taxTotal : String(round2(calculateTax(Number(prev.subtotal) || 0, Number(pct) || 0))) }));
-            }}
-          />
-          <Input
-            type="number"
-            placeholder="IVA (valor $ — de la factura o calculado con el % de arriba)"
-            value={form.taxTotal}
-            onChange={(e) => {
-              setTaxPercentHelper("");
-              setForm({ ...form, taxTotal: e.target.value });
-            }}
-          />
-          <Input
-            type="date"
-            label="Fecha de la compra"
-            title="Día en que se hizo la compra o se prestó el servicio. Si es anterior a hoy, el asiento y el documento soporte llevan esta fecha."
-            max={todayStr()}
-            value={form.purchaseDate}
-            onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })}
-            hint={purchaseDateHint}
-            required
-          />
-          <Input
-            type="date"
-            label="Vencimiento"
-            title="Fecha de vencimiento de la factura"
-            aria-label="Fecha de vencimiento de la factura"
-            value={form.dueDate}
-            onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-            required
-          />
-          <Select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-            <option value="COP">COP</option>
-            <option value="USD">USD</option>
-            <option value="EUR">EUR</option>
-          </Select>
-          {form.currency !== "COP" && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setShowForm(false)}>
+              Cerrar
+            </Button>
+          </div>
+
+          <div className="mb-5 grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
+            <div>
+              <span className="mb-1 block text-sm font-medium text-slate-700">Proveedor</span>
+              <PartyCombobox
+                ariaLabel="Proveedor"
+                parties={suppliers.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, document: s.nit }))}
+                value={form.supplierId}
+                onChange={(value) => {
+                  setForm({ ...form, supplierId: value });
+                  if (value === QUICK_SUPPLIER && !quickSupplier.municipalityCode && companyProfile?.municipalityCode) {
+                    setQuickSupplier({ ...quickSupplier, municipalityCode: companyProfile.municipalityCode });
+                  }
+                }}
+                special={[{ value: QUICK_SUPPLIER, label: "+ Proveedor nuevo (rápido, no factura)", create: true }]}
+              />
+            </div>
             <Input
-              type="number"
-              min={0}
-              step="0.01"
-              placeholder="TRM (COP por 1 unidad)"
-              value={form.exchangeRate}
-              onChange={(e) => setForm({ ...form, exchangeRate: e.target.value })}
+              label="No. factura del proveedor"
+              placeholder="ej. FE 1234"
+              value={form.invoiceNumber}
+              onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })}
               required
             />
-          )}
-          <div className="col-span-2 rounded-lg border border-slate-200 p-3 sm:col-span-6">
+            {isQuickSupplier && (
+              <div className="rounded-lg border border-brand-200 bg-brand-50/40 p-3 md:col-span-2">
+                <p className="mb-2 text-sm font-medium text-slate-900">Proveedor nuevo que no factura</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <Input
+                    label="Nombre completo *"
+                    value={quickSupplier.name}
+                    onChange={(e) => setQuickSupplier({ ...quickSupplier, name: e.target.value })}
+                  />
+                  <Input
+                    label="Cédula *"
+                    inputMode="numeric"
+                    placeholder="Solo números"
+                    value={quickSupplier.nit}
+                    onChange={(e) => setQuickSupplier({ ...quickSupplier, nit: e.target.value.replace(/\D/g, "") })}
+                  />
+                  <Input label="Celular" value={quickSupplier.phone} onChange={(e) => setQuickSupplier({ ...quickSupplier, phone: e.target.value })} />
+                  <MunicipalitySelect
+                    value={quickSupplier.municipalityCode}
+                    onChange={(m) => setQuickSupplier({ ...quickSupplier, municipalityCode: m?.code ?? "" })}
+                  />
+                </div>
+                <label className="mt-2 flex items-center gap-2 text-sm text-slate-700" title="Si no declara renta, algunas retenciones tienen otra tarifa (servicios 6 % en vez de 4 %)">
+                  <input
+                    type="checkbox"
+                    checked={quickSupplier.incomeTaxDeclarant}
+                    onChange={(e) => setQuickSupplier({ ...quickSupplier, incomeTaxDeclarant: e.target.checked })}
+                  />
+                  Declara renta
+                </label>
+                <label className="mt-1 flex items-center gap-2 text-sm text-slate-700" title="No se le practica retención en la fuente; la ReteIVA sí">
+                  <input
+                    type="checkbox"
+                    checked={quickSupplier.simpleTaxRegime}
+                    onChange={(e) => setQuickSupplier({ ...quickSupplier, simpleTaxRegime: e.target.checked })}
+                  />
+                  Régimen simple (no se le practica retención en la fuente)
+                </label>
+                <p className="mt-1 text-xs text-slate-500">
+                  Se guarda como proveedor no obligado a facturar, así que la compra genera documento soporte. La próxima vez ya aparece en la
+                  lista. Para completar sus datos (dirección, correo), edítelo en Proveedores.
+                </p>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                type="date"
+                label="Fecha de la compra"
+                title="Día en que se hizo la compra o se prestó el servicio. Si es anterior a hoy, el asiento y el documento soporte llevan esta fecha."
+                max={todayStr()}
+                value={form.purchaseDate}
+                onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })}
+                hint={purchaseDateHint}
+                required
+              />
+              <Input
+                type="date"
+                label="Vencimiento"
+                title="Fecha de vencimiento de la factura"
+                value={form.dueDate}
+                onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Select label="Moneda" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+                <option value="COP">COP (pesos)</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+              </Select>
+              {form.currency !== "COP" && (
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  label="TRM (COP por 1 unidad)"
+                  value={form.exchangeRate}
+                  onChange={(e) => setForm({ ...form, exchangeRate: e.target.value })}
+                  required
+                />
+              )}
+            </div>
+          </div>
+
+          <h3 className="mb-2 text-base font-medium text-brand-600">¿Qué se compró?</h3>
+          <div className="rounded-lg border border-slate-200 p-3">
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input
                 type="checkbox"
@@ -1061,7 +1053,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               Es un servicio o gasto, no mercancía (contrato AIU, honorarios, mantenimiento, arriendo...)
             </label>
             {isService && (
-              <div className="mt-2">
+              <div className="mt-2 max-w-xl">
                 <Select value={expenseCategoryId} onChange={(e) => setExpenseCategoryId(e.target.value)}>
                   <option value="">Elija la cuenta de gasto...</option>
                   {activeExpenseCategories.map((c) => (
@@ -1078,7 +1070,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             )}
           </div>
           {!isService && (
-            <div className="col-span-2 sm:col-span-6">
+            <div className="mt-3">
               <PurchaseItemsEditor
                 lines={lines}
                 onChange={setLines}
@@ -1090,108 +1082,164 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               />
             </div>
           )}
-          <p className="col-span-2 text-sm text-slate-500 sm:col-span-4">
-            Subtotal: {formatCOP(Number(form.subtotal) || 0)} · IVA: {formatCOP(Number(form.taxTotal) || 0)} ·{" "}
-            <span className="font-semibold text-slate-700">Total: {formatCOP(total)}</span>
-          </p>
-        </form>
-        {form.currency !== "COP" && Number(form.exchangeRate) > 0 && (
-          <p className="mt-2 text-sm text-slate-500">
-            Referencia en {form.currency}: {formatCurrency(round2(total / Number(form.exchangeRate)), form.currency)}
-          </p>
-        )}
 
-        {canApplyWithholdings && Number(form.subtotal) > 0 && (
-          <div className="mt-3 border-t border-slate-100 pt-3">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Retenciones al proveedor</h3>
-              {activeConcepts.length > 0 && (
-                <button
-                  type="button"
-                  className="text-xs font-medium text-brand-600 hover:underline"
-                  onClick={() => {
-                    const first = activeConcepts[0];
-                    if (!first) return;
-                    setWithholdings((prev) => [...prev, { withholdingConceptId: first.id, base: Number(form.subtotal) }]);
-                  }}
-                >
-                  + agregar retencion
-                </button>
+          {/* Abajo: retenciones a la izquierda, valores de la factura y total a la derecha (como Siigo). */}
+          <div className="mt-6 grid grid-cols-1 gap-6 border-t border-slate-200 pt-5 lg:grid-cols-[1fr_360px]">
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-base font-medium text-brand-600">Retenciones al proveedor</h3>
+                {canApplyWithholdings && Number(form.subtotal) > 0 && activeConcepts.length > 0 && (
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-brand-600 hover:underline"
+                    onClick={() => {
+                      const first = activeConcepts[0];
+                      if (!first) return;
+                      setWithholdings((prev) => [...prev, { withholdingConceptId: first.id, base: Number(form.subtotal) }]);
+                    }}
+                  >
+                    + Agregar retención
+                  </button>
+                )}
+              </div>
+              {!canApplyWithholdings ? (
+                <p className="text-xs text-slate-500">La empresa no practica retenciones.</p>
+              ) : !(Number(form.subtotal) > 0) ? (
+                <p className="text-xs text-slate-500">Escriba primero el subtotal de la factura (a la derecha).</p>
+              ) : withholdings.length === 0 ? (
+                <p className="text-xs text-slate-500">Sin retenciones. Use «+ Agregar retención» si aplica (ej. servicios 4 %, compras 2,5 %).</p>
+              ) : null}
+              {withholdings.map((w, i) => (
+                <div key={i} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                  <Select
+                    className="min-w-[220px] flex-1"
+                    value={w.withholdingConceptId}
+                    onChange={(e) =>
+                      setWithholdings((prev) => prev.map((row, idx) => (idx === i ? { ...row, withholdingConceptId: e.target.value } : row)))
+                    }
+                  >
+                    {activeConcepts.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.ratePercent}%)
+                      </option>
+                    ))}
+                  </Select>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={Number(form.subtotal)}
+                    value={w.base}
+                    title="Base de retencion"
+                    className="w-32"
+                    onChange={(e) => setWithholdings((prev) => prev.map((row, idx) => (idx === i ? { ...row, base: Number(e.target.value) } : row)))}
+                  />
+                  <span className={`w-44 text-xs ${withholdingPreview[i]?.applies ? "text-slate-600" : "text-warning-600"}`}>
+                    {withholdingPreview[i]?.applies
+                      ? `${withholdingPreview[i]!.ratePercent}% = ${formatCOP(withholdingPreview[i]!.amount)}`
+                      : withholdingPreview[i]?.exemption
+                        ? `No aplica: proveedor ${withholdingPreview[i]!.exemption}`
+                        : `No aplica: base minima ${formatCOP(withholdingPreview[i]?.minimum ?? 0)}`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar retención ${i + 1}`}
+                    title="Quitar retención"
+                    className="rounded p-1 text-danger-500 hover:bg-danger-50"
+                    onClick={() => setWithholdings((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+              {selectedSupplier && !selectedSupplier.incomeTaxDeclarant && withholdings.length > 0 && (
+                <p className="mb-2 text-xs text-slate-500">El proveedor no declara renta: se usa la tarifa de no declarante donde el concepto la tiene.</p>
               )}
             </div>
-            {withholdings.map((w, i) => (
-              <div key={i} className="mb-2 flex items-center gap-2 text-sm">
-                <Select
-                  className="flex-1"
-                  value={w.withholdingConceptId}
-                  onChange={(e) =>
-                    setWithholdings((prev) => prev.map((row, idx) => (idx === i ? { ...row, withholdingConceptId: e.target.value } : row)))
-                  }
-                >
-                  {activeConcepts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.ratePercent}%)
-                    </option>
-                  ))}
-                </Select>
+
+            <div className="self-start rounded-lg bg-slate-50 p-4 text-sm">
+              <Input
+                type="number"
+                label="Subtotal (antes de IVA)"
+                className="text-right"
+                value={form.subtotal}
+                onChange={(e) => setForm({ ...form, subtotal: e.target.value })}
+                required
+              />
+              <div className="mt-3 grid grid-cols-[90px_1fr] gap-2">
                 <Input
                   type="number"
                   min={0}
-                  max={Number(form.subtotal)}
-                  value={w.base}
-                  title="Base de retencion"
-                  className="w-28"
-                  onChange={(e) => setWithholdings((prev) => prev.map((row, idx) => (idx === i ? { ...row, base: Number(e.target.value) } : row)))}
+                  max={100}
+                  step="any"
+                  label="IVA %"
+                  title="Opcional: calcula el valor del IVA"
+                  className="text-right"
+                  value={taxPercentHelper}
+                  onChange={(e) => {
+                    const pct = e.target.value;
+                    setTaxPercentHelper(pct);
+                    setForm((prev) => ({ ...prev, taxTotal: pct === "" ? prev.taxTotal : String(round2(calculateTax(Number(prev.subtotal) || 0, Number(pct) || 0))) }));
+                  }}
                 />
-                <span className={`w-48 text-xs ${withholdingPreview[i]?.applies ? "text-slate-600" : "text-warning-600"}`}>
-                  {withholdingPreview[i]?.applies
-                    ? `${withholdingPreview[i]!.ratePercent}% = ${formatCOP(withholdingPreview[i]!.amount)}`
-                    : withholdingPreview[i]?.exemption
-                      ? `No aplica: proveedor ${withholdingPreview[i]!.exemption}`
-                      : `No aplica: base minima ${formatCOP(withholdingPreview[i]?.minimum ?? 0)}`}
-                </span>
-                <button
-                  type="button"
-                  className="text-xs text-danger-500 hover:underline"
-                  onClick={() => setWithholdings((prev) => prev.filter((_, idx) => idx !== i))}
-                >
-                  Quitar
-                </button>
+                <Input
+                  type="number"
+                  label="IVA ($ de la factura)"
+                  className="text-right"
+                  value={form.taxTotal}
+                  onChange={(e) => {
+                    setTaxPercentHelper("");
+                    setForm({ ...form, taxTotal: e.target.value });
+                  }}
+                />
               </div>
-            ))}
-            {selectedSupplier && !selectedSupplier.incomeTaxDeclarant && withholdings.length > 0 && (
-              <p className="mb-2 text-xs text-slate-500">El proveedor no declara renta: se usa la tarifa de no declarante donde el concepto la tiene.</p>
-            )}
-            {retentionTotal > 0 && (
-              <p className="text-sm text-slate-600">
-                Retencion total: <span className="text-danger-600">-{formatCOP(retentionTotal)}</span> · Neto a pagar al proveedor:{" "}
-                <span className="font-semibold text-slate-900">{formatCOP(netTotal)}</span>
-              </p>
-            )}
+              <div className="mt-4 space-y-1 border-t border-slate-200 pt-3 text-slate-600">
+                <div className="flex justify-between">
+                  <span>Total factura</span>
+                  <span>{formatCOP(total)}</span>
+                </div>
+                {retentionTotal > 0 && (
+                  <div className="flex justify-between">
+                    <span>Retenciones</span>
+                    <span className="text-danger-600">-{formatCOP(retentionTotal)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="mt-2 flex items-baseline justify-between border-t border-slate-200 pt-3">
+                <span className="text-base font-semibold text-slate-900">{retentionTotal > 0 ? "Neto a pagar" : "Total"}</span>
+                <span className="text-2xl font-semibold text-slate-900">{formatCOP(retentionTotal > 0 ? netTotal : total)}</span>
+              </div>
+              {form.currency !== "COP" && Number(form.exchangeRate) > 0 && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Referencia en {form.currency}: {formatCurrency(round2(total / Number(form.exchangeRate)), form.currency)}
+                </p>
+              )}
+            </div>
           </div>
-        )}
-        {/* Al final, despues de las retenciones: el boton envia el formulario de arriba (form="purchase-form"). */}
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-3">
-          {submitBlockReason && <p className="flex-1 text-sm text-warning-600">{submitBlockReason}</p>}
-          <span className="text-sm text-slate-600">
-            {retentionTotal > 0 ? "Neto a pagar al proveedor: " : "Total: "}
-            <span className="font-semibold text-slate-900">{formatCOP(retentionTotal > 0 ? netTotal : total)}</span>
-          </span>
-          <Button type="submit" form="purchase-form" disabled={submitBlockReason !== null} loading={createMutation.isPending}>
-            Registrar compra
-          </Button>
-        </div>
+        </form>
         {createMutation.isError && (
-          <Alert tone="danger" className="mt-2">
+          <Alert tone="danger" className="mt-3">
             {(createMutation.error as Error).message}
           </Alert>
         )}
         {registeredMessage && (
-          <Alert tone="success" className="mt-2">
+          <Alert tone="success" className="mt-3">
             {registeredMessage}
           </Alert>
         )}
       </Card>
+      {/* Barra fija abajo (Cancelar / Guardar de Siigo); pr-16 para que la burbuja del chat no tape el boton. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mb-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+        <div className="flex flex-wrap items-center justify-end gap-2 pr-16">
+          <span className="mr-auto text-xs text-warning-600">{submitBlockReason}</span>
+          <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
+            Cancelar
+          </Button>
+          <Button type="submit" form="purchase-form" disabled={submitBlockReason !== null} loading={createMutation.isPending}>
+            Registrar compra
+          </Button>
+        </div>
+      </div>
+      </>
       )}
 
       <Card noPadding>
