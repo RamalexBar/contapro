@@ -7,7 +7,7 @@ import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/
 import { useConfirm } from "../../../components/ui/ConfirmDialog";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCOP } from "@erp/shared-utils";
+import { formatCOP, round2 } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -72,7 +72,19 @@ function ProductsSection() {
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: listBrands });
 
-  const [form, setForm] = useState({ sku: "", name: "", currentPrice: "", currentCost: "", barcode: "", categoryId: "", brandId: "", location: "" });
+  const EMPTY_PRODUCT = { sku: "", name: "", currentPrice: "", currentCost: "", barcode: "", categoryId: "", brandId: "", location: "", taxRate: "19", priceIncludesTax: false, initialStock: "", minStock: "" };
+  const [form, setForm] = useState(EMPTY_PRODUCT);
+  // El precio se guarda antes de IVA (el POS y las facturas le suman el IVA): si lo escribieron con IVA, se le quita.
+  const basePrice = form.priceIncludesTax ? round2((Number(form.currentPrice) || 0) / (1 + Number(form.taxRate) / 100)) : Number(form.currentPrice) || 0;
+  const productBlockReason = !form.sku.trim()
+    ? "Escriba el código del producto."
+    : !form.name.trim()
+      ? "Escriba el nombre."
+      : form.currentCost === ""
+        ? "Escriba el costo (0 si no aplica)."
+        : form.currentPrice === ""
+          ? "Escriba el precio de venta."
+          : null;
   const [newPhotos, setNewPhotos] = useState<string[]>([]);
   const [photoWarning, setPhotoWarning] = useState<string | null>(null);
   const createMutation = useMutation({
@@ -80,16 +92,16 @@ function ProductsSection() {
       const product = await createProduct({
         sku: form.sku,
         name: form.name,
-        currentPrice: Number(form.currentPrice),
+        currentPrice: basePrice,
         currentCost: Number(form.currentCost),
         barcode: form.barcode || undefined,
         location: form.location || undefined,
         categoryId: form.categoryId || undefined,
         brandId: form.brandId || undefined,
         unit: "UN",
-        taxRate: 19,
-        initialStock: 0,
-        minStock: 0,
+        taxRate: Number(form.taxRate),
+        initialStock: Number(form.initialStock) || 0,
+        minStock: Number(form.minStock) || 0,
         maxStock: 0,
       });
       // El producto ya quedo creado: si una foto falla no se pierde el producto, solo se avisa
@@ -100,7 +112,7 @@ function ProductsSection() {
     onSuccess: ({ failed }) => {
       queryClient.invalidateQueries({ queryKey: ["products"] });
       if (!failed) setShowForm(false);
-      setForm({ sku: "", name: "", currentPrice: "", currentCost: "", barcode: "", categoryId: "", brandId: "", location: "" });
+      setForm(EMPTY_PRODUCT);
       setNewPhotos([]);
       setPhotoWarning(
         failed ? `El producto se creo, pero ${failed === 1 ? "una foto no se pudo subir" : `${failed} fotos no se pudieron subir`}. Toque la foto en la lista para intentarlo de nuevo.` : null
@@ -223,70 +235,164 @@ function ProductsSection() {
       {canCreate && showImport && <ProductImportCard defaultOpen onClose={() => setShowImport(false)} />}
 
       {canCreate && showForm && (
-        <Card title="Nuevo producto" actions={<Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>Cerrar</Button>}>
-          <form
-            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              createMutation.mutate();
-            }}
-          >
-            <Input placeholder="SKU" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required />
-            <Input placeholder="Nombre" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            <Input
-              placeholder="Precio"
-              type="number"
-              value={form.currentPrice}
-              onChange={(e) => setForm({ ...form, currentPrice: e.target.value })}
-              required
-            />
-            <Input
-              placeholder="Costo"
-              type="number"
-              value={form.currentCost}
-              onChange={(e) => setForm({ ...form, currentCost: e.target.value })}
-              required
-            />
-            <Input placeholder="Codigo de barras" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />
-            <Input
-              placeholder="Ubicacion (ej. Pasillo 3 - Estante B)"
-              title="Donde esta el producto en la tienda o bodega; el vendedor la ve al facturar"
-              maxLength={60}
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-            />
-            <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
-              <option value="">Sin categoria</option>
-              {categories?.data.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-            <Select value={form.brandId} onChange={(e) => setForm({ ...form, brandId: e.target.value })}>
-              <option value="">Sin marca</option>
-              {brands?.data.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </Select>
-            {canUpdate && <NewProductPhotosPicker value={newPhotos} onChange={setNewPhotos} />}
-            <Button type="submit" loading={createMutation.isPending}>
-              Crear
-            </Button>
-          </form>
-          {createMutation.isError && (
-            <Alert tone="danger" className="mt-2">
-              {(createMutation.error as Error).message}
-            </Alert>
-          )}
-          {photoWarning && (
-            <Alert tone="warning" className="mt-2">
-              {photoWarning}
-            </Alert>
-          )}
-        </Card>
+        // Presentacion como la «Creacion de producto» de Siigo: titulo, campos con nombre y * en los
+        // obligatorios, bloques Datos generales / Precio e impuestos / Inventario, y Cancelar/Guardar a la vista.
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createMutation.mutate();
+          }}
+        >
+          <Card>
+            <div className="mb-5 border-b border-slate-200 pb-4">
+              <h2 className="text-2xl font-light text-brand-600">Nuevo producto</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Los campos marcados con <span className="text-danger-600">*</span> son obligatorios.
+              </p>
+            </div>
+            <div className="space-y-5">
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Datos generales</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <Input label="Código del producto (SKU) *" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required />
+                  <div className="lg:col-span-2">
+                    <Input label="Nombre del producto *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+                  </div>
+                  <Select label="Categoría" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+                    <option value="">Sin categoría</option>
+                    {categories?.data.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select label="Marca" value={form.brandId} onChange={(e) => setForm({ ...form, brandId: e.target.value })}>
+                    <option value="">Sin marca</option>
+                    {brands?.data.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Input label="Código de barras" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />
+                  <Input
+                    label="Ubicación en la tienda o bodega"
+                    placeholder="ej. Pasillo 3 - Estante B"
+                    title="El vendedor la ve al facturar"
+                    maxLength={60}
+                    value={form.location}
+                    onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  />
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Precio e impuestos</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Select label="IVA *" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })}>
+                    <option value="19">IVA 19 %</option>
+                    <option value="5">IVA 5 %</option>
+                    <option value="0">Sin IVA (0 %, exento o excluido)</option>
+                  </Select>
+                  <Input
+                    label="Costo unitario *"
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={form.currentCost}
+                    onChange={(e) => setForm({ ...form, currentCost: e.target.value })}
+                    required
+                  />
+                  <Input
+                    label={form.priceIncludesTax ? "Precio de venta con IVA *" : "Precio de venta antes de IVA *"}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={form.currentPrice}
+                    onChange={(e) => setForm({ ...form, currentPrice: e.target.value })}
+                    required
+                  />
+                  <label className="flex items-center gap-2 self-end pb-2.5 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-slate-300"
+                      checked={form.priceIncludesTax}
+                      onChange={(e) => setForm({ ...form, priceIncludesTax: e.target.checked })}
+                    />
+                    El precio que escribí incluye IVA
+                  </label>
+                </div>
+                {Number(form.currentPrice) > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                    <span>
+                      Precio antes de IVA: <b className="text-slate-900">{formatCOP(basePrice)}</b>
+                    </span>
+                    <span>
+                      Precio con IVA: <b className="text-slate-900">{formatCOP(round2(basePrice * (1 + Number(form.taxRate) / 100)))}</b>
+                    </span>
+                    {marginPercent({ currentPrice: basePrice, currentCost: Number(form.currentCost) || 0 }) !== null && (
+                      <span>
+                        Margen: <b className="text-slate-900">{marginPercent({ currentPrice: basePrice, currentCost: Number(form.currentCost) || 0 })} %</b>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-lg border border-slate-200 p-4">
+                <h3 className="mb-3 text-base font-semibold text-slate-800">Inventario</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Input
+                    label="Existencias iniciales"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="0"
+                    value={form.initialStock}
+                    onChange={(e) => setForm({ ...form, initialStock: e.target.value })}
+                    hint="En la sucursal actual. Se contabilizan al costo."
+                  />
+                  <Input
+                    label="Stock mínimo"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="0"
+                    value={form.minStock}
+                    onChange={(e) => setForm({ ...form, minStock: e.target.value })}
+                    hint="Avisa cuando quede menos que esto."
+                  />
+                </div>
+                {canUpdate && (
+                  <div className="mt-4">
+                    <NewProductPhotosPicker value={newPhotos} onChange={setNewPhotos} />
+                  </div>
+                )}
+              </section>
+            </div>
+            {createMutation.isError && (
+              <Alert tone="danger" className="mt-4">
+                {(createMutation.error as Error).message}
+              </Alert>
+            )}
+            {photoWarning && (
+              <Alert tone="warning" className="mt-4">
+                {photoWarning}
+              </Alert>
+            )}
+          </Card>
+          <div className="sticky bottom-0 z-10 -mx-4 mt-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+            <div className="flex items-center justify-end gap-3 pr-16">
+              {productBlockReason && <span className="text-xs text-warning-600">{productBlockReason}</span>}
+              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={createMutation.isPending} disabled={productBlockReason !== null}>
+                Guardar producto
+              </Button>
+            </div>
+          </div>
+        </form>
       )}
 
       {photoWarning && !showForm && <Alert tone="warning">{photoWarning}</Alert>}
