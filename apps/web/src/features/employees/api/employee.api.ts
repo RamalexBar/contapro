@@ -8,7 +8,9 @@ export interface EmployeeRecord {
   documentType: string;
   documentNumber: string;
   firstName: string;
+  middleName: string | null;
   lastName: string;
+  secondLastName: string | null;
   birthDate: string | null;
   address: string | null;
   phone: string | null;

@@ -35,7 +35,9 @@ const EMPTY_FORM = {
   documentType: "CC",
   documentNumber: "",
   firstName: "",
+  middleName: "",
   lastName: "",
+  secondLastName: "",
   position: "",
   contractType: "INDEFINITE",
   baseSalary: "",
@@ -53,6 +55,10 @@ const EMPTY_FORM = {
 };
 
 const EMPTY_EDIT = {
+  firstName: "",
+  middleName: "",
+  lastName: "",
+  secondLastName: "",
   email: "",
   phone: "",
   bankName: "",
@@ -89,8 +95,10 @@ export function EmployeeListPage() {
         branchId: user!.branchId!,
         documentType: form.documentType,
         documentNumber: form.documentNumber,
-        firstName: form.firstName,
-        lastName: form.lastName,
+        firstName: form.firstName.trim(),
+        middleName: form.middleName.trim() || undefined,
+        lastName: form.lastName.trim(),
+        secondLastName: form.secondLastName.trim() || undefined,
         position: form.position,
         contractType: form.contractType as "INDEFINITE" | "FIXED_TERM" | "SERVICE" | "LEARNING",
         baseSalary: Number(form.baseSalary),
@@ -118,6 +126,10 @@ export function EmployeeListPage() {
   const updateMutation = useMutation({
     mutationFn: (id: string) =>
       updateEmployee(id, {
+        firstName: editValues.firstName.trim(),
+        middleName: editValues.middleName.trim(),
+        lastName: editValues.lastName.trim(),
+        secondLastName: editValues.secondLastName.trim(),
         position: editValues.position,
         baseSalary: Number(editValues.baseSalary),
         salaryType: editValues.salaryType as "ORDINARY" | "INTEGRAL",
@@ -150,6 +162,10 @@ export function EmployeeListPage() {
   function startEdit(employee: EmployeeRecord) {
     setEditingId(employee.id);
     setEditValues({
+      firstName: employee.firstName,
+      middleName: employee.middleName ?? "",
+      lastName: employee.lastName,
+      secondLastName: employee.secondLastName ?? "",
       email: employee.email ?? "",
       phone: employee.phone ?? "",
       bankName: employee.bankName ?? "",
@@ -185,17 +201,19 @@ export function EmployeeListPage() {
               required
             />
             <Input
-              placeholder="Nombres"
+              placeholder="Primer nombre"
               value={form.firstName}
               onChange={(e) => setForm({ ...form, firstName: e.target.value })}
               required
             />
+            <Input placeholder="Segundo nombre (opcional)" value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
             <Input
-              placeholder="Apellidos"
+              placeholder="Primer apellido"
               value={form.lastName}
               onChange={(e) => setForm({ ...form, lastName: e.target.value })}
               required
             />
+            <Input placeholder="Segundo apellido (opcional)" value={form.secondLastName} onChange={(e) => setForm({ ...form, secondLastName: e.target.value })} />
             <Input
               placeholder="Cargo"
               value={form.position}
@@ -297,7 +315,7 @@ export function EmployeeListPage() {
                 <TableRow>
                   <Td>{employee.documentNumber}</Td>
                   <Td>
-                    {employee.firstName} {employee.lastName}
+                    {[employee.firstName, employee.middleName, employee.lastName, employee.secondLastName].filter(Boolean).join(" ")}
                   </Td>
                   <Td>
                     {editingId === employee.id ? (
@@ -381,6 +399,11 @@ export function EmployeeListPage() {
                   <TableRow>
                     <Td colSpan={8} className="bg-slate-50">
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+                        <Input label="Primer nombre" value={editValues.firstName} onChange={(e) => setEditValues({ ...editValues, firstName: e.target.value })} />
+                        <Input label="Segundo nombre" value={editValues.middleName} onChange={(e) => setEditValues({ ...editValues, middleName: e.target.value })} />
+                        <Input label="Primer apellido" value={editValues.lastName} onChange={(e) => setEditValues({ ...editValues, lastName: e.target.value })} />
+                        <Input label="Segundo apellido" value={editValues.secondLastName} onChange={(e) => setEditValues({ ...editValues, secondLastName: e.target.value })} />
+                        <div className="hidden sm:block" />
                         <Select
                           value={editValues.salaryType}
                           onChange={(e) => setEditValues({ ...editValues, salaryType: e.target.value })}
