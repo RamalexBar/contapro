@@ -45,25 +45,12 @@ import {
   emailPayslips,
 } from "../api/payroll.api";
 import { downloadPayrollBankFile } from "../lib/payroll-bank-file";
+import { PAYROLL_STATUS_LABEL, payrollName } from "../lib/payroll-labels";
 
 type PayrollTab = "payrolls" | "employees" | "electronic" | "more";
 const PAYROLL_TABS: PayrollTab[] = ["payrolls", "electronic", "more"];
 
-/** Nombre como en Siigo: "JUNIO 2026", y la quincena si aplica. */
-function payrollName(p: PayrollRecord): string {
-  const base = `${MONTH_NAMES[p.month - 1]!.toUpperCase()} ${p.year}`;
-  if (p.periodType === "MONTHLY" || p.entryMode === "PAID_ENTRY") return base;
-  const days = (Date.parse(p.endDate) - Date.parse(p.startDate)) / 86_400_000;
-  if (days > 16) return base;
-  return `${base} - ${Number(p.startDate.slice(8, 10)) <= 15 ? "1a" : "2a"} quincena`;
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  DRAFT: "Borrador",
-  CALCULATED: "Calculada",
-  APPROVED: "Aprobada",
-  PAID: "Pagada",
-};
+const STATUS_LABEL = PAYROLL_STATUS_LABEL;
 
 const DEDUCTION_TYPE_LABEL: Record<string, string> = {
   LOAN_DEDUCTION: "Libranza",
@@ -174,10 +161,14 @@ export function PayrollPage() {
         startDate: new Date(payrollForm.startDate),
         endDate: new Date(payrollForm.endDate),
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["payrolls"] });
+    onSuccess: async (created) => {
       setPayrollForm(emptyPayrollForm());
       setShowCreate(false);
+      // Como en Siigo: al crear la nomina se calcula y se pasa de una vez a liquidarla (si el calculo
+      // falla, la pantalla de liquidar muestra «Calcular» y el motivo).
+      if (canCalculate) await calculatePayroll(created.id).catch(() => undefined);
+      queryClient.invalidateQueries({ queryKey: ["payrolls"] });
+      navigate(`/payroll/${created.id}/liquidar`);
     },
   });
 
@@ -463,11 +454,16 @@ export function PayrollPage() {
                       {(payroll.employeeCount ?? 0) > 0 && <span className="block text-xs text-slate-600">{payroll.employeeCount} empleado(s)</span>}
                     </Td>
                     <Td className="space-x-2 text-right">
+                      {payroll.entryMode !== "PAID_ENTRY" && (payroll.status === "DRAFT" || payroll.status === "CALCULATED") && (
+                        <Button size="sm" onClick={() => navigate(`/payroll/${payroll.id}/liquidar`)}>
+                          Liquidar
+                        </Button>
+                      )}
                       <Button size="sm" variant="secondary" onClick={() => setExpandedId(expandedId === payroll.id ? null : payroll.id)}>
                         {expandedId === payroll.id ? "Ocultar" : "Ver detalle"}
                       </Button>
                       {canCalculate && (payroll.status === "DRAFT" || payroll.status === "CALCULATED") && (
-                        <Button size="sm" onClick={() => calculateMutation.mutate(payroll.id)} loading={calculateMutation.isPending}>
+                        <Button size="sm" variant="secondary" onClick={() => calculateMutation.mutate(payroll.id)} loading={calculateMutation.isPending}>
                           Calcular
                         </Button>
                       )}

@@ -69,7 +69,8 @@ model Payroll {
   // Excel tal como se pagaron (meses atrasados de nomina electronica); no se recalcula.
   entryMode       String    @default("CALCULATED")
 
-  details PayrollDetail[]
+  details       PayrollDetail[]
+  hourNovelties PayrollHourNovelty[]
 
   // startDate en la llave: en nomina quincenal hay dos periodos BIWEEKLY en el mismo mes (1-15 y 16-fin).
   @@unique([companyId, branchId, year, month, periodType, startDate])
@@ -201,4 +202,22 @@ model PayrollBonus {
 
   @@index([companyId, employeeId, date])
   @@map("payroll_bonuses")
+}
+
+/// Horas extra y recargos digitados en «Liquidar nomina» (como en Siigo), ademas de los que salen de las
+/// marcaciones de Horarios. kind: OVERTIME_DAY, OVERTIME_NIGHT, NIGHT_SURCHARGE, SUNDAY, SUNDAY_NIGHT,
+/// SUNDAY_OVERTIME_DAY, SUNDAY_OVERTIME_NIGHT. Ver PAYROLL_HOUR_KINDS en payroll-calculator.ts.
+model PayrollHourNovelty {
+  id              String   @id @default(uuid())
+  companyId       String
+  payrollId       String
+  payroll         Payroll  @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+  employeeId      String
+  kind            String
+  hours           Decimal  @db.Decimal(8, 2)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, payrollId, employeeId])
+  @@map("payroll_hour_novelties")
 }

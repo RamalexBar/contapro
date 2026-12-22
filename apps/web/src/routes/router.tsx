@@ -14,6 +14,7 @@ import { POSPage } from "../features/pos/pages/POSPage";
 import { CashSessionPage } from "../features/cash/pages/CashSessionPage";
 import { EmployeeListPage } from "../features/employees/pages/EmployeeListPage";
 import { PayrollPage } from "../features/payroll/pages/PayrollPage";
+import { PayrollLiquidationPage } from "../features/payroll/pages/PayrollLiquidationPage";
 import { TimeTrackingPage } from "../features/timetracking/pages/TimeTrackingPage";
 import { TimeOffPage } from "../features/time-off/pages/TimeOffPage";
 import { RbacPage } from "../features/rbac/pages/RbacPage";
@@ -134,6 +135,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <PayrollPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/payroll/:id/liquidar",
+        element: (
+          <ProtectedRoute>
+            <PayrollLiquidationPage />
           </ProtectedRoute>
         ),
       },

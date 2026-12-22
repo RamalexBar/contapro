@@ -16,7 +16,18 @@ import { renderPayslipPdf as renderPayslipPdfForEmail } from "./infrastructure/p
 import { generateElectronicPayrollUseCase, resubmitPayrollUseCase } from "../electronic-invoicing/electronic-invoicing.container";
 import { IssueElectronicPayrollUseCase } from "./application/use-cases/issue-electronic-payroll.use-case";
 import { employeeRepo } from "../employees/employees.container";
-import { timeTrackingRepo } from "../timetracking/timetracking.container";
+import {
+  timeTrackingRepo,
+  timeOffRepo,
+  requestVacationUseCase,
+  requestLeavePermissionUseCase,
+  registerAbsenceUseCase,
+  submitSickLeaveUseCase,
+  approveTimeOffUseCase,
+} from "../timetracking/timetracking.container";
+import { PrismaPayrollHourNoveltyRepository } from "./infrastructure/prisma-payroll-hour-novelty.repository";
+import { PayrollNoveltiesUseCase } from "./application/use-cases/payroll-novelties.use-case";
+import { PayrollNoveltyController } from "./interfaces/payroll-novelty.controller";
 import { PrismaPayrollParameterRepository } from "./infrastructure/prisma-payroll-parameter.repository";
 import { PrismaPayrollRepository } from "./infrastructure/prisma-payroll.repository";
 import { PrismaPayrollDeductionRepository } from "./infrastructure/prisma-payroll-deduction.repository";
@@ -65,6 +76,13 @@ export const listPayrollParametersUseCase = new ListPayrollParametersUseCase(pay
 const benefitSettlementRepo = new PrismaBenefitSettlementRepository();
 const issueElectronicPayrollUseCase = new IssueElectronicPayrollUseCase(payrollRepo, generateElectronicPayrollUseCase, resubmitPayrollUseCase, auditService, benefitSettlementRepo);
 
+const payrollHourNoveltyRepo = new PrismaPayrollHourNoveltyRepository();
+const calculatePayrollUseCase = new CalculatePayrollUseCase(payrollRepo, employeeRepo, timeTrackingRepo, payrollParameterRepo, payrollDeductionRepo, companyReader, auditService, new PrismaPayrollNoveltyReader(), payrollBonusRepo, payrollCommissionReader, payrollHourNoveltyRepo);
+const createPayrollDeductionUseCase = new CreatePayrollDeductionUseCase(payrollDeductionRepo, employeeRepo, auditService);
+const cancelPayrollDeductionUseCase = new CancelPayrollDeductionUseCase(payrollDeductionRepo, auditService);
+const createPayrollBonusUseCase = new CreatePayrollBonusUseCase(payrollBonusRepo, employeeRepo, auditService);
+const cancelPayrollBonusUseCase = new CancelPayrollBonusUseCase(payrollBonusRepo, auditService);
+
 export const payrollController = new PayrollController(
   payrollRepo,
   employeeRepo,
@@ -72,7 +90,7 @@ export const payrollController = new PayrollController(
   listPayrollParametersUseCase,
   new CreatePayrollUseCase(payrollRepo, auditService),
   new ListPayrollsUseCase(payrollRepo),
-  new CalculatePayrollUseCase(payrollRepo, employeeRepo, timeTrackingRepo, payrollParameterRepo, payrollDeductionRepo, companyReader, auditService, new PrismaPayrollNoveltyReader(), payrollBonusRepo, payrollCommissionReader),
+  calculatePayrollUseCase,
   new ApprovePayrollUseCase(
     payrollRepo,
     payrollDeductionRepo,
@@ -83,9 +101,9 @@ export const payrollController = new PayrollController(
     payrollCommissionReader
   ),
   new PayPayrollUseCase(payrollRepo, auditService),
-  new CreatePayrollDeductionUseCase(payrollDeductionRepo, employeeRepo, auditService),
+  createPayrollDeductionUseCase,
   new ListPayrollDeductionsUseCase(payrollDeductionRepo),
-  new CancelPayrollDeductionUseCase(payrollDeductionRepo, auditService),
+  cancelPayrollDeductionUseCase,
   whatsAppDeliveryLogRepo,
   sendPayslipWhatsAppUseCase,
   new UpdatePayrollSettingsUseCase(companyReader, auditService),
@@ -110,7 +128,29 @@ export const benefitSettlementController = new BenefitSettlementController(
 
 /** Bonificaciones no salariales (entran en la nomina del periodo de su fecha). */
 export const payrollBonusController = new PayrollBonusController(
-  new CreatePayrollBonusUseCase(payrollBonusRepo, employeeRepo, auditService),
+  createPayrollBonusUseCase,
   new ListPayrollBonusesUseCase(payrollBonusRepo),
-  new CancelPayrollBonusUseCase(payrollBonusRepo, auditService)
+  cancelPayrollBonusUseCase
+);
+
+export const payrollNoveltyController = new PayrollNoveltyController(
+  new PayrollNoveltiesUseCase({
+    payrollRepo,
+    employeeRepo,
+    hourRepo: payrollHourNoveltyRepo,
+    timeOffRepo,
+    bonusRepo: payrollBonusRepo,
+    deductionRepo: payrollDeductionRepo,
+    requestVacation: requestVacationUseCase,
+    requestLeavePermission: requestLeavePermissionUseCase,
+    submitSickLeave: submitSickLeaveUseCase,
+    registerAbsence: registerAbsenceUseCase,
+    approveTimeOff: approveTimeOffUseCase,
+    createBonus: createPayrollBonusUseCase,
+    cancelBonus: cancelPayrollBonusUseCase,
+    createDeduction: createPayrollDeductionUseCase,
+    cancelDeduction: cancelPayrollDeductionUseCase,
+    calculate: calculatePayrollUseCase,
+    audit: auditService,
+  })
 );

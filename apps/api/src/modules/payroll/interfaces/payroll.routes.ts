@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { tenantContextMiddleware } from "../../../shared/middlewares/tenant-context.middleware";
 import { requirePermission } from "../../../shared/middlewares/require-permission.middleware";
-import { benefitSettlementController, payrollController, payrollBonusController } from "../payroll.container";
+import { benefitSettlementController, payrollController, payrollBonusController, payrollNoveltyController } from "../payroll.container";
 
 export const payrollRouter = Router();
 payrollRouter.use(tenantContextMiddleware);
@@ -20,6 +20,10 @@ payrollRouter.post("/payrolls", requirePermission("payroll.create"), payrollCont
 payrollRouter.post("/payrolls/paid-entry", requirePermission("payroll.approve"), payrollController.registerPaidEntry);
 payrollRouter.get("/payrolls", requirePermission("payroll.read"), payrollController.list);
 payrollRouter.get("/payrolls/:id", requirePermission("payroll.read"), payrollController.getById);
+// «Liquidar nomina» (como en Siigo): novedades de cada empleado y recalculo al momento.
+payrollRouter.get("/payrolls/:id/novelties", requirePermission("payroll.read"), payrollNoveltyController.list);
+payrollRouter.post("/payrolls/:id/novelties", requirePermission("payroll.calculate"), payrollNoveltyController.add);
+payrollRouter.delete("/payrolls/:id/novelties/:source/:noveltyId", requirePermission("payroll.calculate"), payrollNoveltyController.remove);
 payrollRouter.post("/payrolls/:id/calculate", requirePermission("payroll.calculate"), payrollController.calculate);
 payrollRouter.post("/payrolls/:id/approve", requirePermission("payroll.approve"), payrollController.approve);
 // Emitir (o reintentar) la nomina electronica del mes de esta nomina.

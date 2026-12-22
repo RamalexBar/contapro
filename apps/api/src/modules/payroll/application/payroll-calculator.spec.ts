@@ -475,3 +475,36 @@ describe("payslipPeriodLabel", () => {
     expect(payslipPeriodLabel(d("2026-12-01"), d("2026-12-31"))).toBe("Diciembre de 2026");
   });
 });
+
+describe("calculateEmployeePayroll - horas digitadas en «Liquidar nomina»", () => {
+  const start = new Date("2026-12-01");
+  const end = new Date("2026-12-31");
+  const run = (manual: Parameters<typeof calculateEmployeePayroll>[10]) =>
+    calculateEmployeePayroll(makeEmployee({ baseSalary: 2100000 }), makeParameter(), [], start, end, [], undefined, [], [], 0, manual);
+  const item = (r: ReturnType<typeof run>, code: string) => r.items.find((i) => i.conceptCode === code);
+
+  it("paga extras diurnas/nocturnas y recargo nocturno con el valor hora legal (dic. 2026: 210 h)", () => {
+    const r = run([
+      { kind: "OVERTIME_DAY", hours: 4 },
+      { kind: "OVERTIME_NIGHT", hours: 2 },
+      { kind: "NIGHT_SURCHARGE", hours: 10 },
+    ]);
+    const hour = 2100000 / 210;
+    expect(item(r, "OVERTIME_DAY")?.amount).toBeCloseTo(4 * hour * 1.25, 2);
+    expect(item(r, "OVERTIME_NIGHT")?.amount).toBeCloseTo(2 * hour * 1.75, 2);
+    expect(item(r, "NIGHT_SURCHARGE")?.amount).toBeCloseTo(10 * hour * 0.35, 2);
+  });
+
+  it("la extra dominical lleva su recargo de extra mas el dominical (90% en dic. 2026)", () => {
+    const r = run([{ kind: "SUNDAY_OVERTIME_DAY", hours: 3 }, { kind: "SUNDAY", hours: 8 }]);
+    const hour = 2100000 / 210;
+    expect(item(r, "OVERTIME_DAY")?.quantity).toBe(3);
+    expect(item(r, "SUNDAY_SURCHARGE")?.quantity).toBe(11);
+    expect(item(r, "SUNDAY_SURCHARGE")?.amount).toBeCloseTo(11 * hour * 0.9, 2);
+  });
+
+  it("sin horas digitadas no cambia nada", () => {
+    const r = run([]);
+    expect(r.items.some((i) => ["OVERTIME_DAY", "OVERTIME_NIGHT", "NIGHT_SURCHARGE", "SUNDAY_SURCHARGE"].includes(i.conceptCode))).toBe(false);
+  });
+});

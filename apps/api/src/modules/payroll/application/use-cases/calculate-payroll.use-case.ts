@@ -10,6 +10,7 @@ import type { ICompanyReader } from "../../domain/company-reader.repository";
 import type { IPayrollDeductionRepository } from "../../domain/payroll-deduction.repository";
 import type { IPayrollParameterRepository } from "../../domain/payroll-parameter.repository";
 import type { IPayrollNoveltyReader } from "../../domain/payroll-novelty.reader";
+import type { IPayrollHourNoveltyRepository } from "../../domain/payroll-hour-novelty.repository";
 import type { EmployeeCalculationResult, IPayrollRepository, PayrollRecord } from "../../domain/payroll.repository";
 import { calculateEmployeePayroll } from "../payroll-calculator";
 
@@ -26,7 +27,9 @@ export class CalculatePayrollUseCase {
     private readonly audit: AuditService,
     private readonly noveltyReader: IPayrollNoveltyReader,
     private readonly bonusRepo?: IPayrollBonusRepository,
-    private readonly commissionReader?: IPayrollCommissionReader
+    private readonly commissionReader?: IPayrollCommissionReader,
+    /** Horas extra y recargos digitados en «Liquidar nomina» (se suman a las marcaciones). */
+    private readonly hourRepo?: Pick<IPayrollHourNoveltyRepository, "listForPayroll">
   ) {}
 
   async execute(payrollId: string): Promise<PayrollRecord> {
@@ -45,6 +48,7 @@ export class CalculatePayrollUseCase {
     // Pisos legales: salario minimo (ordinario) y 13 SMMLV (integral).
     assertLegalSalaries(employees, parameter.minimumWage, legalMonthlyHoursDivisor(payroll.endDate, parameter.monthlyHoursDivisor) / 5);
 
+    const manualHours = this.hourRepo ? await this.hourRepo.listForPayroll(payroll.id) : [];
     const results: EmployeeCalculationResult[] = [];
     for (const employee of employees) {
       const timeEntries = await this.timeTrackingRepo.listClosedForPeriod(employee.id, payroll.startDate, payroll.endDate);
@@ -57,7 +61,7 @@ export class CalculatePayrollUseCase {
           : [];
       const commissionAmount = commissions.reduce((s, c) => s + c.amount, 0);
       results.push(
-        calculateEmployeePayroll(employee, parameter, timeEntries, payroll.startDate, payroll.endDate, activeDeductions, companyOptions, novelties, bonuses, commissionAmount)
+        calculateEmployeePayroll(employee, parameter, timeEntries, payroll.startDate, payroll.endDate, activeDeductions, companyOptions, novelties, bonuses, commissionAmount, manualHours.filter((h) => h.employeeId === employee.id))
       );
     }
 

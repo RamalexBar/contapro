@@ -28,13 +28,20 @@ export const timeTrackingController = new TimeTrackingController(
   timeTrackingRepo
 );
 
+// Exportados: «Liquidar nomina» (payroll.container.ts) registra novedades con estos mismos casos de uso.
+export const requestVacationUseCase = new RequestVacationUseCase(timeOffRepo, employeeRepo, auditService);
+export const requestLeavePermissionUseCase = new RequestLeavePermissionUseCase(timeOffRepo, employeeRepo, auditService);
+export const registerAbsenceUseCase = new RegisterAbsenceUseCase(timeOffRepo, employeeRepo, auditService);
+export const submitSickLeaveUseCase = new SubmitSickLeaveUseCase(timeOffRepo, employeeRepo, auditService);
+export const approveTimeOffUseCase = new ApproveTimeOffUseCase(timeOffRepo, auditService);
+
 export const timeOffController = new TimeOffController(
   timeOffRepo,
-  new RequestVacationUseCase(timeOffRepo, employeeRepo, auditService),
-  new RequestLeavePermissionUseCase(timeOffRepo, employeeRepo, auditService),
-  new RegisterAbsenceUseCase(timeOffRepo, employeeRepo, auditService),
-  new SubmitSickLeaveUseCase(timeOffRepo, employeeRepo, auditService),
-  new ApproveTimeOffUseCase(timeOffRepo, auditService),
+  requestVacationUseCase,
+  requestLeavePermissionUseCase,
+  registerAbsenceUseCase,
+  submitSickLeaveUseCase,
+  approveTimeOffUseCase,
   new RejectTimeOffUseCase(timeOffRepo, auditService),
   new TimeOffNotificationsUseCase(timeOffRepo, employeeRepo)
 );

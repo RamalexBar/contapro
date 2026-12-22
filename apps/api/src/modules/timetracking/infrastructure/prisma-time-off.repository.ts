@@ -103,6 +103,19 @@ export class PrismaTimeOffRepository implements ITimeOffRepository {
     return prisma.absence.create({ data });
   }
 
+  async findAbsenceByIdOrThrow(id: string): Promise<AbsenceRecord> {
+    const companyId = getTenantContext().companyId;
+    const absence = await prisma.absence.findFirst({ where: { id, employee: { companyId } } });
+    if (!absence) throw new NotFoundError("Absence", id);
+    return absence;
+  }
+
+  async deleteAbsence(id: string): Promise<void> {
+    await this.findAbsenceByIdOrThrow(id);
+    const companyId = getTenantContext().companyId;
+    await prisma.absence.deleteMany({ where: { id, employee: { companyId } } });
+  }
+
   async listAbsences(filter?: { employeeId?: string }): Promise<AbsenceRecord[]> {
     const companyId = getTenantContext().companyId;
     return prisma.absence.findMany({

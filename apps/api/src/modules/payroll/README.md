@@ -310,3 +310,36 @@ se reporta a la DIAN tiene que ser exactamente lo que se pago, asi que no se vue
 - **Correo opcional por empleado al enviar** (2026-12-16): el boton abre una lista con cada empleado y su correo
   (precargado del empleado, editable); el que quede en blanco no se le envia. `POST /payrolls/:id/payslips/email` con
   `{ recipients: [{ employeeId, email }] }`; sin lista usa el correo guardado. Verificado en vivo (sin clave de Resend).
+
+## Liquidar nomina como en Siigo (2026-12-22)
+
+Pantalla web `/payroll/:id/liquidar`, que se abre al crear una nomina (se calcula sola) o con «Liquidar» en Mis
+nominas. Muestra una fila por empleado con salario, dias, extras y recargos, novedades, devengado, deducciones y neto,
+mas los totales de la nomina. Al abrir un empleado se ven sus devengos y deducciones y se registran o quitan sus
+novedades, y la nomina se recalcula al momento.
+
+- `GET/POST /payrolls/:id/novelties` y `DELETE /payrolls/:id/novelties/:source/:noveltyId`
+  (`PayrollNoveltiesUseCase`). Las novedades se guardan donde ya vivian, aprobadas de una vez, con los mismos casos
+  de uso de su modulo (exportados de `timetracking.container.ts`):
+  - vacaciones, incapacidades, licencias y ausencias van a Horarios;
+  - la bonificacion no salarial va a `PayrollBonus`, con fecha de cierre del periodo;
+  - «otra deduccion» va a `PayrollDeduction` como libranza con total igual a la cuota, y se salda al aprobar.
+  - Vacaciones, incapacidades, licencias y ausencias exigen el permiso `timeoff.manage`.
+- **Horas extra y recargos digitados**: tabla nueva `PayrollHourNovelty`, migracion
+  `20261222120000_payroll_hour_novelties`.
+  - Hay 7 clases de hora: extra diurna o nocturna, recargo nocturno, dominical o festivo diurno o nocturno, y extra
+    dominical diurna o nocturna.
+  - Se suman a las horas de las marcaciones del reloj en `calculateEmployeePayroll` (parametro `manualHours`).
+  - El recargo dominical usa el porcentaje legal vigente al cierre del periodo.
+- **Quitar una novedad**:
+  - Solo se puede con la nomina en borrador o calculada.
+  - Vacaciones, licencias e incapacidades quedan rechazadas con la nota «Quitada al liquidar la nomina». Las
+    ausencias se borran.
+  - No se puede quitar lo que se cruza con otro periodo ni las deducciones recurrentes. La pantalla muestra un
+    candado con el motivo.
+- **Limitaciones**:
+  - No hay bonificacion salarial digitada, solo la no salarial.
+  - La «otra deduccion» de una sola vez tambien aparece en otras nominas en borrador del mismo empleado hasta que
+    se apruebe una.
+- Verificado en vivo con la demo: horas, vacaciones, incapacidad, licencia, ausencia y deduccion se agregan y se
+  quitan, y el neto vuelve al valor anterior.

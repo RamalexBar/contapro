@@ -125,6 +125,9 @@ export interface ITimeOffRepository {
 
   createAbsence(data: CreateAbsenceData): Promise<AbsenceRecord>;
   listAbsences(filter?: { employeeId?: string }): Promise<AbsenceRecord[]>;
+  findAbsenceByIdOrThrow(id: string): Promise<AbsenceRecord>;
+  /** Solo para quitar una ausencia desde «Liquidar nomina» mientras la nomina no este aprobada. */
+  deleteAbsence(id: string): Promise<void>;
 
   createSickLeave(data: CreateSickLeaveData): Promise<SickLeaveRecord>;
   listSickLeaves(filter?: { employeeId?: string; status?: string }): Promise<SickLeaveRecord[]>;

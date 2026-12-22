@@ -154,6 +154,45 @@ function classifyTimeEntries(entries: TimeEntryRecord[], parameterSundayPercent:
   return buckets;
 }
 
+/**
+ * Horas digitadas en «Liquidar nomina» (como en Siigo), ademas de las marcaciones de Horarios:
+ * - OVERTIME_DAY / OVERTIME_NIGHT: hora extra diurna / nocturna.
+ * - NIGHT_SURCHARGE: recargo nocturno (hora ordinaria de noche).
+ * - SUNDAY: hora ordinaria en domingo o festivo (recargo dominical); SUNDAY_NIGHT: ademas de noche.
+ * - SUNDAY_OVERTIME_DAY / SUNDAY_OVERTIME_NIGHT: hora extra en domingo o festivo (extra + dominical).
+ * El recargo dominical usa el % legal vigente al cierre del periodo (Ley 2466 de 2025).
+ */
+export const PAYROLL_HOUR_KINDS = [
+  "OVERTIME_DAY",
+  "OVERTIME_NIGHT",
+  "NIGHT_SURCHARGE",
+  "SUNDAY",
+  "SUNDAY_NIGHT",
+  "SUNDAY_OVERTIME_DAY",
+  "SUNDAY_OVERTIME_NIGHT",
+] as const;
+export type PayrollHourKind = (typeof PAYROLL_HOUR_KINDS)[number];
+export interface ManualPayrollHours {
+  kind: PayrollHourKind;
+  hours: number;
+}
+
+function addManualHours(buckets: HourBuckets, manual: ManualPayrollHours[], sundayPercent: number): void {
+  for (const m of manual) {
+    const h = Math.max(0, m.hours);
+    if (h <= 0) continue;
+    const isSunday = m.kind.startsWith("SUNDAY");
+    if (m.kind === "OVERTIME_DAY" || m.kind === "SUNDAY_OVERTIME_DAY") buckets.overtimeDayHours += h;
+    else if (m.kind === "OVERTIME_NIGHT" || m.kind === "SUNDAY_OVERTIME_NIGHT") buckets.overtimeNightHours += h;
+    else if (m.kind === "NIGHT_SURCHARGE" || m.kind === "SUNDAY_NIGHT") buckets.ordinaryNightHours += h;
+    else if (m.kind === "SUNDAY") buckets.ordinaryDayHours += h;
+    if (isSunday) {
+      buckets.sundayOrdinaryHours += h;
+      buckets.sundayPercentHours += h * sundayPercent;
+    }
+  }
+  for (const key of Object.keys(buckets) as Array<keyof HourBuckets>) buckets[key] = round2(buckets[key]);
+}
 
 /** Opciones de la empresa que cambian la liquidacion (no dependen del empleado ni del año). */
 export interface PayrollCompanyOptions {
@@ -262,7 +301,8 @@ export function calculateEmployeePayroll(
   companyOptions: PayrollCompanyOptions = DEFAULT_COMPANY_OPTIONS,
   novelties: PayrollNovelty[] = [],
   bonuses: Array<{ amount: number; description: string }> = [],
-  commissionAmount = 0
+  commissionAmount = 0,
+  manualHours: ManualPayrollHours[] = []
 ): EmployeeCalculationResult {
   const daysWorked = daysWorkedInPeriod(periodStart, periodEnd, employee.hireDate, employee.terminationDate);
   const proration = daysWorked / DAYS_IN_PAYROLL_MONTH;
@@ -329,6 +369,7 @@ export function calculateEmployeePayroll(
   }
 
   const hours = classifyTimeEntries(timeEntries, parameter.sundayHolidaySurchargePercent);
+  addManualHours(hours, manualHours, legalSundaySurchargePercent(periodEnd, parameter.sundayHolidaySurchargePercent));
 
   let overtimeDayAmount = 0;
   if (hours.overtimeDayHours > 0) {

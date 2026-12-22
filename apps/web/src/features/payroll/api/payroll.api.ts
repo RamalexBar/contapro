@@ -342,3 +342,56 @@ export function createPayrollBonus(input: { employeeId: string; date: string; am
 export function cancelPayrollBonus(id: string): Promise<PayrollBonusRecord> {
   return apiFetch(`/payroll-bonuses/${id}/cancel`, { method: "POST" });
 }
+
+// ---- «Liquidar nomina» (como en Siigo): novedades por empleado desde la tabla de la nomina ----
+export type PayrollHourKind =
+  | "OVERTIME_DAY"
+  | "OVERTIME_NIGHT"
+  | "NIGHT_SURCHARGE"
+  | "SUNDAY"
+  | "SUNDAY_NIGHT"
+  | "SUNDAY_OVERTIME_DAY"
+  | "SUNDAY_OVERTIME_NIGHT";
+
+export type PayrollNoveltyInput =
+  | { kind: "HOURS"; employeeId: string; hourKind: PayrollHourKind; hours: number }
+  | { kind: "VACATION"; employeeId: string; startDate: string; endDate: string; daysTaken?: number }
+  | { kind: "SICK_LEAVE"; employeeId: string; startDate: string; endDate: string; type: "GENERAL" | "LABOR_ARL" | "MATERNITY" }
+  | {
+      kind: "LEAVE";
+      employeeId: string;
+      type: "PERSONAL" | "PATERNITY" | "MATERNITY" | "BEREAVEMENT" | "OTHER";
+      startDate: string;
+      endDate: string;
+      paid: boolean;
+    }
+  | { kind: "ABSENCE"; employeeId: string; date: string; reason?: string }
+  | { kind: "BONUS"; employeeId: string; amount: number; description: string }
+  | { kind: "DEDUCTION"; employeeId: string; amount: number; description: string };
+
+export type PayrollNoveltySource = PayrollNoveltyInput["kind"];
+
+export interface PayrollNoveltyView {
+  source: PayrollNoveltySource;
+  id: string;
+  employeeId: string;
+  type?: string;
+  startDate?: string;
+  endDate?: string;
+  quantity?: number;
+  amount?: number;
+  description?: string;
+  lockedReason?: string;
+}
+
+export function listPayrollNovelties(payrollId: string): Promise<{ data: PayrollNoveltyView[] }> {
+  return apiFetch(`/payrolls/${payrollId}/novelties`);
+}
+
+export function addPayrollNovelty(payrollId: string, input: PayrollNoveltyInput): Promise<PayrollRecord> {
+  return apiFetch(`/payrolls/${payrollId}/novelties`, { method: "POST", body: input });
+}
+
+export function removePayrollNovelty(payrollId: string, source: PayrollNoveltySource, id: string): Promise<PayrollRecord> {
+  return apiFetch(`/payrolls/${payrollId}/novelties/${source}/${id}`, { method: "DELETE" });
+}

@@ -69,6 +69,7 @@ const TENANT_MODELS = new Set([
   "Employee",
   "Payroll",
   "PayrollDeduction",
+  "PayrollHourNovelty",
   "BenefitSettlement",
   "SyncDevice",
   "SyncOutbox",
