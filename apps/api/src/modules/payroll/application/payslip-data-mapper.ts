@@ -74,6 +74,7 @@ export interface PayslipPdfData {
     position: string;
     contractType: string;
     baseSalary?: number;
+    hireDate?: Date;
     /** «Transferencia - Bancolombia 123...» */
     payment?: string;
   };
@@ -181,6 +182,7 @@ export function mapToPayslipPdfData(
       position: employee.position,
       contractType: employee.contractType,
       baseSalary: employee.baseSalary,
+      hireDate: employee.hireDate,
       payment: employee.bankName && employee.bankAccountNumber ? `Transferencia - ${employee.bankName} ${employee.bankAccountNumber}` : undefined,
     },
     periodStart: summary.period?.startDate ? new Date(summary.period.startDate) : null,

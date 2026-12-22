@@ -146,7 +146,12 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
     [data.counterpartyLabel, data.counterparty.name],
     [data.counterparty.documentType ?? "Documento", data.counterparty.documentNumber],
   ];
+  if (data.counterparty.address) partyRows.push(["Dirección", data.counterparty.address]);
+  if (data.counterparty.city) partyRows.push(["Ciudad", data.counterparty.city]);
+  if (data.counterparty.phone) partyRows.push(["Teléfono", data.counterparty.phone]);
+  if (data.counterparty.email) partyRows.push(["Correo", data.counterparty.email]);
   const dateRows: Array<[string, string]> = [["Emisión", formatIssueDate(data.issueDate)]];
+  for (const extra of data.extraDateRows ?? []) dateRows.push(extra);
   if (data.paymentLabel) dateRows.push(["Forma de pago", data.paymentLabel]);
 
   const measure = (rows: Array<[string, string]>, valueW: number) =>
@@ -228,7 +233,13 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
   const totalRows: Array<[string, string, boolean]> = [];
   if (data.subtotal !== undefined) totalRows.push(["Subtotal", data.subtotal, false]);
   if (data.taxTotal !== undefined) totalRows.push(["IVA", data.taxTotal, false]);
-  totalRows.push([data.documentTypeLabel.includes("NÓMINA") ? "Total" : "Total a pagar", data.total, true]);
+  const withholdings = data.withholdings ?? [];
+  totalRows.push([data.documentTypeLabel.includes("NÓMINA") ? "Total" : withholdings.length > 0 ? "Total" : "Total a pagar", data.total, withholdings.length === 0]);
+  // Retenciones practicadas (documento soporte, como Siigo): restan del total y dejan el neto a pagar.
+  if (withholdings.length > 0) {
+    for (const w of withholdings) totalRows.push([w.label, `-${w.amount}`, false]);
+    totalRows.push(["Neto a pagar", data.netPayable ?? data.total, true]);
+  }
   const totalsH = totalRows.length * 18 + 6;
 
   const summary: Array<[string, string]> = [];
@@ -256,7 +267,7 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
     }
     doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 9.5 : 8.5).fillColor(INK);
     doc.text(label, totalsX + 8, ty + 5, { width: 90 });
-    doc.text(formatMoney(value), totalsX + 90, ty + 5, { width: totalsW - 98, align: "right" });
+    doc.text(value.startsWith("-") ? `- ${formatMoney(value.slice(1))}` : formatMoney(value), totalsX + 90, ty + 5, { width: totalsW - 98, align: "right" });
     ty += 18;
   });
 
@@ -282,7 +293,7 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
   if (data.issuer.economicActivity) footer.push({ text: `Actividad económica (CIIU) ${data.issuer.economicActivity}.` });
   if (data.uniqueCodeLabel && data.uniqueCode) footer.push({ text: `${data.uniqueCodeLabel}: ${data.uniqueCode}`, bold: true });
   if (data.issuer.receiptFooter) footer.push({ text: data.issuer.receiptFooter });
-  footer.push({ text: data.footerNote ?? DEFAULT_FOOTER });
+  footer.push({ text: data.footerNote ?? DEFAULT_FOOTER.replace("CUFE", data.uniqueCodeLabel || "CUFE") });
 
   doc.fontSize(7);
   const footerH = footer.reduce((h, f) => h + doc.font(f.bold ? "Helvetica-Bold" : "Helvetica").heightOfString(f.text, { width: W }) + 2, 0) + 8;

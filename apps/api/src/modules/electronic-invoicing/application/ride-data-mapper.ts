@@ -4,7 +4,7 @@ import type { ElectronicDebitNoteWithXml } from "../domain/electronic-debit-note
 import type { ElectronicSupportDocumentWithXml } from "../domain/electronic-support-document.repository";
 import type { ElectronicPayrollWithXml } from "../domain/electronic-payroll.repository";
 import type { DianDocumentType, NumberingResolutionRecord } from "../domain/invoice-numbering-resolution.repository";
-import { calculateTax, round2 } from "@erp/shared-utils";
+import { calculateTax, findDaneMunicipality, round2 } from "@erp/shared-utils";
 import { extractNoteReason, extractPayrollDocument, extractUblDocument, type ExtractedLine } from "./xml-document-extractor";
 
 /**
@@ -25,7 +25,13 @@ export interface RideDocumentData {
   signed: boolean;
   issuer: RideIssuer;
   counterpartyLabel: string;
-  counterparty: { documentType?: string; documentNumber: string; name: string };
+  counterparty: { documentType?: string; documentNumber: string; name: string; address?: string; city?: string; phone?: string; email?: string };
+  /** Filas extra del recuadro de fechas (p. ej. «Fecha operación» del documento soporte). */
+  extraDateRows?: Array<[string, string]>;
+  /** Retenciones practicadas (documento soporte): se muestran restando del total. */
+  withholdings?: Array<{ label: string; amount: string }>;
+  /** Total menos retenciones. */
+  netPayable?: string;
   lines: ExtractedLine[];
   subtotal?: string;
   taxTotal?: string;
@@ -302,6 +308,7 @@ export function mapNoteToRideData(
  * preexistente, ver README) -- el RIDE muestra solo el resumen de totales. */
 export function mapSupportDocumentToRideData(doc: ElectronicSupportDocumentWithXml, company: RideCompanyInfo, resolution: RideResolutionInfo | null): RideDocumentData {
   const parsed = extractUblDocument(doc.xmlContent);
+  const { counterpartyDetails, ...details } = supportDocumentDetailsFromRequest(doc.providerRequest);
   const total = parsed.total ?? "0.00";
   return {
     documentTypeLabel: "DOCUMENTO SOPORTE ELECTRÓNICO",
@@ -314,13 +321,111 @@ export function mapSupportDocumentToRideData(doc: ElectronicSupportDocumentWithX
     signed: doc.signedXmlContent !== null,
     issuer: withCompanyInfo({ nit: parsed.customer.documentNumber, legalName: parsed.customer.name }, company),
     counterpartyLabel: "Proveedor",
-    counterparty: parsed.supplier,
+    counterparty: { ...parsed.supplier, ...counterpartyDetails },
     lines: [],
     subtotal: parsed.subtotal,
     taxTotal: parsed.taxAmount,
     total,
     qrPayload: buildQrPayload(doc.fullNumber, doc.issueDate, parsed.customer.documentNumber, total, doc.cuds),
     resolution,
+    ...details,
+  };
+}
+
+/** Lo que se envio al proveedor tecnologico para un documento soporte (ver ThirdPartySupportDocumentInput). */
+interface SupportDocumentRequest {
+  observation?: string;
+  provider?: { address?: string | null; email?: string | null; phone?: string | null; municipalityCode?: string | null };
+  lines?: Array<{
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    discountPercent?: number;
+    taxPercent: number;
+    withholdings?: Array<{ type: string; ratePercent: number }>;
+  }>;
+  withholdings?: Array<{ type: string; ratePercent: number }>;
+  total?: number;
+  creditAmount?: number;
+  dueDate?: string | null;
+  operationDate?: string | null;
+}
+
+const WITHHOLDING_LABEL: Record<string, string> = { RETEFUENTE: "ReteFuente", RETEICA: "ReteICA", RETEIVA: "ReteIVA" };
+const pct = (n: number) => `${n.toLocaleString("es-CO", { maximumFractionDigits: 3 })} %`;
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/**
+ * Renglones, retenciones por renglon, forma de pago, fecha de la operacion y direccion del proveedor del
+ * documento soporte, tomados de lo que se envio a la DIAN por Factus -- los mismos datos que muestra
+ * Siigo en su representacion grafica (el XML guardado no trae los renglones).
+ */
+type SupportDocumentDetails = Partial<RideDocumentData> & { counterpartyDetails?: Partial<RideDocumentData["counterparty"]> };
+
+export function supportDocumentDetailsFromRequest(raw: string | null): SupportDocumentDetails {
+  if (!raw) return {};
+  let req: SupportDocumentRequest;
+  try {
+    req = JSON.parse(raw) as SupportDocumentRequest;
+  } catch {
+    return {};
+  }
+  if (!Array.isArray(req.lines)) return {};
+
+  let subtotal = 0;
+  let taxTotal = 0;
+  const withheld = new Map<string, number>();
+  const lines: ExtractedLine[] = req.lines.map((line) => {
+    const base = round2(line.quantity * line.unitPrice * (1 - (line.discountPercent ?? 0) / 100));
+    const tax = calculateTax(base, line.taxPercent);
+    subtotal = round2(subtotal + base);
+    taxTotal = round2(taxTotal + tax);
+    const rules = (line.withholdings ?? req.withholdings ?? []).filter((w) => w.ratePercent > 0 && WITHHOLDING_LABEL[w.type]);
+    for (const w of rules) {
+      const label = `${WITHHOLDING_LABEL[w.type]} ${pct(w.ratePercent)}`;
+      const amount = round2(((w.type === "RETEIVA" ? tax : base) * w.ratePercent) / 100);
+      if (amount > 0) withheld.set(label, round2((withheld.get(label) ?? 0) + amount));
+    }
+    const retLabel = rules.map((w) => `${WITHHOLDING_LABEL[w.type]} ${pct(w.ratePercent)}`).join(", ");
+    return {
+      description: retLabel ? `${line.description}\nRetención: ${retLabel}` : line.description,
+      quantity: String(line.quantity),
+      unitPrice: money(line.unitPrice),
+      taxPercent: money(line.taxPercent),
+      taxAmount: money(tax),
+      total: money(base),
+    };
+  });
+  const withholdings = [...withheld].map(([label, amount]) => ({ label, amount: money(amount) }));
+  const total = round2(subtotal + taxTotal);
+  const withheldTotal = round2(withholdings.reduce((s, w) => s + Number(w.amount), 0));
+
+  const credit = Math.min(req.creditAmount ?? 0, total);
+  const due = req.dueDate ? dmy(req.dueDate.slice(0, 10)) : null;
+  const paymentLabel =
+    credit <= 0
+      ? "Contado - Efectivo"
+      : credit >= total
+        ? `Crédito${due ? ` - vence ${due}` : ""}`
+        : `Contado ${money(round2(total - credit))} y crédito ${money(credit)}${due ? ` (vence ${due})` : ""}`;
+
+  const p = req.provider;
+  const municipality = findDaneMunicipality(p?.municipalityCode ?? null);
+  return {
+    lines,
+    subtotal: money(subtotal),
+    taxTotal: money(taxTotal),
+    total: money(total),
+    ...(withholdings.length > 0 ? { withholdings, netPayable: money(round2(total - withheldTotal)) } : {}),
+    paymentLabel,
+    ...(req.observation ? { observation: req.observation } : {}),
+    ...(req.operationDate ? { extraDateRows: [["Operación", `${dmy(req.operationDate.slice(0, 10))} (acumulado semanal)`]] as Array<[string, string]> } : {}),
+    counterpartyDetails: {
+      address: p?.address ?? undefined,
+      city: municipality ? `${municipality.name} - ${municipality.department}` : undefined,
+      phone: p?.phone ?? undefined,
+      email: p?.email ?? undefined,
+    },
   };
 }
 

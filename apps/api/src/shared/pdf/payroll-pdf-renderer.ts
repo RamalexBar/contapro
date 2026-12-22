@@ -42,6 +42,8 @@ export interface PayrollPdfData {
     contract?: string;
     baseSalary?: number;
     payment?: string;
+    /** Filas adicionales (tipo de trabajador, salario integral, lugar de trabajo...). */
+    extraRows?: Array<[string, string]>;
   };
   period: {
     label: string;
@@ -49,6 +51,8 @@ export interface PayrollPdfData {
     to: Date | null;
     paymentDate?: Date | null;
     days?: string;
+    /** Fecha de ingreso, tiempo laborado, fecha de generacion... */
+    extraRows?: Array<[string, string]>;
   };
   novelties?: string;
   earnings: PayrollPdfLine[];
@@ -152,6 +156,7 @@ export async function renderPayrollPdf(data: PayrollPdfData): Promise<Buffer> {
   if (data.employee.contract) workerRows.push(["Contrato", data.employee.contract]);
   if (data.employee.baseSalary !== undefined) workerRows.push(["Salario básico", formatMoney(data.employee.baseSalary)]);
   if (data.employee.payment) workerRows.push(["Pago", data.employee.payment]);
+  for (const extra of data.employee.extraRows ?? []) workerRows.push(extra);
   const periodRows: Array<[string, string]> = [
     ["Periodo", data.period.label],
     ["Desde", formatDateDmy(data.period.from)],
@@ -159,6 +164,7 @@ export async function renderPayrollPdf(data: PayrollPdfData): Promise<Buffer> {
   ];
   if (data.period.paymentDate) periodRows.push(["Fecha de pago", formatDateDmy(data.period.paymentDate)]);
   if (data.period.days) periodRows.push(["Días", data.period.days]);
+  for (const extra of data.period.extraRows ?? []) periodRows.push(extra);
 
   const workerValueW = workerW - 16 - labelW;
   const periodValueW = periodW - 16 - labelW;

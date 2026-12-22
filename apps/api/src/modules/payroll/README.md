@@ -364,3 +364,13 @@ los colores y recuadros de la factura electronica (`shared/pdf/pdf-style.ts`, co
 - Nomina electronica: de lo que se envio a Factus (`providerRequest`), que trae todos los conceptos.
 - Si no hay `providerRequest`, se usa el XML guardado. Si ese XML no trae al empleador, la razon social y el NIT
   salen de la empresa.
+- **Comparado con lo que emitio Siigo** (2026-12-22, contra los XML archivados DNE123 y DS-1-18 de TecniNacional):
+  - **Nomina electronica**: el PDF ahora muestra tambien los campos que trae el XML de Siigo y que faltaban: fecha
+    de ingreso, tiempo laborado (dias calendario, 235 en DNE123 como Siigo), fecha de generacion, tipo de
+    trabajador, salario integral y lugar de trabajo.
+  - **Documento soporte** (`supportDocumentDetailsFromRequest` en electronic-invoicing): el PDF ya no muestra solo
+    totales. Ahora sale con lo enviado a Factus:
+    - renglones con cantidad, valor unitario y retencion del renglon;
+    - retenciones restando y neto a pagar;
+    - forma de pago (contado o credito con vencimiento) y fecha de la operacion (acumulado semanal);
+    - direccion y ciudad del proveedor.

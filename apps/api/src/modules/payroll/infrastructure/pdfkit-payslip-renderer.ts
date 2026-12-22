@@ -41,6 +41,9 @@ export async function renderPayslipPdf(data: PayslipPdfData): Promise<Buffer> {
       to: data.periodEnd,
       paymentDate: data.paymentDate,
       days,
+      extraRows: data.employee.hireDate
+        ? [["Ingreso", `${data.employee.hireDate.toISOString().slice(8, 10)}/${data.employee.hireDate.toISOString().slice(5, 7)}/${data.employee.hireDate.toISOString().slice(0, 4)}`]]
+        : [],
     },
     novelties: data.noveltiesLabel || undefined,
     earnings: data.earnings,

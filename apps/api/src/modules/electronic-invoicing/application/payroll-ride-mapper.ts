@@ -3,6 +3,7 @@ import type { PayrollPdfData, PayrollPdfLine } from "../../../shared/pdf/payroll
 import { payrollItemsToPdfLines, type PayrollItemLike } from "../../../shared/pdf/payroll-concepts";
 import { buildQrPayload, decodeLogoDataUrl, type RideCompanyInfo } from "./ride-data-mapper";
 import { extractPayrollDocument } from "./xml-document-extractor";
+import { findDaneMunicipality } from "@erp/shared-utils";
 
 /**
  * Representacion grafica de la nomina electronica con el formato de nomina (igual a la factura, ver
@@ -25,6 +26,11 @@ interface ProviderPayrollRequest {
     contractTypeCode?: string;
     salary?: number;
     daysWorked?: number;
+    entryDate?: string;
+    workerTypeCode?: string;
+    integralSalary?: boolean;
+    address?: string | null;
+    municipalityCode?: string | null;
   };
   items?: PayrollItemLike[];
   netPay?: number;
@@ -40,6 +46,25 @@ const DIAN_CONTRACTS: Record<string, string> = {
   "5": "Prácticas o pasantías",
 };
 const PAYMENT_METHODS: Record<string, string> = { CASH: "Efectivo", TRANSFER: "Transferencia", CHECK: "Cheque" };
+/** Tipos de trabajador DIAN (tabla 5.5.3) mas comunes. */
+const WORKER_TYPES: Record<string, string> = {
+  "01": "Dependiente",
+  "02": "Servicio doméstico",
+  "04": "Madre comunitaria",
+  "12": "Aprendiz SENA (lectiva)",
+  "19": "Aprendiz SENA (productiva)",
+  "23": "Practicante",
+};
+const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+function municipalityName(code: string | null | undefined): string | undefined {
+  const m = findDaneMunicipality(code ?? null);
+  return m ? `${m.name} - ${m.department}` : undefined;
+}
+/** Dias calendario desde el ingreso hasta el fin del periodo (ambos incluidos): el «TiempoLaborado» que
+ * reporta la DIAN (Siigo DNE123: ingreso 08/11/2025, fin 30/06/2026 -> 235). */
+function daysSince(start: Date, end: Date): number {
+  return Math.round((Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()) - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())) / 86_400_000) + 1;
+}
 
 function parseRequest(raw: string | null): ProviderPayrollRequest | null {
   if (!raw) return null;
@@ -120,6 +145,11 @@ export function mapPayrollToPayrollPdfData(
       contract: w?.contractTypeCode ? DIAN_CONTRACTS[w.contractTypeCode] : undefined,
       baseSalary: w?.salary,
       payment,
+      extraRows: [
+        ...(w?.workerTypeCode ? [["Tipo", WORKER_TYPES[w.workerTypeCode] ?? w.workerTypeCode] as [string, string]] : []),
+        ...(w?.integralSalary !== undefined ? [["Salario integral", w.integralSalary ? "Sí" : "No"] as [string, string]] : []),
+        ...(w?.address ? [["Lugar de trabajo", [w.address, municipalityName(w.municipalityCode)].filter(Boolean).join(", ")] as [string, string]] : []),
+      ],
     },
     period: {
       label: `${MONTHS[month - 1]} de ${year}`,
@@ -127,6 +157,10 @@ export function mapPayrollToPayrollPdfData(
       to,
       paymentDate,
       days: w?.daysWorked !== undefined ? String(w.daysWorked) : undefined,
+      extraRows: [
+        ...(w?.entryDate ? [["Ingreso", dmy(w.entryDate)] as [string, string], ["Tiempo laborado", `${daysSince(new Date(w.entryDate), to)} días`] as [string, string]] : []),
+        ["Generación", dmy(doc.issueDate.toISOString())],
+      ],
     },
     earnings,
     deductions,
