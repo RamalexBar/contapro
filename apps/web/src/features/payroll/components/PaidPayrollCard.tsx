@@ -7,7 +7,8 @@ import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
 import { Alert } from "../../../components/ui/Alert";
 import { listEmployees } from "../../employees/api/employee.api";
-import { registerPaidPayroll, type PaidPayrollRowInput } from "../api/payroll.api";
+import { listPayrollParameters, registerPaidPayroll, type PaidPayrollRowInput } from "../api/payroll.api";
+import { AUTOFILL_TRIGGERS, autoFillPaidValues } from "../lib/paid-payroll-autofill";
 import {
   PAID_FIELDS,
   downloadPaidPayrollTemplate,
@@ -54,6 +55,9 @@ export function PaidPayrollCard() {
     );
   }, [employeesData, year, month]);
 
+  const { data: parameters } = useQuery({ queryKey: ["payroll-parameters"], queryFn: listPayrollParameters, enabled: open });
+  const parameter = (parameters?.data ?? []).find((p) => p.year === year);
+
   const selected = employees.filter((e) => included[e.id]);
 
   // Elegir un empleado (clic o doble clic en su nombre, o «Escribir valores»): queda marcado y se abren
@@ -65,7 +69,12 @@ export function PaidPayrollCard() {
   }
 
   function setField(employeeId: string, key: PaidField, value: string) {
-    setValues((prev) => ({ ...prev, [employeeId]: { ...prev[employeeId], [key]: value } }));
+    setValues((prev) => {
+      const next = { ...prev[employeeId], [key]: value };
+      // Con el salario y los dias se llenan solos el auxilio, horas extra, salud, pension y FSP.
+      const filled = parameter && AUTOFILL_TRIGGERS.includes(key) ? autoFillPaidValues(next, parameter, new Date(Date.UTC(year, month, 0, 12))) : next;
+      return { ...prev, [employeeId]: filled };
+    });
     setIncluded((prev) => ({ ...prev, [employeeId]: true }));
     setConfirming(false);
   }
