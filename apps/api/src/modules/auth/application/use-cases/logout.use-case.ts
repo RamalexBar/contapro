@@ -7,9 +7,7 @@ export class LogoutUseCase {
 
   async execute(refreshToken: string): Promise<void> {
     const stored = await this.userRepo.findRefreshToken(sha256(refreshToken));
-    if (stored && !stored.revokedAt) {
-      await this.userRepo.revokeRefreshToken(stored.id);
-    }
+    if (stored) await this.userRepo.endRefreshToken(stored.id);
     await this.audit.record({
       action: "LOGOUT",
       entityType: "User",

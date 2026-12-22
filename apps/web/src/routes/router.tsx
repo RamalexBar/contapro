@@ -6,6 +6,7 @@ import { RegisterPage } from "../features/auth/pages/RegisterPage";
 import { ForgotPasswordPage } from "../features/auth/pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "../features/auth/pages/ResetPasswordPage";
 import { EnterWithLinkPage } from "../features/auth/pages/EnterWithLinkPage";
+import { ChangePasswordPage } from "../features/auth/pages/ChangePasswordPage";
 import { PrivacyPolicyPage } from "../features/marketing/pages/PrivacyPolicyPage";
 import { DashboardPage } from "../features/dashboard/pages/DashboardPage";
 import { ProductListPage } from "../features/inventory/pages/ProductListPage";
@@ -278,6 +279,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <CollectionsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/account/password",
+        element: (
+          <ProtectedRoute>
+            <ChangePasswordPage />
           </ProtectedRoute>
         ),
       },

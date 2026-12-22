@@ -27,6 +27,7 @@ export type AuditAction =
   | "USER_CREATED"
   | "USER_UPDATED"
   | "LOGIN_SUCCESS"
+  | "PASSWORD_CHANGED"
   | "LOGIN_FAILED"
   | "LOGOUT"
   | "EMPLOYEE_CREATED"

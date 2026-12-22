@@ -8,23 +8,43 @@ export class ApiError extends Error {
   }
 }
 
-async function refreshAccessToken(): Promise<boolean> {
-  const { refreshToken, user, setSession, clearSession } = useAuthStore.getState();
+// Una sola renovacion a la vez: antes cada peticion que recibia 401 renovaba por su cuenta con el
+// mismo token; la primera lo rotaba, las demas fallaban y sacaban al usuario al login.
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshAccessToken(usedAccessToken: string | null): Promise<boolean> {
+  refreshInFlight ??= doRefresh(usedAccessToken).finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function doRefresh(usedAccessToken: string | null): Promise<boolean> {
+  // Otra pestana pudo haber renovado ya (comparten el almacenamiento): se toma esa sesion.
+  await useAuthStore.persist.rehydrate();
+  const { accessToken, refreshToken, user, setSession, clearSession } = useAuthStore.getState();
+  if (accessToken && accessToken !== usedAccessToken) return true;
   if (!refreshToken) return false;
+  let res: Response;
   try {
-    const res = await fetch(`${BASE_URL}/auth/refresh`, {
+    res = await fetch(`${BASE_URL}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
     });
-    if (!res.ok) throw new Error("refresh failed");
-    const data = await res.json();
-    if (user) setSession(data.accessToken, data.refreshToken, user);
-    return true;
   } catch {
+    // Sin internet un momento: no se cierra la sesion, la proxima peticion lo vuelve a intentar.
+    return false;
+  }
+  if (res.status === 401 || res.status === 403) {
+    // La sesion de verdad ya no sirve (vencio, la cerraron o cambio la contrasena): al login.
     clearSession();
     return false;
   }
+  if (!res.ok) return false;
+  const data = await res.json();
+  if (user) setSession(data.accessToken, data.refreshToken, user);
+  return true;
 }
 
 interface RequestOptions {
@@ -47,7 +67,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   });
 
   if (res.status === 401 && options.retry !== false) {
-    const refreshed = await refreshAccessToken();
+    const refreshed = await refreshAccessToken(accessToken);
     if (refreshed) return apiFetch<T>(path, { ...options, retry: false });
   }
 

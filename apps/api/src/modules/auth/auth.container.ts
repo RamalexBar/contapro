@@ -17,6 +17,7 @@ import { LogoutUseCase } from "./application/use-cases/logout.use-case";
 import { RequestPasswordResetUseCase } from "./application/use-cases/request-password-reset.use-case";
 import { ResetPasswordUseCase } from "./application/use-cases/reset-password.use-case";
 import { SwitchBranchUseCase } from "./application/use-cases/switch-branch.use-case";
+import { ChangePasswordUseCase } from "./application/use-cases/change-password.use-case";
 import { CreateLoginLinkUseCase, LoginWithLinkUseCase } from "./application/use-cases/login-links.use-case";
 import { PrismaLoginLinkRepository } from "./infrastructure/prisma-login-link.repository";
 import { AuthController } from "./interfaces/auth.controller";
@@ -41,5 +42,6 @@ export const authController = new AuthController(
   new RequestPasswordResetUseCase(userRepo, passwordResetTokenRepo, passwordResetNotifier),
   new ResetPasswordUseCase(userRepo, passwordResetTokenRepo),
   new SwitchBranchUseCase(userRepo, auditService),
-  new LoginWithLinkUseCase(userRepo, loginLinkRepo, auditService)
+  new LoginWithLinkUseCase(userRepo, loginLinkRepo, auditService),
+  new ChangePasswordUseCase(userRepo, auditService)
 );

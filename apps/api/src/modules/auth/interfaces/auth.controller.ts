@@ -7,10 +7,16 @@ import type { RequestPasswordResetUseCase } from "../application/use-cases/reque
 import type { ResetPasswordUseCase } from "../application/use-cases/reset-password.use-case";
 import type { SwitchBranchUseCase } from "../application/use-cases/switch-branch.use-case";
 import type { LoginWithLinkUseCase } from "../application/use-cases/login-links.use-case";
+import type { ChangePasswordUseCase } from "../application/use-cases/change-password.use-case";
 import { z } from "zod";
 import { switchBranchSchema } from "@erp/shared-types";
 import { getTenantContext } from "../../../shared/context/request-context";
 import { forgotPasswordSchema, loginSchema, refreshTokenSchema, registerCompanySchema, resetPasswordSchema } from "./auth.validators";
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Escriba la contrasena actual"),
+  newPassword: z.string().min(8, "La contrasena nueva debe tener al menos 8 caracteres").max(200),
+});
 
 export class AuthController {
   constructor(
@@ -21,8 +27,20 @@ export class AuthController {
     private readonly requestPasswordResetUseCase: RequestPasswordResetUseCase,
     private readonly resetPasswordUseCase: ResetPasswordUseCase,
     private readonly switchBranchUseCase: SwitchBranchUseCase,
-    private readonly loginWithLinkUseCase: LoginWithLinkUseCase
+    private readonly loginWithLinkUseCase: LoginWithLinkUseCase,
+    private readonly changePasswordUseCase: ChangePasswordUseCase
   ) {}
+
+  changePassword = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = changePasswordSchema.parse(req.body);
+      res.json(
+        await this.changePasswordUseCase.execute(getTenantContext().userId, body, { ipAddress: req.ip, userAgent: req.headers["user-agent"] })
+      );
+    } catch (err) {
+      next(err);
+    }
+  };
 
   /** Entrar con un enlace de un solo uso (boton «Entrar a Contapro» de Cajapro). */
   loginWithLink = async (req: Request, res: Response, next: NextFunction) => {

@@ -223,8 +223,17 @@ export class PrismaUserRepository implements IUserRepository {
     await basePrisma.refreshToken.update({ where: { id: tokenId }, data: { revokedAt: new Date() } });
   }
 
+  async endRefreshToken(tokenId: string): Promise<void> {
+    const now = new Date();
+    await basePrisma.refreshToken.updateMany({ where: { id: tokenId, revokedAt: null }, data: { revokedAt: now } });
+    await basePrisma.refreshToken.updateMany({ where: { id: tokenId, expiresAt: { gt: now } }, data: { expiresAt: now } });
+  }
+
   async revokeAllRefreshTokensForUser(userId: string): Promise<void> {
-    await basePrisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    const now = new Date();
+    await basePrisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+    // Tambien vencidos: asi ni un token recien rotado (margen de RefreshTokenUseCase) sirve despues.
+    await basePrisma.refreshToken.updateMany({ where: { userId, expiresAt: { gt: now } }, data: { expiresAt: now } });
   }
 
   async updatePassword(userId: string, passwordHash: string): Promise<void> {

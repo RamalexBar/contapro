@@ -36,3 +36,11 @@ export function listMyBranches(): Promise<{ data: SelectableBranch[]; currentBra
 export function switchBranch(branchId: string): Promise<{ accessToken: string; user: AuthTokensResponse["user"] }> {
   return apiFetch("/auth/switch-branch", { method: "POST", body: { branchId } });
 }
+
+/** Cambiar la propia contrasena estando dentro: devuelve una sesion nueva (las demas se cierran). */
+export function changePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ accessToken: string; refreshToken: string; user: import("@erp/shared-types").AuthenticatedUser }> {
+  return apiFetch("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } });
+}

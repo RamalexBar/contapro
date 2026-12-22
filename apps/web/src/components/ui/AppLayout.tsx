@@ -1,5 +1,5 @@
 import { useState, type PropsWithChildren } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -27,6 +27,7 @@ import {
   Target,
   Truck,
   UserCircle,
+  KeyRound,
   UserRound,
   Users,
   Wallet,
@@ -143,6 +144,8 @@ const NAV_SECTIONS: NavSection[] = [
       { to: "/rbac", label: "Roles y permisos", icon: ShieldCheck, permissions: ["rbac.manage"] },
       { to: "/audit", label: "Auditoría", icon: History, permissions: ["audit.read"] },
       { to: "/billing", label: "Mi suscripción", icon: CreditCard, permissions: ["billing.manage"] },
+      // Para todos: cada usuario cambia su propia contrasena.
+      { to: "/account/password", label: "Cambiar contraseña", icon: KeyRound },
       // Manual de uso para todos los usuarios (apps/api/scripts/user-manual genera el PDF).
       { to: "/manual-contapro.pdf", label: "Ver manual", icon: BookMarked, external: true },
     ],
@@ -433,10 +436,14 @@ export function AppLayout({ children }: PropsWithChildren) {
           <div className="flex min-w-0 items-center gap-4">
             <CreateMenu />
             <BranchSwitcher />
-            <div className="hidden items-center gap-2 text-sm font-medium text-slate-700 sm:flex">
+            <Link
+              to="/account/password"
+              title="Cambiar contraseña"
+              className="hidden items-center gap-2 text-sm font-medium text-slate-700 hover:text-brand-600 sm:flex"
+            >
               <UserCircle size={20} className="text-slate-400" />
               <span className="max-w-[12rem] truncate">{user?.fullName}</span>
-            </div>
+            </Link>
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">{children}</main>

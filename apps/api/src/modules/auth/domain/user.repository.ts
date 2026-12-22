@@ -62,7 +62,10 @@ export interface IUserRepository {
   createCompanyWithAdmin(input: CreateCompanyWithAdminInput): Promise<CreatedCompanyWithAdmin>;
   saveRefreshToken(userId: string, tokenId: string, tokenHash: string, expiresAt: Date, ip?: string): Promise<void>;
   findRefreshToken(tokenHash: string): Promise<{ id: string; userId: string; expiresAt: Date; revokedAt: Date | null } | null>;
+  /** Rotacion: revoca el token usado (RefreshTokenUseCase le da un margen corto, ver REFRESH_REUSE_GRACE_MS). */
   revokeRefreshToken(tokenId: string): Promise<void>;
+  /** Cierre a proposito (Salir): revocado y vencido, sin margen. */
+  endRefreshToken(tokenId: string): Promise<void>;
   /** Usado por ResetPasswordUseCase -- revoca todas las sesiones activas del usuario despues de
    * un reseteo de contrasena, buena practica de seguridad (si alguien mas tenia sesion abierta
    * con la contrasena vieja, queda deslogueado). */
