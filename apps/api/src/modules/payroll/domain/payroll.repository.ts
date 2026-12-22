@@ -13,6 +13,8 @@ export interface PayrollRecord {
   paidAt: Date | null;
   /** CALCULATED (liquidada por Contapro) o PAID_ENTRY ("Nomina ya pagada", valores digitados). */
   entryMode?: string;
+  /** Empleados escogidos para la nomina; vacio = todos los activos del periodo. */
+  employeeIds?: string[];
   /** Solo en list(): suma del neto a pagar y numero de empleados liquidados. */
   totalNetPay?: number;
   employeeCount?: number;
@@ -64,6 +66,7 @@ export interface CreatePayrollData {
   endDate: Date;
   createdByUserId: string;
   entryMode?: string;
+  employeeIds?: string[];
 }
 
 export interface PayrollItemCalc {
@@ -90,6 +93,7 @@ export interface EmployeeCalculationResult {
 export interface IPayrollRepository {
   create(data: CreatePayrollData): Promise<PayrollRecord>;
   findByIdOrThrow(id: string): Promise<PayrollRecord>;
+  setEmployeeIds(id: string, employeeIds: string[]): Promise<void>;
   findWithDetailsOrThrow(id: string): Promise<PayrollWithDetails>;
   /** Todas las nominas de la empresa en ese mes (quincenas y sucursales), con su detalle. */
   listMonthWithDetails(year: number, month: number): Promise<PayrollWithDetails[]>;

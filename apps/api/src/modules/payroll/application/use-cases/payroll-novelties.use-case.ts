@@ -60,8 +60,8 @@ interface Exec<I, O = unknown> {
 }
 
 export interface PayrollNoveltiesDeps {
-  payrollRepo: Pick<IPayrollRepository, "findByIdOrThrow">;
-  employeeRepo: Pick<IEmployeeRepository, "findByIdOrThrow">;
+  payrollRepo: Pick<IPayrollRepository, "findByIdOrThrow" | "setEmployeeIds">;
+  employeeRepo: Pick<IEmployeeRepository, "findByIdOrThrow" | "listActiveForPeriod">;
   hourRepo: IPayrollHourNoveltyRepository;
   timeOffRepo: Pick<
     ITimeOffRepository,
@@ -359,6 +359,31 @@ export class PayrollNoveltiesUseCase {
       entityId: payroll.id,
       description: `Novedad de nomina quitada (${source})`,
       metadata: { source, id, employeeId },
+    });
+    return this.d.calculate.execute(payroll.id);
+  }
+
+  /** «+ Agregar empleado» / «Quitar de esta nomina» (como Siigo), y se recalcula. */
+  async changeEmployees(payrollId: string, action: "ADD" | "REMOVE", employeeId: string): Promise<PayrollRecord> {
+    const payroll = await this.editablePayroll(payrollId);
+    const employee = await this.d.employeeRepo.findByIdOrThrow(employeeId);
+    const active = await this.d.employeeRepo.listActiveForPeriod(payroll.branchId, payroll.startDate, payroll.endDate);
+    let ids = payroll.employeeIds?.length ? payroll.employeeIds.filter((id) => active.some((e) => e.id === id)) : active.map((e) => e.id);
+    if (action === "ADD") {
+      if (!active.some((e) => e.id === employeeId)) {
+        throw new ValidationError(`${employee.firstName} ${employee.lastName} no está activo en este periodo (revise su fecha de ingreso o de retiro)`);
+      }
+      if (!ids.includes(employeeId)) ids = [...ids, employeeId];
+    } else {
+      ids = ids.filter((id) => id !== employeeId);
+      if (ids.length === 0) throw new ValidationError("La nómina debe tener al menos un empleado");
+    }
+    await this.d.payrollRepo.setEmployeeIds(payroll.id, ids);
+    await this.d.audit.record({
+      action: action === "ADD" ? "PAYROLL_EMPLOYEE_ADDED" : "PAYROLL_EMPLOYEE_REMOVED",
+      entityType: "Payroll",
+      entityId: payroll.id,
+      description: `${action === "ADD" ? "Agregado a" : "Quitado de"} la nomina ${payroll.month}/${payroll.year}: ${employee.firstName} ${employee.lastName}`,
     });
     return this.d.calculate.execute(payroll.id);
   }

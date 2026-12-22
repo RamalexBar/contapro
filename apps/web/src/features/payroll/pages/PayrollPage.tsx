@@ -148,6 +148,13 @@ export function PayrollPage() {
   const [tab, setTab] = useState<PayrollTab>(PAYROLL_TABS.includes(params.get("tab") as PayrollTab) ? (params.get("tab") as PayrollTab) : "payrolls");
   const [showCreate, setShowCreate] = useState(params.get("new") === "1");
   const [confirmDialog, confirm] = useConfirm();
+  // Como Siigo: al crear la nomina se escogen los empleados (todos marcados por defecto).
+  const [excludedIds, setExcludedIds] = useState<string[]>([]);
+  const periodEmployees = (employees?.data ?? []).filter(
+    (e) =>
+      e.hireDate.slice(0, 10) <= payrollForm.endDate &&
+      (!e.terminationDate || e.terminationDate.slice(0, 10) >= payrollForm.startDate)
+  );
   const updatePeriod = (changes: Partial<{ year: number; month: number; preset: PeriodPreset }>) => {
     const next = { ...payrollForm, ...changes };
     setPayrollForm({ ...next, ...periodDates(next.year, next.month, next.preset) });
@@ -160,9 +167,12 @@ export function PayrollPage() {
         periodType: payrollForm.periodType,
         startDate: new Date(payrollForm.startDate),
         endDate: new Date(payrollForm.endDate),
+        employeeIds:
+          excludedIds.length > 0 ? periodEmployees.filter((e) => !excludedIds.includes(e.id)).map((e) => e.id) : undefined,
       }),
     onSuccess: async (created) => {
       setPayrollForm(emptyPayrollForm());
+      setExcludedIds([]);
       setShowCreate(false);
       // Como en Siigo: al crear la nomina se calcula y se pasa de una vez a liquidarla (si el calculo
       // falla, la pantalla de liquidar muestra «Calcular» y el motivo).
@@ -332,11 +342,37 @@ export function PayrollPage() {
               required
             />
             <div className="self-end">
-              <Button type="submit" loading={createPayrollMutation.isPending}>
+              <Button
+                type="submit"
+                loading={createPayrollMutation.isPending}
+                disabled={periodEmployees.length > 0 && periodEmployees.every((e) => excludedIds.includes(e.id))}
+              >
                 Crear periodo
               </Button>
             </div>
           </form>
+          {periodEmployees.length > 0 && (
+            <div className="mt-4">
+              <p className="mb-2 text-xs font-semibold text-slate-600">
+                Empleados a liquidar: {periodEmployees.filter((e) => !excludedIds.includes(e.id)).length} de {periodEmployees.length}{" "}
+                <span className="font-normal text-slate-400">(desmarque a quien no trabajó en este periodo)</span>
+              </p>
+              <div className="grid gap-1 sm:grid-cols-3">
+                {periodEmployees.map((e) => (
+                  <label key={e.id} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={!excludedIds.includes(e.id)}
+                      onChange={(ev) =>
+                        setExcludedIds((prev) => (ev.target.checked ? prev.filter((id) => id !== e.id) : [...prev, e.id]))
+                      }
+                    />
+                    {e.firstName} {e.lastName}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           {createPayrollMutation.isError && (
             <Alert tone="danger" className="mt-2">
               {(createPayrollMutation.error as Error).message}

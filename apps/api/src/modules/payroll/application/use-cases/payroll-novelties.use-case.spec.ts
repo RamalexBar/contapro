@@ -36,8 +36,11 @@ function setup(payroll = makePayroll()) {
     status: "APPROVED",
   };
   const deps = {
-    payrollRepo: { findByIdOrThrow: vi.fn(async () => payroll) },
-    employeeRepo: { findByIdOrThrow: vi.fn(async (id: string) => ({ id, firstName: "Ana", lastName: "Aguirre" })) },
+    payrollRepo: { findByIdOrThrow: vi.fn(async () => payroll), setEmployeeIds: vi.fn(async () => undefined) },
+    employeeRepo: {
+      findByIdOrThrow: vi.fn(async (id: string) => ({ id, firstName: "Ana", lastName: "Aguirre" })),
+      listActiveForPeriod: vi.fn(async () => [{ id: "e1" }, { id: "e2" }, { id: "e3" }] as never[]),
+    },
     hourRepo: {
       listForPayroll: vi.fn(async () => hours),
       create: vi.fn(async (d: { payrollId: string; employeeId: string; kind: string; hours: number }) => {
@@ -158,5 +161,18 @@ describe("PayrollNoveltiesUseCase («Liquidar nomina»)", () => {
     expect(list.find((n) => n.source === "VACATION")).toMatchObject({ quantity: 5, lockedReason: undefined });
     expect(list.find((n) => n.source === "DEDUCTION")?.lockedReason).toMatch(/recurrente/);
     await expect(useCase.remove("p1", "DEDUCTION", "d1")).rejects.toThrow(/recurrente/);
+  });
+
+  it("quitar y agregar empleados de la nomina (como Siigo) y se recalcula", async () => {
+    const { useCase, deps } = setup();
+    await useCase.changeEmployees("p1", "REMOVE", "e2");
+    expect(deps.payrollRepo.setEmployeeIds).toHaveBeenLastCalledWith("p1", ["e1", "e3"]);
+    expect(deps.calculate.execute).toHaveBeenCalledWith("p1");
+
+    const one = setup(makePayroll({ employeeIds: ["e1"] }));
+    await expect(one.useCase.changeEmployees("p1", "REMOVE", "e1")).rejects.toThrow(/al menos un empleado/);
+    await one.useCase.changeEmployees("p1", "ADD", "e3");
+    expect(one.deps.payrollRepo.setEmployeeIds).toHaveBeenLastCalledWith("p1", ["e1", "e3"]);
+    await expect(one.useCase.changeEmployees("p1", "ADD", "e9")).rejects.toThrow(/no está activo/);
   });
 });

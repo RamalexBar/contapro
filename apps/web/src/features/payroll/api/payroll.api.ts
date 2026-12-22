@@ -392,6 +392,11 @@ export function addPayrollNovelty(payrollId: string, input: PayrollNoveltyInput)
   return apiFetch(`/payrolls/${payrollId}/novelties`, { method: "POST", body: input });
 }
 
+/** «+ Agregar empleado» / «Quitar de esta nómina» (como Siigo); la nómina se recalcula. */
+export function changePayrollEmployees(payrollId: string, action: "ADD" | "REMOVE", employeeId: string): Promise<PayrollRecord> {
+  return apiFetch(`/payrolls/${payrollId}/employees`, { method: "POST", body: { action, employeeId } });
+}
+
 export function removePayrollNovelty(payrollId: string, source: PayrollNoveltySource, id: string): Promise<PayrollRecord> {
   return apiFetch(`/payrolls/${payrollId}/novelties/${source}/${id}`, { method: "DELETE" });
 }

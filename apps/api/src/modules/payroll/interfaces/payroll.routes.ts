@@ -23,6 +23,7 @@ payrollRouter.get("/payrolls/:id", requirePermission("payroll.read"), payrollCon
 // «Liquidar nomina» (como en Siigo): novedades de cada empleado y recalculo al momento.
 payrollRouter.get("/payrolls/:id/novelties", requirePermission("payroll.read"), payrollNoveltyController.list);
 payrollRouter.post("/payrolls/:id/novelties", requirePermission("payroll.calculate"), payrollNoveltyController.add);
+payrollRouter.post("/payrolls/:id/employees", requirePermission("payroll.calculate"), payrollNoveltyController.changeEmployees);
 payrollRouter.delete("/payrolls/:id/novelties/:source/:noveltyId", requirePermission("payroll.calculate"), payrollNoveltyController.remove);
 payrollRouter.post("/payrolls/:id/calculate", requirePermission("payroll.calculate"), payrollController.calculate);
 payrollRouter.post("/payrolls/:id/approve", requirePermission("payroll.approve"), payrollController.approve);

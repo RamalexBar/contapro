@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronRight, Lock, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Lock, Trash2, UserMinus } from "lucide-react";
 import { formatCOP } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
@@ -21,6 +21,7 @@ import {
   getPayroll,
   listPayrollNovelties,
   removePayrollNovelty,
+  changePayrollEmployees,
   type PayrollDetail,
   type PayrollHourKind,
   type PayrollNoveltyInput,
@@ -129,6 +130,11 @@ export function PayrollLiquidationPage() {
     queryClient.invalidateQueries({ queryKey: ["payrolls"] });
   };
   const calculateMutation = useMutation({ mutationFn: () => calculatePayroll(id), onSuccess: refresh });
+  // «+ Agregar empleado» / «Quitar de esta nómina» (como Siigo).
+  const employeesMutation = useMutation({
+    mutationFn: (v: { action: "ADD" | "REMOVE"; employeeId: string }) => changePayrollEmployees(id, v.action, v.employeeId),
+    onSuccess: refresh,
+  });
   const approveMutation = useMutation({ mutationFn: () => approvePayroll(id), onSuccess: refresh });
 
   const employeeById = useMemo(() => new Map((employees?.data ?? []).map((e) => [e.id, e])), [employees]);
@@ -237,8 +243,41 @@ export function PayrollLiquidationPage() {
       <Card
         noPadding
         title="Empleados"
-        actions={<Input placeholder="Buscar empleado o documento" value={search} onChange={(e) => setSearch(e.target.value)} className="w-64" />}
+        actions={
+          <div className="flex items-center gap-2">
+            {editable && canCalculate && payroll.details.length > 0 && (() => {
+              const inPayroll = new Set(payroll.details.map((d) => d.employeeId));
+              const start = String(payroll.startDate).slice(0, 10);
+              const end = String(payroll.endDate).slice(0, 10);
+              const addable = (employees?.data ?? []).filter(
+                (e) => !inPayroll.has(e.id) && e.hireDate.slice(0, 10) <= end && (!e.terminationDate || e.terminationDate.slice(0, 10) >= start)
+              );
+              return addable.length > 0 ? (
+                <Select
+                  aria-label="Agregar empleado"
+                  value=""
+                  disabled={employeesMutation.isPending}
+                  onChange={(e) => e.target.value && employeesMutation.mutate({ action: "ADD", employeeId: e.target.value })}
+                  className="w-52"
+                >
+                  <option value="">+ Agregar empleado</option>
+                  {addable.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.firstName} {e.lastName}
+                    </option>
+                  ))}
+                </Select>
+              ) : null;
+            })()}
+            <Input placeholder="Buscar empleado o documento" value={search} onChange={(e) => setSearch(e.target.value)} className="w-64" />
+          </div>
+        }
       >
+        {employeesMutation.isError && (
+          <Alert tone="danger" className="m-3">
+            {(employeesMutation.error as Error).message}
+          </Alert>
+        )}
         {payroll.details.length === 0 ? (
           <p className="p-4 text-sm text-slate-500">
             Esta nómina aún no está calculada. Oprima «Calcular» para traer a los empleados activos del periodo.
@@ -257,6 +296,7 @@ export function PayrollLiquidationPage() {
                   <th className="px-2 py-2 text-right">Devengado</th>
                   <th className="px-2 py-2 text-right">Deducciones</th>
                   <th className="px-2 py-2 text-right">Neto a pagar</th>
+                  {editable && canCalculate && <th className="w-8 px-2 py-2"></th>}
                 </tr>
               </thead>
               <tbody>
@@ -296,10 +336,32 @@ export function PayrollLiquidationPage() {
                         <td className="px-2 py-2 text-right tabular-nums">{formatCOP(detail.grossTotal)}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{formatCOP(detail.totalDeductions)}</td>
                         <td className="px-2 py-2 text-right font-semibold tabular-nums text-slate-900">{formatCOP(detail.netPay)}</td>
+                        {editable && canCalculate && (
+                          <td className="px-2 py-2 text-right">
+                            <button
+                              type="button"
+                              title="Quitar de esta nómina"
+                              aria-label={`Quitar a ${fullName(employee)} de esta nómina`}
+                              className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                              disabled={employeesMutation.isPending || payroll.details.length <= 1}
+                              onClick={async (ev) => {
+                                ev.stopPropagation();
+                                const ok = await confirm({
+                                  title: "¿Quitar de esta nómina?",
+                                  message: `${fullName(employee)} no se liquida en este periodo ni se le emite nómina electrónica. Puede volver a agregarlo con «+ Agregar empleado».`,
+                                  confirmLabel: "Quitar",
+                                });
+                                if (ok) employeesMutation.mutate({ action: "REMOVE", employeeId: detail.employeeId });
+                              }}
+                            >
+                              <UserMinus size={16} />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                       {open && (
                         <tr className="border-t border-brand-100 bg-slate-50">
-                          <td colSpan={9} className="px-4 py-4">
+                          <td colSpan={editable && canCalculate ? 10 : 9} className="px-4 py-4">
                             <EmployeeLiquidationPanel
                               payrollId={id}
                               startDate={payroll.startDate.slice(0, 10)}

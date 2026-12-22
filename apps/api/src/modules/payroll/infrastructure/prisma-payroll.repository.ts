@@ -26,6 +26,7 @@ export class PrismaPayrollRepository implements IPayrollRepository {
           endDate: data.endDate,
           createdByUserId: data.createdByUserId,
           entryMode: data.entryMode,
+          employeeIds: data.employeeIds ?? [],
         },
       });
     } catch (err) {
@@ -34,6 +35,12 @@ export class PrismaPayrollRepository implements IPayrollRepository {
       }
       throw err;
     }
+  }
+
+  async setEmployeeIds(id: string, employeeIds: string[]): Promise<void> {
+    const existing = await prisma.payroll.findFirst({ where: { id }, select: { id: true } });
+    if (!existing) throw new NotFoundError("Payroll", id);
+    await prisma.payroll.update({ where: { id }, data: { employeeIds } });
   }
 
   async findByIdOrThrow(id: string): Promise<PayrollRecord> {

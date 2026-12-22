@@ -43,7 +43,10 @@ export class CalculatePayrollUseCase {
     const parameter = await this.parameterRepo.findByYearOrThrow(payroll.year);
     const company = await this.companyReader.findByIdOrThrow(payroll.companyId);
     const companyOptions = { exemptArt1141: company.payrollExemptArt1141 };
-    const employees = await this.employeeRepo.listActiveForPeriod(payroll.branchId, payroll.startDate, payroll.endDate);
+    const active = await this.employeeRepo.listActiveForPeriod(payroll.branchId, payroll.startDate, payroll.endDate);
+    // Como Siigo: si se escogieron empleados para esta nomina, solo esos.
+    const chosen = payroll.employeeIds ?? [];
+    const employees = chosen.length > 0 ? active.filter((e) => chosen.includes(e.id)) : active;
 
     // Pisos legales: salario minimo (ordinario) y 13 SMMLV (integral).
     assertLegalSalaries(employees, parameter.minimumWage, legalMonthlyHoursDivisor(payroll.endDate, parameter.monthlyHoursDivisor) / 5);

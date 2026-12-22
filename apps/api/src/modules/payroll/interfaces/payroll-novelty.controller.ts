@@ -45,6 +45,15 @@ export class PayrollNoveltyController {
     }
   };
 
+  changeEmployees = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = z.object({ action: z.enum(["ADD", "REMOVE"]), employeeId }).parse(req.body);
+      res.json(await this.useCase.changeEmployees(req.params.id, body.action, body.employeeId));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   remove = async (req: Request, res: Response, next: NextFunction) => {
     try {
       res.json(await this.useCase.remove(req.params.id, sourceSchema.parse(req.params.source), req.params.noveltyId));

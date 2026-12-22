@@ -39,6 +39,8 @@ export const createPayrollSchema = z.object({
   periodType: z.enum(["MONTHLY", "BIWEEKLY"]).default("MONTHLY"),
   startDate: z.coerce.date(),
   endDate: z.coerce.date(),
+  /** Empleados que entran (como Siigo); sin esto, todos los activos del periodo. */
+  employeeIds: z.array(z.string().uuid()).optional(),
 });
 export type CreatePayrollInput = z.infer<typeof createPayrollSchema>;
 

@@ -68,6 +68,8 @@ model Payroll {
   // CALCULATED: liquidada por Contapro. PAID_ENTRY: "Nomina ya pagada", valores digitados o importados de
   // Excel tal como se pagaron (meses atrasados de nomina electronica); no se recalcula.
   entryMode       String    @default("CALCULATED")
+  /// Empleados escogidos para esta nomina (como Siigo). Vacio = todos los activos del periodo.
+  employeeIds     String[]  @default([])
 
   details       PayrollDetail[]
   hourNovelties PayrollHourNovelty[]

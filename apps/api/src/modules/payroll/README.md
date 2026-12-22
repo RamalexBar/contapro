@@ -374,3 +374,4 @@ los colores y recuadros de la factura electronica (`shared/pdf/pdf-style.ts`, co
     - retenciones restando y neto a pagar;
     - forma de pago (contado o credito con vencimiento) y fecha de la operacion (acumulado semanal);
     - direccion y ciudad del proveedor.
+- **Escoger empleados (como Siigo, 2026-12-22)**: al crear la nomina se marcan los empleados que entran (todos por defecto; `Payroll.employeeIds`, vacio = todos los activos). En «Liquidar nomina»: «+ Agregar empleado» y el icono «Quitar de esta nomina» (`POST /payrolls/:id/employees`, recalcula). La nomina electronica sale solo para los empleados que quedaron en la nomina.
