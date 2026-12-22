@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCOP } from "@erp/shared-utils";
+import { formatCOP, documentDay } from "@erp/shared-utils";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
@@ -298,7 +298,7 @@ export function RadianEventsSection({ suppliers }: { suppliers: SupplierRecord[]
                       {p.invoiceNumber}
                       {p.cufe && <div className="text-xs text-slate-500" title={p.cufe}>CUFE {p.cufe.slice(0, 10)}…</div>}
                     </Td>
-                    <Td className="whitespace-nowrap tabular-nums text-slate-600">{p.createdAt.slice(0, 10)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums text-slate-600">{documentDay(p.createdAt)}</Td>
                     <Td className="whitespace-nowrap text-right tabular-nums">{formatCOP(p.total)}</Td>
                     <Td>{eventCell(p, "030")}</Td>
                     <Td>{eventCell(p, "032")}</Td>

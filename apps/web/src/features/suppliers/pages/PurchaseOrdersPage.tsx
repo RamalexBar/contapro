@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCOP } from "@erp/shared-utils";
+import { formatCOP, documentDay } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -353,7 +353,7 @@ function GoodsReceiptsSection({ suppliers, products }: { suppliers: SupplierReco
               {data?.data.map((gr) => (
                 <TableRow key={gr.id}>
                   <Td className="font-medium text-slate-900">{supplierName(gr.supplierId)}</Td>
-                  <Td>{gr.createdAt.slice(0, 10)}</Td>
+                  <Td>{documentDay(gr.createdAt)}</Td>
                   <Td>{gr.items.length}</Td>
                 </TableRow>
               ))}

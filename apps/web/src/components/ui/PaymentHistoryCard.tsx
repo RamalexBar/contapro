@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { formatCOP } from "@erp/shared-utils";
+import { formatCOP, documentDay } from "@erp/shared-utils";
 import { Card } from "./Card";
 import { Button } from "./Button";
 import { Input } from "./Input";
@@ -113,7 +113,7 @@ export function PaymentHistoryCard({
               const status = STATUS[p.status] ?? { label: p.status, tone: "neutral" as const };
               return (
                 <TableRow key={p.id}>
-                  <Td>{p.paidAt.slice(0, 10)}</Td>
+                  <Td>{documentDay(p.paidAt)}</Td>
                   <Td>
                     {p.partyName}
                     {p.partyDocument && <span className="block text-xs text-slate-500">{p.partyDocument}</span>}

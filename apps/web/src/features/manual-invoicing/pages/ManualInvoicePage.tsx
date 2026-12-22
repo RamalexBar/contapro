@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { calculateTax, formatCOP, round2 } from "@erp/shared-utils";
+import { calculateTax, formatCOP, round2, documentDay } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -162,7 +162,7 @@ export function ManualInvoicePage() {
         }))
       );
       if (quote.customerId) selectCustomer(quote.customerId);
-      setQuoteSource({ label: `Cotización de Contapro del ${quote.createdAt.slice(0, 10)}${quote.customerName ? ` para ${quote.customerName}` : ""}`, warnings: [] });
+      setQuoteSource({ label: `Cotización de Contapro del ${documentDay(quote.createdAt)}${quote.customerName ? ` para ${quote.customerName}` : ""}`, warnings: [] });
     },
   });
 
@@ -421,7 +421,7 @@ export function ManualInvoicePage() {
               <option value="">Elija una cotización</option>
               {quotes?.data.map((q) => (
                 <option key={q.id} value={q.id}>
-                  {q.createdAt.slice(0, 10)} · {formatCOP(q.total)}
+                  {documentDay(q.createdAt)} · {formatCOP(q.total)}
                 </option>
               ))}
             </Select>

@@ -1,4 +1,4 @@
-import { round2 } from "@erp/shared-utils";
+import { accountingDay, round2 } from "@erp/shared-utils";
 import { getTenantContext } from "../../../../shared/context/request-context";
 import { ConflictError, ValidationError } from "../../../../shared/errors/app-error";
 import type { AuditService } from "../../../audit/application/audit.service";
@@ -82,7 +82,9 @@ export class CreateJournalEntryUseCase {
     }
   }
 
-  async execute(input: CreateJournalEntryInput): Promise<JournalEntryRecord> {
+  async execute(rawInput: CreateJournalEntryInput): Promise<JournalEntryRecord> {
+    // Todo comprobante queda en su dia contable (mediodia UTC): ver accountingDay.
+    const input = { ...rawInput, date: accountingDay(rawInput.date) };
     await this.validate(input);
 
     const ctx = getTenantContext();

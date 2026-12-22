@@ -6,7 +6,7 @@ import { PageHeader } from "../../../components/ui/PageHeader";
 import { ListToolbar, ListFooter, type ActiveFilter } from "../../../components/ui/ListToolbar";
 import { downloadWorkbook } from "../../../lib/spreadsheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCOP } from "@erp/shared-utils";
+import { formatCOP, documentDay } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -179,7 +179,7 @@ function QuoteSection() {
       ...filtered.map((q) => {
         const c = customerOf(q.customerId);
         return [
-          q.createdAt.slice(0, 10),
+          documentDay(q.createdAt),
           c?.name ?? "Sin cliente",
           c ? `${c.documentType} ${c.documentNumber}` : "",
           QUOTE_STATUS_LABEL[effectiveStatus(q)] ?? q.status,
@@ -328,7 +328,7 @@ function QuoteSection() {
                 const status = effectiveStatus(q);
                 return (
                 <TableRow key={q.id}>
-                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{q.createdAt.slice(0, 10)}</Td>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{documentDay(q.createdAt)}</Td>
                   <Td>
                     {c ? (
                       <>
@@ -529,7 +529,7 @@ function NoteSection({
             <TableBody>
               {notes?.data.map((n) => (
                 <TableRow key={n.id}>
-                  <Td>{n.createdAt.slice(0, 10)}</Td>
+                  <Td>{documentDay(n.createdAt)}</Td>
                   <Td>{n.electronic?.status === "ACCEPTED" ? n.electronic.fullNumber : "—"}</Td>
                   <Td>{saleNumber(n.saleId) ? `#${saleNumber(n.saleId)}` : "—"}</Td>
                   <Td>{conceptLabels[n.conceptCode] ?? n.conceptCode}</Td>
@@ -745,7 +745,7 @@ function ReturnSection() {
                     {r.creditNote?.status === "ACCEPTED" ? <span className="mr-2 text-xs text-slate-500">{r.creditNote.fullNumber}</span> : null}
                     <NoteDianStatus electronic={r.creditNote} />
                   </Td>
-                  <Td>{r.createdAt.slice(0, 10)}</Td>
+                  <Td>{documentDay(r.createdAt)}</Td>
                 </TableRow>
               ))}
             </TableBody>

@@ -52,3 +52,24 @@ export function calculateNextPeriodEnd(originalPeriodEnd: Date, cycleMonths: 1 |
   result.setMonth(result.getMonth() + (cycleMonths === 1 ? 1 : 12));
   return result;
 }
+
+/**
+ * Dia contable de un comprobante, guardado al mediodia UTC (7 a. m. en Colombia): cae en el mismo
+ * dia tanto si un informe corta por UTC como por hora de Colombia (misma regla que la importacion
+ * de Siigo). Antes un comprobante hecho despues de las 7 p. m. quedaba con fecha del dia
+ * siguiente en pantalla, y uno con fecha escrita (medianoche UTC) caia el dia anterior en los
+ * informes que cortan por Colombia.
+ * - Medianoche UTC exacta = una fecha escrita ("2026-12-18"): ese mismo dia.
+ * - Cualquier otro instante (ej. "ahora"): el dia calendario en Colombia.
+ */
+export function accountingDay(date: Date): Date {
+  const isDateOnly =
+    date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0;
+  const day = isDateOnly ? date.toISOString().slice(0, 10) : date.toLocaleDateString("en-CA", { timeZone: COMPANY_TIMEZONE });
+  return new Date(`${day}T12:00:00.000Z`);
+}
+
+/** "aaaa-mm-dd" para mostrar la fecha de un documento o pago con la misma regla de accountingDay. */
+export function documentDay(value: string | Date): string {
+  return accountingDay(typeof value === "string" ? new Date(value) : value).toISOString().slice(0, 10);
+}

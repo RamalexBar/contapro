@@ -8,7 +8,7 @@ import { NitCheckDigitHint } from "../../../components/ui/NitCheckDigitHint";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { calculateTax, formatCOP, formatCurrency, round2 } from "@erp/shared-utils";
+import { calculateTax, formatCOP, formatCurrency, round2, documentDay } from "@erp/shared-utils";
 import { AppLayout } from "../../../components/ui/AppLayout";
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
@@ -954,7 +954,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
           transactionType(p),
           p.supportDocument?.fullNumber ?? p.externalNumber ?? "",
           p.invoiceNumber,
-          p.createdAt.slice(0, 10),
+          documentDay(p.createdAt),
           supplier?.name ?? "",
           supplier?.nit ?? "",
           p.subtotal,
@@ -1578,7 +1578,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                   <Td className="whitespace-nowrap text-slate-700">{transactionType(p)}</Td>
                   <Td className="whitespace-nowrap font-medium text-slate-900">{p.supportDocument?.fullNumber ?? p.externalNumber ?? "—"}</Td>
                   <Td className="whitespace-nowrap">{isSupportDocument(p) && !p.invoiceNumber ? "—" : p.invoiceNumber}</Td>
-                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{p.createdAt.slice(0, 10)}</Td>
+                  <Td className="whitespace-nowrap tabular-nums text-slate-600">{documentDay(p.createdAt)}</Td>
                   <Td>
                     <div className="font-medium text-slate-900">{supplierName(p.supplierId)}</div>
                     {suppliers.find((s) => s.id === p.supplierId)?.nit && (
