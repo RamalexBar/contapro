@@ -104,7 +104,10 @@ export class PrismaElectronicPayrollRepository implements IElectronicPayrollRepo
   }
 
   async findByPayrollDetailId(payrollDetailId: string): Promise<ElectronicPayrollWithXml | null> {
-    const row = await prisma.electronicPayroll.findFirst({ where: { payrollDetailId } });
+    const row = await prisma.electronicPayroll.findFirst({
+      where: { payrollDetailId },
+      include: { payrollDetail: { select: { employee: { select: { position: true } } } } },
+    });
     if (!row) return null;
     return {
       ...toRecord(row),
@@ -114,6 +117,7 @@ export class PrismaElectronicPayrollRepository implements IElectronicPayrollRepo
       rejectionReason: row.rejectionReason,
       providerRequest: row.providerRequest,
       employeeName: row.employeeName,
+      employeePosition: row.payrollDetail?.employee?.position ?? null,
       adjustmentNumber: row.adjustmentNumber,
       adjustmentCune: row.adjustmentCune,
       adjustmentReason: row.adjustmentReason,

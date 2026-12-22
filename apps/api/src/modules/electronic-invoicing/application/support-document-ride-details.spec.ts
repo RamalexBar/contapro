@@ -21,14 +21,16 @@ describe("supportDocumentDetailsFromRequest (PDF del documento soporte, como Sii
     expect(d.total).toBe("240000.00");
     expect(d.withholdings).toEqual([{ label: "ReteFuente 1 %", amount: "2400.00" }]);
     expect(d.netPayable).toBe("237600.00");
-    expect(d.paymentLabel).toBe("Contado - Efectivo");
-    expect(d.extraDateRows?.[0]?.[1]).toContain("31/10/2026");
+    expect(d.paymentLabel).toBe("Efectivo $ 237.600,00");
+    expect(d.extraDateRows?.[0]).toEqual(["Vencimiento", "--"]);
+    expect(d.extraDateRows?.[1]?.[1]).toContain("31/10/2026");
     expect(d.counterpartyDetails).toMatchObject({ address: "CR 17 # 8 - 50 BRR VILLA FANNY", city: "Dosquebradas - Risaralda" });
   });
 
   it("credit purchase shows the due date; no request keeps the old totals-only PDF", () => {
     const credit = supportDocumentDetailsFromRequest(JSON.stringify({ ...JSON.parse(request), creditAmount: 240000, dueDate: "2026-11-30T00:00:00.000Z" }));
-    expect(credit.paymentLabel).toBe("Crédito - vence 30/11/2026");
+    expect(credit.paymentLabel).toBe("Crédito $ 237.600,00");
+    expect(credit.extraDateRows?.[0]).toEqual(["Vencimiento", "30/11/2026"]);
     expect(supportDocumentDetailsFromRequest(null)).toEqual({});
   });
 });

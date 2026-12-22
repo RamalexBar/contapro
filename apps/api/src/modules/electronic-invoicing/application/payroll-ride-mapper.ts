@@ -55,6 +55,9 @@ const WORKER_TYPES: Record<string, string> = {
   "19": "Aprendiz SENA (productiva)",
   "23": "Practicante",
 };
+/** «27/07/2026 - 09:47 a. m.» en hora de Colombia, como Siigo. */
+const bogotaDateTime = (d: Date) =>
+  `${dmy(new Date(d.getTime() - 5 * 3_600_000).toISOString())} - ${d.toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit", hour12: true })}`;
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 function municipalityName(code: string | null | undefined): string | undefined {
   const m = findDaneMunicipality(code ?? null);
@@ -142,6 +145,7 @@ export function mapPayrollToPayrollPdfData(
     employee: {
       fullName,
       document: `${w?.documentType ?? parsed.employee.documentType} ${w?.documentNumber ?? parsed.employee.documentNumber}`,
+      position: doc.employeePosition ?? undefined,
       contract: w?.contractTypeCode ? DIAN_CONTRACTS[w.contractTypeCode] : undefined,
       baseSalary: w?.salary,
       payment,
@@ -159,7 +163,7 @@ export function mapPayrollToPayrollPdfData(
       days: w?.daysWorked !== undefined ? String(w.daysWorked) : undefined,
       extraRows: [
         ...(w?.entryDate ? [["Ingreso", dmy(w.entryDate)] as [string, string], ["Tiempo laborado", `${daysSince(new Date(w.entryDate), to)} días`] as [string, string]] : []),
-        ["Generación", dmy(doc.issueDate.toISOString())],
+        ["Generación", bogotaDateTime(doc.issueDate)],
       ],
     },
     earnings,

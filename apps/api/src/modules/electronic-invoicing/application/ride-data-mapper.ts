@@ -311,7 +311,9 @@ export function mapSupportDocumentToRideData(doc: ElectronicSupportDocumentWithX
   const { counterpartyDetails, ...details } = supportDocumentDetailsFromRequest(doc.providerRequest);
   const total = parsed.total ?? "0.00";
   return {
-    documentTypeLabel: "DOCUMENTO SOPORTE ELECTRÓNICO",
+    documentTypeLabel: "DOCUMENTO SOPORTE EN ADQUISICIONES A SUJETOS NO OBLIGADOS A FACTURAR",
+    footerNote:
+      "A este documento se le aplican las normas relativas al documento soporte en adquisiciones efectuadas a sujetos no obligados a facturar (Resolución DIAN 167 de 30 de diciembre de 2021). Puede verificar su validez con el CUDS en catalogo-vpfe.dian.gov.co.",
     fullNumber: doc.fullNumber,
     uniqueCodeLabel: "CUDS",
     uniqueCode: doc.cuds,
@@ -400,14 +402,17 @@ export function supportDocumentDetailsFromRequest(raw: string | null): SupportDo
   const total = round2(subtotal + taxTotal);
   const withheldTotal = round2(withholdings.reduce((s, w) => s + Number(w.amount), 0));
 
-  const credit = Math.min(req.creditAmount ?? 0, total);
-  const due = req.dueDate ? dmy(req.dueDate.slice(0, 10)) : null;
+  // Como Siigo: las condiciones de pago se expresan sobre el neto (total menos retenciones).
+  const net = round2(total - withheldTotal);
+  const credit = Math.min(req.creditAmount ?? 0, net);
+  const due = credit > 0 && req.dueDate ? dmy(req.dueDate.slice(0, 10)) : null;
+  const cop = (n: number) => `$ ${n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const paymentLabel =
     credit <= 0
-      ? "Contado - Efectivo"
-      : credit >= total
-        ? `Crédito${due ? ` - vence ${due}` : ""}`
-        : `Contado ${money(round2(total - credit))} y crédito ${money(credit)}${due ? ` (vence ${due})` : ""}`;
+      ? `Efectivo ${cop(net)}`
+      : credit >= net
+        ? `Crédito ${cop(credit)}`
+        : `Efectivo ${cop(round2(net - credit))} y crédito ${cop(credit)}`;
 
   const p = req.provider;
   const municipality = findDaneMunicipality(p?.municipalityCode ?? null);
@@ -419,7 +424,10 @@ export function supportDocumentDetailsFromRequest(raw: string | null): SupportDo
     ...(withholdings.length > 0 ? { withholdings, netPayable: money(round2(total - withheldTotal)) } : {}),
     paymentLabel,
     ...(req.observation ? { observation: req.observation } : {}),
-    ...(req.operationDate ? { extraDateRows: [["Operación", `${dmy(req.operationDate.slice(0, 10))} (acumulado semanal)`]] as Array<[string, string]> } : {}),
+    extraDateRows: [
+      ["Vencimiento", due ?? "--"],
+      ...(req.operationDate ? [["Operación", `${dmy(req.operationDate.slice(0, 10))} (acumulado semanal)`] as [string, string]] : []),
+    ],
     counterpartyDetails: {
       address: p?.address ?? undefined,
       city: municipality ? `${municipality.name} - ${municipality.department}` : undefined,

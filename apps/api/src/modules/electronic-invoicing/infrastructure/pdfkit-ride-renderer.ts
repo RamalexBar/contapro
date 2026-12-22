@@ -244,7 +244,7 @@ export async function renderRidePdf(data: RideDocumentData): Promise<Buffer> {
 
   const summary: Array<[string, string]> = [];
   if (data.lines.length > 0) summary.push(["Total ítems", String(data.lines.length)]);
-  summary.push(["Valor en letras", amountInWords(Number(data.total))]);
+  summary.push(["Valor en letras", amountInWords(Number(data.netPayable ?? data.total))]);
   if (data.observation) summary.push(["Observaciones", data.observation]);
   const summaryH = summary.reduce(
     (h, [, v]) => h + 12 + doc.font("Helvetica").fontSize(8).heightOfString(v, { width: summaryW }) + 6,

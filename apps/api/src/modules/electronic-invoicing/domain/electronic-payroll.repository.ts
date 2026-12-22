@@ -35,6 +35,8 @@ export interface ElectronicPayrollWithXml extends ElectronicPayrollRecord {
   /** Solicitud enviada al proveedor tecnologico (JSON), si se envio por ahi. */
   providerRequest: string | null;
   employeeName: string;
+  /** Cargo del empleado (lo muestra la representacion grafica, como Siigo). */
+  employeePosition?: string | null;
   /** Nota de ajuste de eliminacion, si la nomina ya se anulo ante la DIAN. */
   adjustmentNumber: string | null;
   adjustmentCune: string | null;
