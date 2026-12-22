@@ -126,7 +126,8 @@ export class GenerateElectronicSupportDocumentUseCase {
           address: supplier.address,
           email: supplier.email,
           phone: supplier.phone,
-          municipalityCode: supplier.municipalityCode,
+          // La DIAN exige el municipio del proveedor; si no lo tiene, se usa el de la empresa (donde se compro).
+          municipalityCode: supplier.municipalityCode || company.municipalityCode || null,
         },
         lines: input.lines,
         total: input.total,

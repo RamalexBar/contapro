@@ -30,7 +30,12 @@ export class ResubmitElectronicSupportDocumentUseCase {
       await resubmitThirdPartyDocument({
         company,
         document: found,
-        submit: (credentials, raw) => this.providerClient.submitSupportDocument(credentials, parseProviderRequest<ThirdPartySupportDocumentInput>(raw, ["issueDate", "dueDate", "operationDate"])),
+        submit: (credentials, raw) => {
+          const request = parseProviderRequest<ThirdPartySupportDocumentInput>(raw, ["issueDate", "dueDate", "operationDate"]);
+          // Rechazo DIAN «codigo municipio es obligatorio»: al reenviar se usa el de la empresa.
+          if (!request.provider.municipalityCode) request.provider.municipalityCode = company.municipalityCode || null;
+          return this.providerClient.submitSupportDocument(credentials, request);
+        },
         apply: (result) => this.supportDocumentRepo.applyThirdPartyResult(found.id, result),
         audit: this.audit,
         entityType: "Purchase",

@@ -112,6 +112,14 @@ describe("buildSupportDocumentPayload", () => {
     expect(payload.provider).toEqual(expect.objectContaining({ identification: "900123456", dv: "8", legal_organization_code: "1", company: "Aseo SAS" }));
   });
 
+  it("credit due today or earlier is reported due tomorrow (DIAN: posterior a hoy)", () => {
+    const now = new Date("2026-12-22T20:00:00Z");
+    const payload = buildSupportDocumentPayload(supportDoc({ total: 500000, creditAmount: 500000, dueDate: new Date("2026-12-22T00:00:00Z") }), 1, now) as {
+      payment_details: Record<string, string>[];
+    };
+    expect(payload.payment_details[0].due_date).toBe("2026-12-23");
+  });
+
   it("puts withholdings on each line and taxes always under code 01 (excluded when there is no IVA)", () => {
     const payload = buildSupportDocumentPayload(supportDoc(), 1) as { items: Record<string, unknown>[] };
     expect(payload.items[0]).toEqual(

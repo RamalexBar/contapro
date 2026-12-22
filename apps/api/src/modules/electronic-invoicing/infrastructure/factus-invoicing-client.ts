@@ -340,7 +340,11 @@ export function buildSupportDocumentPayload(input: ThirdPartySupportDocumentInpu
   }
   if (creditCents > 0) {
     const due = input.dueDate ?? new Date(input.issueDate.getTime() + DEFAULT_CREDIT_DAYS * 86_400_000);
-    payments.push({ payment_form: PAYMENT_FORM_CREDIT, payment_method_code: PAYMENT_METHOD_CREDIT, amount: (creditCents / 100).toFixed(2), due_date: dateOnly(due) });
+    // La DIAN exige un vencimiento posterior a hoy: si la compra vence hoy o antes (compra registrada
+    // tarde), se reporta con vencimiento mañana.
+    const today = todayInColombia(now);
+    const dueDay = dateOnly(due) > today ? dateOnly(due) : new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10);
+    payments.push({ payment_form: PAYMENT_FORM_CREDIT, payment_method_code: PAYMENT_METHOD_CREDIT, amount: (creditCents / 100).toFixed(2), due_date: dueDay });
   }
 
   return {
