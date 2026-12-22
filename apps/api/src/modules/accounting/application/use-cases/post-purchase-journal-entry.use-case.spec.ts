@@ -173,7 +173,7 @@ function makeUseCase() {
     auditService
   );
   const postEntry = new PostJournalEntryUseCase(journalRepo, auditService);
-  return { useCase: new PostPurchaseJournalEntryUseCase(accountRepo, createEntry, postEntry), journalRepo };
+  return { useCase: new PostPurchaseJournalEntryUseCase(accountRepo, createEntry, postEntry), journalRepo, accountRepo };
 }
 
 const NO_WITHHOLDINGS = { RETEFUENTE: 0, RETEICA: 0, RETEIVA: 0 } as const;
@@ -330,5 +330,52 @@ describe("PostPurchaseJournalEntryUseCase — multi-moneda informativa (item 33 
     const lines = entry.lines;
     expect(lines.find((l) => l.accountId === "acc-1435")).toMatchObject({ debit: 100_000, credit: 0 });
     expect(lines.find((l) => l.accountId === "acc-2205")).toMatchObject({ debit: 0, credit: 119_000 });
+  });
+});
+
+describe("PostPurchaseJournalEntryUseCase — «Ver contabilizacion» (cuentas cambiadas a mano)", () => {
+  const INPUT = {
+    purchaseId: "purchase-1",
+    branchId: "branch-1",
+    date: new Date("2026-12-18"),
+    invoiceNumber: "DS-19",
+    subtotal: 240_000,
+    taxTotal: 0,
+    total: 240_000,
+    retentionTotal: 2_400,
+    withholdingsByType: { RETEFUENTE: 0, RETEICA: 2_400, RETEIVA: 0 },
+    destinationLines: [{ account: { code: "51355021", name: "Transporte" }, amount: 240_000, description: "Transporte obra" }],
+  };
+
+  it("buildLines returns the same lines execute posts, with a key per line", async () => {
+    const { useCase, journalRepo } = makeUseCase();
+    const preview = await withTenantContext(() => useCase.buildLines(INPUT));
+    await withTenantContext(() => useCase.execute(INPUT));
+
+    expect(preview.map((l) => l.key)).toEqual(["gasto:0", "pagar", "ret:RETEICA"]);
+    expect(preview.map(({ accountId, debit, credit }) => ({ accountId, debit, credit }))).toEqual(
+      journalRepo.entries[0].lines.map(({ accountId, debit, credit }) => ({ accountId, debit, credit }))
+    );
+    expect(preview.find((l) => l.key === "pagar")).toMatchObject({ accountCode: "2205", credit: 237_600 });
+  });
+
+  it("posts to the accounts chosen by hand, keeping the amounts", async () => {
+    const { useCase, journalRepo, accountRepo } = makeUseCase();
+    const caja = await accountRepo.create({ code: "229999", name: "Caja general", type: "LIABILITY" });
+
+    await withTenantContext(() => useCase.execute({ ...INPUT, accountOverrides: { pagar: caja.id } }));
+
+    const lines = journalRepo.entries[0].lines;
+    expect(lines.find((l) => l.accountId === caja.id)).toMatchObject({ debit: 0, credit: 237_600 });
+    expect(lines.some((l) => l.accountId === "acc-2205")).toBe(false);
+  });
+
+  it("rejects an account that does not take entries and a line that no longer exists", async () => {
+    const { useCase, accountRepo } = makeUseCase();
+    const parent = await accountRepo.create({ code: "2335", name: "Costos y gastos por pagar", type: "LIABILITY" });
+    parent.acceptsEntries = false;
+
+    await expect(withTenantContext(() => useCase.buildLines({ ...INPUT, accountOverrides: { pagar: parent.id } }))).rejects.toThrow(/no recibe movimientos/);
+    await expect(withTenantContext(() => useCase.buildLines({ ...INPUT, accountOverrides: { "ret:RETEIVA": parent.id } }))).rejects.toThrow(/Ver contabilizacion/);
   });
 });

@@ -1,4 +1,5 @@
 import { round2 } from "@erp/shared-utils";
+import { ValidationError } from "../../../../shared/errors/app-error";
 import type { IChartOfAccountsRepository } from "../../domain/chart-of-accounts.repository";
 import type { JournalEntryRecord } from "../../domain/journal-entry.repository";
 import type { WithholdingType } from "../../domain/withholding-concept.repository";
@@ -56,7 +57,26 @@ export interface PurchaseJournalEntryInput {
   destinationLines?: Array<{ account: { code: string; name: string }; amount: number; description: string }>;
   /** Cuenta por pagar elegida en la compra (ej. 233595 Otros costos y gastos por pagar); sin ella, 2205. */
   payableAccountId?: string | null;
+  /**
+   * Cuentas cambiadas a mano en «Ver contabilizacion» (como Siigo): clave del renglon (ver
+   * PurchaseEntryLine.key) -> id de la cuenta. Solo cambia la cuenta, nunca los valores.
+   */
+  accountOverrides?: Record<string, string>;
 }
+
+/** Renglon del comprobante de la compra, con su cuenta, tal como se mostraria antes de guardarlo. */
+export interface PurchaseEntryLine {
+  /** Clave estable del renglon (gasto:0, iva, pagar, ret:RETEICA, ret:236525...) para cambiarle la cuenta. */
+  key: string;
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  debit: number;
+  credit: number;
+  description: string;
+}
+
+type AccountRef = { id: string; code: string; name: string };
 
 /**
  * Contabiliza una compra registrada: debito Inventario (base) -- o la cuenta de
@@ -76,37 +96,7 @@ export class PostPurchaseJournalEntryUseCase {
   async execute(input: PurchaseJournalEntryInput): Promise<JournalEntryRecord | null> {
     if (input.total === 0) return null;
 
-    const accounts = await this.ensureAccounts();
-    const netTotal = round2(input.total - input.retentionTotal);
-    const destination = input.destinationAccount
-      ? await this.accountRepo.resolvePostingAccount({ ...input.destinationAccount, type: "EXPENSE" })
-      : accounts.inventario;
-    const debitLines = input.destinationLines?.length
-      ? await Promise.all(
-          input.destinationLines.map(async (line) => ({
-            accountId: (await this.accountRepo.resolvePostingAccount({ ...line.account, type: "EXPENSE" })).id,
-            debit: round2(line.amount),
-            credit: 0,
-            description: line.description.slice(0, 200) || "Gasto",
-          }))
-        )
-      : [{ accountId: destination.id, debit: input.subtotal, credit: 0, description: input.destinationAccount ? "Gasto" : "Inventario" }];
-    const payable = input.payableAccountId ? await this.accountRepo.findByIdOrThrow(input.payableAccountId) : accounts.proveedores;
-
-    const bySubaccount = input.retefuenteByAccount;
-    const withholdingLines = (Object.entries(input.withholdingsByType) as [WithholdingType, number][])
-      .filter(([type]) => !(type === "RETEFUENTE" && bySubaccount))
-      .map(([type, amount]) => ({
-        accountId: accounts[WITHHOLDING_ACCOUNT_KEY[type]].id,
-        debit: 0,
-        credit: round2(amount),
-        description: `Retencion practicada al proveedor (${type})`,
-      }));
-    for (const { account, amount } of bySubaccount ?? []) {
-      const resolved = await this.accountRepo.resolvePostingAccount(account);
-      withholdingLines.push({ accountId: resolved.id, debit: 0, credit: round2(amount), description: "Retencion practicada al proveedor (RETEFUENTE)" });
-    }
-
+    const lines = await this.buildLines(input);
     const currency = input.currency ?? "COP";
     const exchangeRate = input.exchangeRate ?? 1;
     const description =
@@ -121,15 +111,73 @@ export class PostPurchaseJournalEntryUseCase {
       type: "PURCHASE",
       sourceType: "Purchase",
       sourceId: input.purchaseId,
-      lines: [
-        ...debitLines,
-        { accountId: accounts.ivaPorPagar.id, debit: input.taxTotal, credit: 0, description: "IVA descontable" },
-        { accountId: payable.id, debit: 0, credit: netTotal, description: "Cuenta por pagar" },
-        ...withholdingLines,
-      ].filter((line) => line.debit > 0 || line.credit > 0),
+      lines: lines.map(({ accountId, debit, credit, description: lineDescription }) => ({ accountId, debit, credit, description: lineDescription })),
     });
 
     return this.postEntry.execute(entry.id);
+  }
+
+  /**
+   * Los renglones del comprobante sin guardar nada (fuera de crear las cuentas estandar que falten):
+   * lo usa «Ver contabilizacion» antes de crear la compra y execute() al crearla, asi lo que se ve
+   * es exactamente lo que queda.
+   */
+  async buildLines(input: Omit<PurchaseJournalEntryInput, "purchaseId" | "branchId" | "date">): Promise<PurchaseEntryLine[]> {
+    const accounts = await this.ensureAccounts();
+    const netTotal = round2(input.total - input.retentionTotal);
+    const destination = input.destinationAccount
+      ? await this.accountRepo.resolvePostingAccount({ ...input.destinationAccount, type: "EXPENSE" })
+      : accounts.inventario;
+    const debitLines = input.destinationLines?.length
+      ? await Promise.all(
+          input.destinationLines.map(async (line, i) =>
+            this.line(`gasto:${i}`, await this.accountRepo.resolvePostingAccount({ ...line.account, type: "EXPENSE" }), round2(line.amount), 0, line.description.slice(0, 200) || "Gasto")
+          )
+        )
+      : [this.line("gasto:0", destination, input.subtotal, 0, input.destinationAccount ? "Gasto" : "Inventario")];
+    const payable = input.payableAccountId ? await this.accountRepo.findByIdOrThrow(input.payableAccountId) : accounts.proveedores;
+
+    const bySubaccount = input.retefuenteByAccount;
+    const withholdingLines = (Object.entries(input.withholdingsByType) as [WithholdingType, number][])
+      .filter(([type]) => !(type === "RETEFUENTE" && bySubaccount))
+      .map(([type, amount]) => this.line(`ret:${type}`, accounts[WITHHOLDING_ACCOUNT_KEY[type]], 0, round2(amount), `Retencion practicada al proveedor (${type})`));
+    for (const { account, amount } of bySubaccount ?? []) {
+      const resolved = await this.accountRepo.resolvePostingAccount(account);
+      withholdingLines.push(this.line(`ret:${account.code}`, resolved, 0, round2(amount), "Retencion practicada al proveedor (RETEFUENTE)"));
+    }
+
+    const lines = [
+      ...debitLines,
+      this.line("iva", accounts.ivaPorPagar, input.taxTotal, 0, "IVA descontable"),
+      this.line("pagar", payable, 0, netTotal, "Cuenta por pagar"),
+      ...withholdingLines,
+    ].filter((line) => line.debit > 0 || line.credit > 0);
+    return this.applyOverrides(lines, input.accountOverrides);
+  }
+
+  private line(key: string, account: AccountRef, debit: number, credit: number, description: string): PurchaseEntryLine {
+    return { key, accountId: account.id, accountCode: account.code, accountName: account.name, debit, credit, description };
+  }
+
+  private async applyOverrides(lines: PurchaseEntryLine[], overrides: Record<string, string> | undefined): Promise<PurchaseEntryLine[]> {
+    const entries = Object.entries(overrides ?? {});
+    for (const [key] of entries) {
+      if (!lines.some((line) => line.key === key)) {
+        throw new ValidationError("La contabilizacion cambio desde que la reviso (cambio un valor o una retencion): oprima otra vez «Ver contabilizacion»");
+      }
+    }
+    return Promise.all(
+      lines.map(async (line) => {
+        const accountId = overrides?.[line.key];
+        if (!accountId || accountId === line.accountId) return line;
+        // findByIdOrThrow filtra por empresa: no se puede usar una cuenta de otro tenant.
+        const account = await this.accountRepo.findByIdOrThrow(accountId);
+        if (!account.isActive || !account.acceptsEntries) {
+          throw new ValidationError(`La cuenta ${account.code} ${account.name} no recibe movimientos: elija una subcuenta`);
+        }
+        return { ...line, accountId: account.id, accountCode: account.code, accountName: account.name };
+      })
+    );
   }
 
   private async ensureAccounts() {

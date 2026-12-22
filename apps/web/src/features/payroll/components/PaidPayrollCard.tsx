@@ -56,6 +56,14 @@ export function PaidPayrollCard() {
 
   const selected = employees.filter((e) => included[e.id]);
 
+  // Elegir un empleado (clic o doble clic en su nombre, o «Escribir valores»): queda marcado y se abren
+  // sus valores. Antes el nombre solo abria/cerraba, asi que un doble clic abria y cerraba sin marcarlo.
+  function chooseEmployee(employeeId: string) {
+    setIncluded((prev) => ({ ...prev, [employeeId]: true }));
+    setExpanded(employeeId);
+    setConfirming(false);
+  }
+
   function setField(employeeId: string, key: PaidField, value: string) {
     setValues((prev) => ({ ...prev, [employeeId]: { ...prev[employeeId], [key]: value } }));
     setIncluded((prev) => ({ ...prev, [employeeId]: true }));
@@ -189,16 +197,23 @@ export function PaidPayrollCard() {
               <div className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <input
                   type="checkbox"
+                  aria-label={`Incluir a ${e.firstName} ${e.lastName}`}
+                  className="h-4 w-4"
                   checked={Boolean(included[e.id])}
                   onChange={(ev) => { setIncluded({ ...included, [e.id]: ev.target.checked }); setConfirming(false); }}
                 />
-                <button type="button" className="flex-1 text-left text-sm font-medium text-slate-900" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
+                <button
+                  type="button"
+                  title="Clic para escoger este empleado y escribir sus valores"
+                  className="flex-1 text-left text-sm font-medium text-slate-900 hover:text-brand-600"
+                  onClick={() => chooseEmployee(e.id)}
+                >
                   {e.firstName} {e.lastName} <span className="font-normal text-slate-500">· CC {e.documentNumber}</span>
                 </button>
                 <span className="text-sm text-slate-600">
                   Devengado {formatCOP(t.gross)} · Deducciones {formatCOP(t.deductions)} · <strong>Neto {formatCOP(t.net)}</strong>
                 </span>
-                <Button size="sm" variant="secondary" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
+                <Button size="sm" variant="secondary" onClick={() => (expanded === e.id ? setExpanded(null) : chooseEmployee(e.id))}>
                   {expanded === e.id ? "Cerrar" : "Escribir valores"}
                 </Button>
               </div>

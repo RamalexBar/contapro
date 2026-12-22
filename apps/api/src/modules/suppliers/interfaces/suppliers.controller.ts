@@ -29,6 +29,7 @@ import { renderSimpleDocumentPdf } from "../../../shared/pdf/simple-document-ren
 import {
   createPurchaseOrderSchema,
   createPurchaseSchema,
+  previewPurchaseSchema,
   createSupplierSchema,
   updateSupplierSchema,
   extractPurchaseInvoiceSchema,
@@ -95,7 +96,35 @@ export class SuppliersController {
 
   createPurchase = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { expenseCategoryId, destinationAccountId, expenseLines: rawLines, payment, ...body } = createPurchaseSchema.parse(req.body);
+      const body = createPurchaseSchema.parse(req.body);
+      res.status(201).json(await this.createPurchaseUseCase.execute(await this.resolvePurchaseAccounts(body)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  // «Ver contabilizacion» antes de crear la compra (como Siigo): no guarda nada.
+  previewPurchaseEntry = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = previewPurchaseSchema.parse(req.body);
+      res.json(await this.createPurchaseUseCase.preview(await this.resolvePurchaseAccounts(body)));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Valida y traduce las cuentas que eligio el usuario (gasto, cuenta por pagar, caja, cuentas cambiadas). */
+  private async resolvePurchaseAccounts<
+    T extends {
+      expenseCategoryId?: string;
+      destinationAccountId?: string;
+      expenseLines?: Array<{ accountId: string; description: string; quantity: number; unitPrice: number; withholdingConceptId?: string }>;
+      payment?: { form: "CREDIT" | "CASH" | "BANK"; payableAccountId?: string; cashAccountId?: string; bankAccountId?: string };
+      accountOverrides?: Record<string, string>;
+    },
+  >(parsed: T) {
+    {
+      const { expenseCategoryId, destinationAccountId, expenseLines: rawLines, payment, ...body } = parsed;
       // Compra de un servicio (ej. contrato AIU, honorarios): se debita la cuenta de gasto de la
       // categoria elegida en vez de 1435 Inventarios. El caso de uso rechaza si ademas trae productos.
       let destinationAccount: { code: string; name: string } | undefined;
@@ -131,13 +160,17 @@ export class SuppliersController {
         if (!account.code.startsWith("1105")) throw new ValidationError(`La cuenta ${account.code} no es de caja (1105)`);
         if (!account.isActive || !account.acceptsEntries) throw new ValidationError(`La cuenta ${account.code} ${account.name} no recibe movimientos`);
       }
+      // Cuenta por pagar cambiada en «Ver contabilizacion»: debe ser un pasivo, igual que la elegida en Forma de pago.
+      const payableOverride = body.accountOverrides?.pagar;
+      if (payableOverride) {
+        const account = await this.accountRepo!.findByIdOrThrow(payableOverride);
+        if (account.code[0] !== "2") throw new ValidationError(`La cuenta por pagar ${account.code} no es un pasivo (clase 2)`);
+      }
       // De contado, la cuenta por pagar se cancela en el mismo momento: no se elige.
       const paymentInput = payment ? { ...payment, payableAccountId: payment.form === "CREDIT" ? payment.payableAccountId : undefined } : undefined;
-      res.status(201).json(await this.createPurchaseUseCase.execute({ ...body, destinationAccount, expenseLines, payment: paymentInput }));
-    } catch (err) {
-      next(err);
+      return { ...body, destinationAccount, expenseLines, payment: paymentInput };
     }
-  };
+  }
 
   extractPurchaseInvoice = async (req: Request, res: Response, next: NextFunction) => {
     try {

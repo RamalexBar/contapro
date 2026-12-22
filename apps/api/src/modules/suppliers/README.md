@@ -431,3 +431,12 @@ cuenta del crédito. Las cuentas se eligen en cada documento, nunca quedan fijas
   proveedor con sus datos (nombre completo, cédula, teléfono, correo, dirección; municipio de la
   empresa), no obligado a facturar y no declarante — se corrige después en Proveedores si aplica.
   Solo web, sin cambios de API. Verificado en la demo local.
+- «Ver contabilización» (2026-12-21, como pidió el usuario a partir de Siigo): antes de crear la compra o
+  el documento soporte, `POST /purchases/preview-entry` arma el comprobante sin guardar nada (mismas
+  validaciones y mismo armado de renglones que la creación: `CreatePurchaseUseCase.preview` +
+  `PostPurchaseJournalEntryUseCase.buildLines`) y, de contado, también el del pago. En pantalla se puede
+  cambiar la cuenta de cualquier renglón (nunca los valores); al crear se mandan como `accountOverrides`
+  (clave del renglón -> cuenta: `gasto:N`, `iva`, `pagar`, `ret:<tipo o subcuenta>`). Si se cambia la
+  cuenta por pagar, también queda en la cuenta por pagar y el abono/pago de contado la debita. Si la
+  compra cambia después de verla, la vista y las cuentas cambiadas se descartan. Proveedor que aún no
+  existe (empleado o rápido): la vista usa sus datos tributarios. Verificado en la demo local.

@@ -7,7 +7,7 @@ import type { GenerateElectronicSupportDocumentUseCase } from "../../../electron
 import type { IWithholdingConceptRepository, WithholdingConceptRecord } from "../../../accounting/domain/withholding-concept.repository";
 import type { IFinancialPeriodRepository } from "../../../accounting/domain/financial-period.repository";
 import type { ISupplierRepository, SupplierRecord } from "../../domain/supplier.repository";
-import type { ComputedPurchaseWithholding, IPurchaseRepository, PurchaseRecord } from "../../domain/purchase.repository";
+import type { ComputedPurchaseWithholding, CreatePurchaseData, IPurchaseRepository, PurchaseRecord } from "../../domain/purchase.repository";
 import type { IProductRepository } from "../../../inventory/product/domain/product.repository";
 import type { Product } from "../../../inventory/product/domain/product.entity";
 import type { CreateProductUseCase } from "../../../inventory/product/application/use-cases/create-product.use-case";
@@ -62,7 +62,7 @@ class FakeWithholdingConceptRepository implements Partial<IWithholdingConceptRep
 }
 
 class FakePurchaseRepository implements Partial<IPurchaseRepository> {
-  created: Array<{ retentionTotal: number; withholdings: ComputedPurchaseWithholding[]; currency: string; exchangeRate: number }> = [];
+  created: Array<{ retentionTotal: number; withholdings: ComputedPurchaseWithholding[]; currency: string; exchangeRate: number; payment?: CreatePurchaseData["payment"] }> = [];
   async create(data: {
     branchId: string;
     supplierId: string;
@@ -75,8 +75,9 @@ class FakePurchaseRepository implements Partial<IPurchaseRepository> {
     withholdings: ComputedPurchaseWithholding[];
     currency: string;
     exchangeRate: number;
+    payment?: CreatePurchaseData["payment"];
   }): Promise<PurchaseRecord> {
-    this.created.push({ retentionTotal: data.retentionTotal, withholdings: data.withholdings, currency: data.currency, exchangeRate: data.exchangeRate });
+    this.created.push({ retentionTotal: data.retentionTotal, withholdings: data.withholdings, currency: data.currency, exchangeRate: data.exchangeRate, payment: data.payment });
     return {
       id: "purchase-1",
       branchId: data.branchId,
@@ -139,7 +140,7 @@ function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: S
     execute: vi.fn(async () => ({ id: `new-product-${++createdCount}` }) as unknown as Product),
   };
   const receiveGoods = { execute: vi.fn(async () => ({ id: "receipt-1" })) };
-  const postPurchaseJournalEntry = { execute: vi.fn().mockResolvedValue(null) } as unknown as PostPurchaseJournalEntryUseCase & {
+  const postPurchaseJournalEntry = { execute: vi.fn().mockResolvedValue(null), buildLines: vi.fn().mockResolvedValue([]) } as unknown as PostPurchaseJournalEntryUseCase & {
     execute: (input: PurchaseJournalEntryInput) => Promise<null>;
   };
   const generateElectronicSupportDocument = {
@@ -165,7 +166,8 @@ function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: S
       findClosed: async (year: number, month: number) =>
         opts.closedPeriod && opts.closedPeriod.year === year && opts.closedPeriod.month === month ? opts.closedPeriod : null,
     } as unknown as IFinancialPeriodRepository,
-    payNow
+    payNow,
+    { buildLines: vi.fn().mockResolvedValue([{ accountId: "a", accountCode: "11050501", accountName: "Caja", debit: 0, credit: 1, description: "Efectivo" }]) }
   );
 
   return { useCase, purchaseRepo, postPurchaseJournalEntry, createProduct, receiveGoods, generateElectronicSupportDocument, payNow };
@@ -555,5 +557,39 @@ describe("CreatePurchaseUseCase — renglones por cuenta y forma de pago (como S
     const { useCase, payNow } = makeUseCase();
     await withTenantContext(() => useCase.execute({ ...BASE_INPUT, payment: { form: "BANK", bankAccountId: "bank-1" } }));
     expect(payNow.execute).toHaveBeenCalledWith(expect.objectContaining({ amount: 119_000, method: "TRANSFER", bankAccountId: "bank-1" }));
+  });
+});
+
+describe("CreatePurchaseUseCase — «Ver contabilizacion»", () => {
+  it("previews without creating anything and takes a supplier that does not exist yet", async () => {
+    const { useCase, purchaseRepo, postPurchaseJournalEntry, payNow } = makeUseCase();
+    const { supplierId: _omit, ...rest } = BASE_INPUT;
+
+    const preview = await withTenantContext(() =>
+      useCase.preview({ ...rest, supplierProfile: { incomeTaxDeclarant: false, simpleTaxRegime: false }, payment: { form: "CASH" } })
+    );
+
+    expect(purchaseRepo.created).toHaveLength(0);
+    expect(payNow.execute).not.toHaveBeenCalled();
+    expect(postPurchaseJournalEntry.buildLines).toHaveBeenCalledWith(expect.objectContaining({ subtotal: 100_000, total: 119_000 }));
+    expect(preview.netTotal).toBe(119_000);
+    expect(preview.paymentLines).toHaveLength(1);
+  });
+
+  it("asks for the supplier when there is neither an id nor a profile", async () => {
+    const { useCase } = makeUseCase();
+    const { supplierId: _omit, ...rest } = BASE_INPUT;
+    await expect(withTenantContext(() => useCase.preview(rest))).rejects.toThrow(/Elija el proveedor/);
+  });
+
+  it("keeps a payable account changed by hand on the account payable and in the entry", async () => {
+    const { useCase, purchaseRepo, postPurchaseJournalEntry } = makeUseCase();
+
+    await withTenantContext(() => useCase.execute({ ...BASE_INPUT, payment: { form: "CASH" }, accountOverrides: { pagar: "acc-229999", iva: "acc-240802" } }));
+
+    expect(purchaseRepo.created[0].payment?.payableAccountId).toBe("acc-229999");
+    expect(postPurchaseJournalEntry.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ payableAccountId: "acc-229999", accountOverrides: { pagar: "acc-229999", iva: "acc-240802" } })
+    );
   });
 });

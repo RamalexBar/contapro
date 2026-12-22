@@ -11,6 +11,7 @@ suppliersRouter.post("/suppliers", requirePermission("suppliers.manage"), suppli
 suppliersRouter.patch("/suppliers/:id", requirePermission("suppliers.manage"), suppliersController.updateSupplier);
 
 suppliersRouter.post("/purchases", requirePermission("suppliers.manage"), suppliersController.createPurchase);
+suppliersRouter.post("/purchases/preview-entry", requirePermission("suppliers.manage"), suppliersController.previewPurchaseEntry);
 suppliersRouter.post("/purchases/import-siigo", requirePermission("suppliers.manage"), siigoPurchasesController.import);
 suppliersRouter.post("/purchases/dian-received/review", requirePermission("suppliers.manage"), dianReceivedController.review);
 suppliersRouter.post("/purchases/extract", requirePermission("suppliers.manage"), suppliersController.extractPurchaseInvoice);

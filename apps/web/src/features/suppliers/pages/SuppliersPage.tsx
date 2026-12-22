@@ -41,6 +41,7 @@ import { listAccounts, listWithholdingConcepts, previewPurchaseWithholding } fro
 import { AccountCombobox } from "../../accounting/components/AccountCombobox";
 import { getCompanyProfile } from "../../company/api/company.api";
 import { listEmployees, type EmployeeRecord } from "../../employees/api/employee.api";
+import { PurchaseEntryPreviewCard } from "../components/PurchaseEntryPreviewCard";
 import {
   cancelPurchase,
   createPurchase,
@@ -55,6 +56,9 @@ import {
   printSupplierPaymentPdf,
   listSupplierPayments,
   registerSupplierPayment,
+  previewPurchaseEntry,
+  type CreatePurchaseInput,
+  type PurchaseEntryPreview,
   type ExtractPurchaseInvoiceResult,
   type DianReceivedRow,
   type PurchaseRecord,
@@ -581,7 +585,11 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   // Forma de pago (como Siigo): a credito queda en la cuenta por pagar elegida (vacia = 2205); de
   // contado el pago sale de una vez de la caja (vacia = Caja general) o del banco (vacio = principal).
   const [payment, setPayment] = useState({ form: "CREDIT" as "CREDIT" | "CASH" | "BANK", payableAccountId: "", cashAccountId: "", bankAccountId: "" });
-  const { data: chartAccounts } = useQuery({ queryKey: ["accounts"], queryFn: listAccounts, enabled: isService || canApplyWithholdings });
+  // «Ver contabilizacion» (como Siigo): el comprobante antes de crear, con las cuentas que se cambien a mano.
+  const [entryPreview, setEntryPreview] = useState<PurchaseEntryPreview | null>(null);
+  const [previewKey, setPreviewKey] = useState("");
+  const [accountOverrides, setAccountOverrides] = useState<Record<string, string>>({});
+  const { data: chartAccounts } = useQuery({ queryKey: ["accounts"], queryFn: listAccounts, enabled: isService || canApplyWithholdings || entryPreview !== null });
 
   const extractMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -729,6 +737,71 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
           ? "Los productos no suman el subtotal de la factura: corrija cantidades o costos, o quite los productos."
           : null;
 
+  // Lo que se manda al crear la compra y al «Ver contabilizacion» (mismos datos, mismo comprobante).
+  function purchasePayload(supplierId: string): CreatePurchaseInput {
+    return {
+      branchId: user!.branchId!,
+      supplierId,
+      invoiceNumber: form.invoiceNumber,
+      subtotal: subtotalValue,
+      taxTotal: Number(form.taxTotal) || 0,
+      total,
+      dueDate: form.dueDate,
+      ...(form.purchaseDate && form.purchaseDate !== todayStr() ? { date: form.purchaseDate } : {}),
+      // CUFE del XML importado (solo si sigue siendo esa misma factura): habilita el Registro de eventos.
+      ...(extractResult?.extracted.cufe && extractResult.extracted.invoiceNumber === form.invoiceNumber ? { cufe: extractResult.extracted.cufe } : {}),
+      // Con renglones de gasto la retencion va en cada renglon.
+      withholdings: isService ? [] : withholdings,
+      payment: {
+        form: payment.form,
+        ...(payment.form === "CREDIT" && payment.payableAccountId ? { payableAccountId: payment.payableAccountId } : {}),
+        ...(payment.form === "CASH" && payment.cashAccountId ? { cashAccountId: payment.cashAccountId } : {}),
+        ...(payment.form === "BANK" && payment.bankAccountId ? { bankAccountId: payment.bankAccountId } : {}),
+      },
+      ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
+      ...(isService
+        ? {
+            expenseLines: expenseLines.map((l) => ({
+              accountId: l.accountId,
+              description: l.description.trim(),
+              quantity: Number(l.quantity),
+              unitPrice: Number(l.unitPrice),
+              ...(l.withholdingConceptId ? { withholdingConceptId: l.withholdingConceptId } : {}),
+            })),
+          }
+        : lines.length > 0
+          ? { items: linesToItems(lines) }
+          : {}),
+    };
+  }
+  const payloadKey = JSON.stringify(purchasePayload(form.supplierId));
+  // Si la compra cambia despues de ver la contabilizacion, esa vista (y sus cuentas cambiadas) ya no aplica.
+  useEffect(() => {
+    if (entryPreview && payloadKey !== previewKey) {
+      setEntryPreview(null);
+      setAccountOverrides({});
+    }
+  }, [payloadKey, previewKey, entryPreview]);
+  const previewMutation = useMutation({
+    // Con las cuentas cambiadas: se vuelve a calcular para que el pago de contado muestre la cuenta nueva.
+    mutationFn: (overrides: Record<string, string>) => {
+      const { supplierId, ...rest } = purchasePayload(form.supplierId);
+      const pending = selectedEmployee || isQuickSupplier;
+      return previewPurchaseEntry({
+        ...rest,
+        ...(pending
+          ? { supplierProfile: { incomeTaxDeclarant: selectedSupplier!.incomeTaxDeclarant, simpleTaxRegime: selectedSupplier!.simpleTaxRegime } }
+          : { supplierId }),
+        ...(Object.keys(overrides).length > 0 ? { accountOverrides: overrides } : {}),
+      });
+    },
+    onSuccess: (preview, overrides) => {
+      setEntryPreview(preview);
+      setPreviewKey(payloadKey);
+      setAccountOverrides(overrides);
+    },
+  });
+
   const createMutation = useMutation({
     mutationFn: async () => {
       let supplierId = form.supplierId;
@@ -767,41 +840,14 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         await queryClient.invalidateQueries({ queryKey: ["suppliers"] });
       }
       return createPurchase({
-        branchId: user!.branchId!,
-        supplierId,
-        invoiceNumber: form.invoiceNumber,
-        subtotal: subtotalValue,
-        taxTotal: Number(form.taxTotal) || 0,
-        total,
-        dueDate: form.dueDate,
-        ...(form.purchaseDate && form.purchaseDate !== todayStr() ? { date: form.purchaseDate } : {}),
-        // CUFE del XML importado (solo si sigue siendo esa misma factura): habilita el Registro de eventos.
-        ...(extractResult?.extracted.cufe && extractResult.extracted.invoiceNumber === form.invoiceNumber ? { cufe: extractResult.extracted.cufe } : {}),
-        // Con renglones de gasto la retencion va en cada renglon.
-        withholdings: isService ? [] : withholdings,
-        payment: {
-          form: payment.form,
-          ...(payment.form === "CREDIT" && payment.payableAccountId ? { payableAccountId: payment.payableAccountId } : {}),
-          ...(payment.form === "CASH" && payment.cashAccountId ? { cashAccountId: payment.cashAccountId } : {}),
-          ...(payment.form === "BANK" && payment.bankAccountId ? { bankAccountId: payment.bankAccountId } : {}),
-        },
-        ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
-        ...(isService
-          ? {
-              expenseLines: expenseLines.map((l) => ({
-                accountId: l.accountId,
-                description: l.description.trim(),
-                quantity: Number(l.quantity),
-                unitPrice: Number(l.unitPrice),
-                ...(l.withholdingConceptId ? { withholdingConceptId: l.withholdingConceptId } : {}),
-              })),
-            }
-          : lines.length > 0
-            ? { items: linesToItems(lines) }
-            : {}),
+        ...purchasePayload(supplierId),
+        // Cuentas cambiadas en «Ver contabilizacion» (solo si la vista sigue siendo de esta misma compra).
+        ...(entryPreview && Object.keys(accountOverrides).length > 0 ? { accountOverrides } : {}),
       });
     },
     onSuccess: (purchase) => {
+      setEntryPreview(null);
+      setAccountOverrides({});
       void pendingSupport.markPosted("PURCHASE", purchase.id, purchase.invoiceNumber);
       queryClient.invalidateQueries({ queryKey: ["purchases"] });
       queryClient.invalidateQueries({ queryKey: ["accounts-payable"] });
@@ -1418,6 +1464,27 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             </div>
           </div>
         </form>
+        {previewMutation.isError && (
+          <Alert tone="danger" className="mt-3">
+            {(previewMutation.error as Error).message}
+          </Alert>
+        )}
+        {entryPreview && (
+          <PurchaseEntryPreviewCard
+            preview={entryPreview}
+            accounts={chartAccounts?.data ?? []}
+            overrides={accountOverrides}
+            onChangeAccount={(key, accountId) => {
+              const next = { ...accountOverrides, [key]: accountId };
+              setAccountOverrides(next);
+              previewMutation.mutate(next);
+            }}
+            onClose={() => {
+              setEntryPreview(null);
+              setAccountOverrides({});
+            }}
+          />
+        )}
         {createMutation.isError && (
           <Alert tone="danger" className="mt-3">
             {(createMutation.error as Error).message}
@@ -1436,8 +1503,11 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
           <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>
             Cancelar
           </Button>
+          <Button type="button" variant="secondary" disabled={submitBlockReason !== null} loading={previewMutation.isPending} onClick={() => previewMutation.mutate(accountOverrides)}>
+            {entryPreview ? "Actualizar contabilización" : "Ver contabilización"}
+          </Button>
           <Button type="submit" form="purchase-form" disabled={submitBlockReason !== null} loading={createMutation.isPending}>
-            Registrar compra
+            {selectedSupplier && !selectedSupplier.isObligatedToInvoice ? "Crear documento soporte" : "Registrar compra"}
           </Button>
         </div>
       </div>

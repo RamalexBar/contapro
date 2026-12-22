@@ -77,7 +77,8 @@ export const createPurchaseUseCase = new CreatePurchaseUseCase(
   { productRepo, createProduct: createProductUseCase, receiveGoods: receiveGoodsUseCase },
   new PayrollParameterUvtProvider(),
   new PrismaFinancialPeriodRepository(),
-  registerSupplierPaymentUseCase
+  registerSupplierPaymentUseCase,
+  postSupplierPaymentJournalEntryUseCase
 );
 
 export const cancelPurchaseUseCase = new CancelPurchaseUseCase(

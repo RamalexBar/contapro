@@ -93,6 +93,33 @@ export interface CreatePurchaseInput {
   date?: string;
   /** CUFE de la factura electronica (importada del XML). */
   cufe?: string;
+  /** Cuentas cambiadas en «Ver contabilizacion»: clave del renglon -> id de la cuenta. */
+  accountOverrides?: Record<string, string>;
+}
+
+export interface PurchaseEntryPreviewLine {
+  key: string;
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  debit: number;
+  credit: number;
+  description: string;
+}
+
+export interface PurchaseEntryPreview {
+  lines: PurchaseEntryPreviewLine[];
+  paymentLines: Omit<PurchaseEntryPreviewLine, "key">[];
+  retentionTotal: number;
+  netTotal: number;
+  skippedWithholdings: string[];
+}
+
+/** «Ver contabilizacion»: el comprobante que quedaria, sin crear nada. Sin proveedor creado, sus datos tributarios. */
+export function previewPurchaseEntry(
+  input: Omit<CreatePurchaseInput, "supplierId"> & { supplierId?: string; supplierProfile?: { incomeTaxDeclarant: boolean; simpleTaxRegime: boolean } }
+): Promise<PurchaseEntryPreview> {
+  return apiFetch("/purchases/preview-entry", { method: "POST", body: input });
 }
 
 export interface PurchaseItemInput {

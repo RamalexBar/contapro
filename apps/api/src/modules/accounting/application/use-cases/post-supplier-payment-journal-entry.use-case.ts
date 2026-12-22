@@ -42,12 +42,7 @@ export class PostSupplierPaymentJournalEntryUseCase {
   async execute(input: SupplierPaymentJournalEntryInput): Promise<JournalEntryRecord | null> {
     if (input.amount === 0) return null;
 
-    const accounts = await this.ensureAccounts();
-    const payable = input.payableAccountId ? await this.accountRepo.findByIdOrThrow(input.payableAccountId) : accounts.proveedores;
-    const isCash = input.method === "CASH";
-    const cash = isCash && input.cashAccountId ? await this.accountRepo.findByIdOrThrow(input.cashAccountId) : accounts.caja;
-    const bankAccount = (!isCash && input.bankAccountId && this.bankLedger ? await this.bankLedger.ledgerAccountFor(input.bankAccountId) : null) ?? accounts.bancos;
-
+    const lines = await this.buildLines(input);
     const entry = await this.createEntry.execute({
       branchId: input.branchId,
       date: input.date,
@@ -55,14 +50,35 @@ export class PostSupplierPaymentJournalEntryUseCase {
       type: "SUPPLIER_PAYMENT",
       sourceType: "SupplierPayment",
       sourceId: input.supplierPaymentId,
-      lines: [
-        { accountId: payable.id, debit: input.amount, credit: 0, description: "Abono a proveedor" },
-        { accountId: cash.id, debit: 0, credit: isCash ? input.amount : 0, description: "Efectivo" },
-        { accountId: bankAccount.id, debit: 0, credit: isCash ? 0 : input.amount, description: "Bancos" },
-      ].filter((line) => line.debit > 0 || line.credit > 0),
+      lines: lines.map(({ accountId, debit, credit, description }) => ({ accountId, debit, credit, description })),
     });
 
     return this.postEntry.execute(entry.id);
+  }
+
+  /** Renglones del abono sin guardarlo (los muestra «Ver contabilizacion» de una compra de contado). */
+  async buildLines(
+    input: Pick<SupplierPaymentJournalEntryInput, "amount" | "method" | "bankAccountId" | "payableAccountId" | "cashAccountId">
+  ): Promise<Array<{ accountId: string; accountCode: string; accountName: string; debit: number; credit: number; description: string }>> {
+    const accounts = await this.ensureAccounts();
+    const payable = input.payableAccountId ? await this.accountRepo.findByIdOrThrow(input.payableAccountId) : accounts.proveedores;
+    const isCash = input.method === "CASH";
+    const cash = isCash && input.cashAccountId ? await this.accountRepo.findByIdOrThrow(input.cashAccountId) : accounts.caja;
+    const bankAccount = (!isCash && input.bankAccountId && this.bankLedger ? await this.bankLedger.ledgerAccountFor(input.bankAccountId) : null) ?? accounts.bancos;
+
+    const line = (account: { id: string; code: string; name: string }, debit: number, credit: number, description: string) => ({
+      accountId: account.id,
+      accountCode: account.code,
+      accountName: account.name,
+      debit,
+      credit,
+      description,
+    });
+    return [
+      line(payable, input.amount, 0, "Abono a proveedor"),
+      line(cash, 0, isCash ? input.amount : 0, "Efectivo"),
+      line(bankAccount, 0, isCash ? 0 : input.amount, "Bancos"),
+    ].filter((l) => l.debit > 0 || l.credit > 0);
   }
 
   private async ensureAccounts() {

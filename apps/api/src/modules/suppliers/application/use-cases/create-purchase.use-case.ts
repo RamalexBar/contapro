@@ -1,7 +1,9 @@
 import { calculateTax, round2 } from "@erp/shared-utils";
 import { ValidationError } from "../../../../shared/errors/app-error";
 import type { AuditService } from "../../../audit/application/audit.service";
-import type { PostPurchaseJournalEntryUseCase } from "../../../accounting/application/use-cases/post-purchase-journal-entry.use-case";
+import type { PostPurchaseJournalEntryUseCase, PurchaseEntryLine } from "../../../accounting/application/use-cases/post-purchase-journal-entry.use-case";
+import type { PostSupplierPaymentJournalEntryUseCase } from "../../../accounting/application/use-cases/post-supplier-payment-journal-entry.use-case";
+import type { SupplierTaxStatus } from "../../../accounting/application/resolve-purchase-withholding";
 import type { GenerateElectronicSupportDocumentUseCase } from "../../../electronic-invoicing/application/use-cases/generate-electronic-support-document.use-case";
 import type { IWithholdingConceptRepository } from "../../../accounting/domain/withholding-concept.repository";
 import type { IFinancialPeriodRepository } from "../../../accounting/domain/financial-period.repository";
@@ -44,7 +46,31 @@ export interface PurchaseItemInput {
 export type CreatePurchaseInput = Omit<CreatePurchaseData, "retentionTotal" | "withholdings"> & {
   withholdings: PurchaseWithholdingInput[];
   items?: PurchaseItemInput[];
+  /** Cuentas cambiadas en «Ver contabilizacion» (clave del renglon -> cuenta), ver PurchaseEntryLine. */
+  accountOverrides?: Record<string, string>;
 };
+
+/** Datos tributarios de un proveedor que todavia no existe (empleado o proveedor rapido), para la vista previa. */
+export interface PurchasePreviewSupplierProfile {
+  incomeTaxDeclarant: boolean;
+  simpleTaxRegime: boolean;
+}
+
+export type PurchasePreviewInput = Omit<CreatePurchaseInput, "supplierId"> & {
+  supplierId?: string;
+  supplierProfile?: PurchasePreviewSupplierProfile;
+};
+
+/** Lo que mostraria «Ver contabilizacion»: el comprobante de la compra y, de contado, el del pago. */
+export interface PurchaseEntryPreview {
+  lines: PurchaseEntryLine[];
+  paymentLines: Array<Omit<PurchaseEntryLine, "key">>;
+  retentionTotal: number;
+  netTotal: number;
+  skippedWithholdings: string[];
+}
+
+type SupplierForWithholding = SupplierTaxStatus & { incomeTaxDeclarant: boolean };
 
 /** UVT del año (parametros legales del panel de plataforma) y si la empresa es agente de retencion. */
 export interface IUvtProvider {
@@ -99,85 +125,63 @@ export class CreatePurchaseUseCase {
     private readonly uvtProvider: IUvtProvider | null = null,
     private readonly periodRepo: IFinancialPeriodRepository | null = null,
     // Compras de contado: el pago se registra en el mismo paso (mismo caso de uso que un abono).
-    private readonly payNow: Pick<RegisterSupplierPaymentUseCase, "execute"> | null = null
+    private readonly payNow: Pick<RegisterSupplierPaymentUseCase, "execute"> | null = null,
+    private readonly paymentEntry: Pick<PostSupplierPaymentJournalEntryUseCase, "buildLines"> | null = null
   ) {}
 
-  async execute(data: CreatePurchaseInput): Promise<CreatePurchaseResult> {
-    const supplier = await this.supplierRepo.findByIdOrThrow(data.supplierId);
-
-    // Fecha real de la compra (registrada dias despues): va al comprobante y al documento soporte.
-    // Se revisa antes de crear nada, para no dejar una compra sin comprobante.
-    if (data.date) {
-      if (data.date.toISOString().slice(0, 10) > new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10)) {
-        throw new ValidationError("La fecha de la compra no puede ser posterior a hoy");
-      }
-      const closed = await this.periodRepo?.findClosed(data.date.getUTCFullYear(), data.date.getUTCMonth() + 1);
-      if (closed) {
-        throw new ValidationError(`El periodo contable ${closed.month}/${closed.year} esta cerrado: no se puede registrar una compra con esa fecha`);
-      }
+  /**
+   * «Ver contabilizacion» (como Siigo): el comprobante que quedaria, sin crear la compra. Usa las
+   * mismas validaciones y el mismo armado de renglones que execute(), asi lo que se ve es lo que queda.
+   */
+  async preview(data: PurchasePreviewInput): Promise<PurchaseEntryPreview> {
+    let supplier: SupplierForWithholding;
+    if (data.supplierId) {
+      supplier = await this.supplierRepo.findByIdOrThrow(data.supplierId);
+    } else if (data.supplierProfile) {
+      supplier = { ...data.supplierProfile, selfWithholder: false, largeTaxpayer: false };
+    } else {
+      throw new ValidationError("Elija el proveedor");
     }
+    const prepared = await this.prepare(data, supplier);
+    const payableAccountId = data.accountOverrides?.pagar ?? data.payment?.payableAccountId ?? null;
+    const lines = await this.postPurchaseJournalEntry.buildLines({
+      invoiceNumber: data.invoiceNumber,
+      subtotal: data.subtotal,
+      taxTotal: data.taxTotal,
+      total: data.total,
+      retentionTotal: prepared.retentionTotal,
+      withholdingsByType: sumWithholdingsByType(prepared.computedWithholdings),
+      retefuenteByAccount: sumRetefuenteByAccount(prepared.computedWithholdings),
+      currency: data.currency,
+      exchangeRate: data.exchangeRate,
+      destinationAccount: data.destinationAccount,
+      destinationLines: prepared.expenseLines.length > 0 ? groupExpenseLinesByAccount(prepared.expenseLines) : undefined,
+      payableAccountId,
+      accountOverrides: data.accountOverrides,
+    });
+    const netTotal = round2(data.total - prepared.retentionTotal);
+    const paidNow = data.payment?.form === "CASH" || data.payment?.form === "BANK";
+    const paymentLines =
+      paidNow && netTotal > 0 && this.paymentEntry
+        ? await this.paymentEntry.buildLines({
+            amount: netTotal,
+            method: data.payment!.form === "CASH" ? "CASH" : "TRANSFER",
+            bankAccountId: data.payment!.form === "BANK" ? data.payment!.bankAccountId : undefined,
+            cashAccountId: data.payment!.form === "CASH" ? data.payment!.cashAccountId : undefined,
+            payableAccountId,
+          })
+        : [];
+    return { lines, paymentLines, retentionTotal: prepared.retentionTotal, netTotal, skippedWithholdings: prepared.skippedWithholdings };
+  }
 
-    const expectedTotal = round2(data.subtotal + data.taxTotal);
-    if (expectedTotal !== round2(data.total)) {
-      throw new ValidationError(`El total (${data.total}) no coincide con subtotal + IVA (${expectedTotal})`);
-    }
-
-    const expenseLines = data.expenseLines ?? [];
-    const withholdingInputs = [...data.withholdings, ...this.validateExpenseLines(data, expenseLines)];
-    // Banco sin elegir = banco principal (igual que en un abono).
-    if ((data.payment?.form === "BANK" || data.payment?.form === "CASH") && !this.payNow) {
-      throw new ValidationError("El pago de contado no esta disponible");
-    }
-
-    // Retenciones que la empresa (compradora) le practica a este proveedor -- a diferencia de
-    // ventas, aqui Contapro es quien retiene, ver post-purchase-journal-entry.use-case.ts. No
-    // afectan `total` (el bruto legal de la factura del proveedor), solo lo que efectivamente se
-    // le paga (ver PrismaPurchaseRepository.create, AccountPayable queda neto).
-    let retentionTotal = 0;
-    const computedWithholdings: ComputedPurchaseWithholding[] = [];
-    const skippedWithholdings: string[] = [];
-    const uvt = withholdingInputs.length > 0 && this.uvtProvider ? await this.uvtProvider.uvtForYear(new Date().getFullYear()) : null;
-    // Si la empresa no es agente de retencion, ninguna retencion se practica.
-    const isAgent = withholdingInputs.length > 0 && this.uvtProvider?.isWithholdingAgent ? await this.uvtProvider.isWithholdingAgent() : true;
-    for (const w of isAgent ? withholdingInputs : []) {
-      const concept = await this.withholdingConceptRepo.findByIdOrThrow(w.withholdingConceptId);
-      if (!concept.isActive) {
-        throw new ValidationError(`El concepto de retencion ${concept.code} esta inactivo`);
-      }
-      if (w.base > data.subtotal) {
-        throw new ValidationError(`La base de retencion (${w.base}) no puede superar el subtotal de la compra (${data.subtotal})`);
-      }
-      // Base minima en UVT y tarifa de no declarante (ver resolve-purchase-withholding.ts).
-      const decision = resolvePurchaseWithholding({
-        concept,
-        base: w.base,
-        purchaseSubtotal: data.subtotal,
-        supplierDeclarant: supplier.incomeTaxDeclarant,
-        uvt,
-        supplierTaxStatus: supplier,
-      });
-      if (!decision.applies) {
-        skippedWithholdings.push(decision.reason ?? concept.code);
-        continue;
-      }
-      const amount = calculateTax(w.base, decision.ratePercent);
-      retentionTotal = round2(retentionTotal + amount);
-      computedWithholdings.push({
-        withholdingConceptId: concept.id,
-        type: concept.type,
-        base: w.base,
-        ratePercent: decision.ratePercent,
-        amount,
-        // Cada retefuente a su subcuenta del PUC (servicios 236525, honorarios 236515...).
-        accountCode: concept.type === "RETEFUENTE" ? retefuenteAccountForConcept(concept.code).code : null,
-      });
-    }
-
-    const items = data.items ?? [];
-    if (items.length > 0 && expenseLines.length > 0) {
-      throw new ValidationError("Una compra con cuentas de gasto por renglon no puede traer productos para el inventario");
-    }
-    if (items.length > 0) await this.validateItems(data, items);
+  async execute(input: CreatePurchaseInput): Promise<CreatePurchaseResult> {
+    const supplier = await this.supplierRepo.findByIdOrThrow(input.supplierId);
+    // Cuenta por pagar cambiada en «Ver contabilizacion»: queda en la cuenta por pagar, asi el
+    // abono (o el pago de contado) la debita a ella misma.
+    const data: CreatePurchaseInput = input.accountOverrides?.pagar
+      ? { ...input, payment: { ...(input.payment ?? { form: "CREDIT" }), payableAccountId: input.accountOverrides.pagar } }
+      : input;
+    const { expenseLines, withholdingInputs, isAgent, retentionTotal, computedWithholdings, skippedWithholdings, items } = await this.prepare(data, supplier);
 
     // Antes de la compra: si crear un producto falla, todavia no hay compra ni comprobante a medias.
     const createdProductIds: string[] = [];
@@ -214,7 +218,8 @@ export class CreatePurchaseUseCase {
       }
     }
 
-    const purchase = await this.purchaseRepo.create({ ...data, retentionTotal, withholdings: computedWithholdings });
+    const { accountOverrides, ...purchaseData } = data;
+    const purchase = await this.purchaseRepo.create({ ...purchaseData, retentionTotal, withholdings: computedWithholdings });
 
     await this.audit.record({
       action: "PURCHASE_REGISTERED",
@@ -241,6 +246,7 @@ export class CreatePurchaseUseCase {
       destinationAccount: data.destinationAccount,
       destinationLines: expenseLines.length > 0 ? groupExpenseLinesByAccount(expenseLines) : undefined,
       payableAccountId: data.payment?.payableAccountId ?? null,
+      accountOverrides,
     });
     if (journalEntry) {
       await this.purchaseRepo.setJournalEntryId(purchase.id, journalEntry.id);
@@ -324,11 +330,90 @@ export class CreatePurchaseUseCase {
     return { ...purchase, goodsReceiptId, createdProductIds, skippedWithholdings };
   }
 
+  /** Validaciones y retenciones de la compra, sin guardar nada (las comparten execute y preview). */
+  private async prepare(data: PurchasePreviewInput, supplier: SupplierForWithholding) {
+    // Fecha real de la compra (registrada dias despues): va al comprobante y al documento soporte.
+    // Se revisa antes de crear nada, para no dejar una compra sin comprobante.
+    if (data.date) {
+      if (data.date.toISOString().slice(0, 10) > new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10)) {
+        throw new ValidationError("La fecha de la compra no puede ser posterior a hoy");
+      }
+      const closed = await this.periodRepo?.findClosed(data.date.getUTCFullYear(), data.date.getUTCMonth() + 1);
+      if (closed) {
+        throw new ValidationError(`El periodo contable ${closed.month}/${closed.year} esta cerrado: no se puede registrar una compra con esa fecha`);
+      }
+    }
+
+    const expectedTotal = round2(data.subtotal + data.taxTotal);
+    if (expectedTotal !== round2(data.total)) {
+      throw new ValidationError(`El total (${data.total}) no coincide con subtotal + IVA (${expectedTotal})`);
+    }
+
+    const expenseLines = data.expenseLines ?? [];
+    const withholdingInputs = [...data.withholdings, ...this.validateExpenseLines(data, expenseLines)];
+    // Banco sin elegir = banco principal (igual que en un abono).
+    if ((data.payment?.form === "BANK" || data.payment?.form === "CASH") && !this.payNow) {
+      throw new ValidationError("El pago de contado no esta disponible");
+    }
+
+    // Retenciones que la empresa (compradora) le practica a este proveedor -- a diferencia de
+    // ventas, aqui Contapro es quien retiene, ver post-purchase-journal-entry.use-case.ts. No
+    // afectan `total` (el bruto legal de la factura del proveedor), solo lo que efectivamente se
+    // le paga (ver PrismaPurchaseRepository.create, AccountPayable queda neto).
+    let retentionTotal = 0;
+    const computedWithholdings: ComputedPurchaseWithholding[] = [];
+    const skippedWithholdings: string[] = [];
+    const uvt = withholdingInputs.length > 0 && this.uvtProvider ? await this.uvtProvider.uvtForYear(new Date().getFullYear()) : null;
+    // Si la empresa no es agente de retencion, ninguna retencion se practica.
+    const isAgent = withholdingInputs.length > 0 && this.uvtProvider?.isWithholdingAgent ? await this.uvtProvider.isWithholdingAgent() : true;
+    for (const w of isAgent ? withholdingInputs : []) {
+      const concept = await this.withholdingConceptRepo.findByIdOrThrow(w.withholdingConceptId);
+      if (!concept.isActive) {
+        throw new ValidationError(`El concepto de retencion ${concept.code} esta inactivo`);
+      }
+      if (w.base > data.subtotal) {
+        throw new ValidationError(`La base de retencion (${w.base}) no puede superar el subtotal de la compra (${data.subtotal})`);
+      }
+      // Base minima en UVT y tarifa de no declarante (ver resolve-purchase-withholding.ts).
+      const decision = resolvePurchaseWithholding({
+        concept,
+        base: w.base,
+        purchaseSubtotal: data.subtotal,
+        supplierDeclarant: supplier.incomeTaxDeclarant,
+        uvt,
+        supplierTaxStatus: supplier,
+      });
+      if (!decision.applies) {
+        skippedWithholdings.push(decision.reason ?? concept.code);
+        continue;
+      }
+      const amount = calculateTax(w.base, decision.ratePercent);
+      retentionTotal = round2(retentionTotal + amount);
+      computedWithholdings.push({
+        withholdingConceptId: concept.id,
+        type: concept.type,
+        base: w.base,
+        ratePercent: decision.ratePercent,
+        amount,
+        // Cada retefuente a su subcuenta del PUC (servicios 236525, honorarios 236515...).
+        accountCode: concept.type === "RETEFUENTE" ? retefuenteAccountForConcept(concept.code).code : null,
+      });
+    }
+
+    const items = data.items ?? [];
+    if (items.length > 0 && expenseLines.length > 0) {
+      throw new ValidationError("Una compra con cuentas de gasto por renglon no puede traer productos para el inventario");
+    }
+    if (items.length > 0) await this.validateItems(data, items);
+
+    return { expenseLines, withholdingInputs, isAgent, retentionTotal, computedWithholdings, skippedWithholdings, items };
+  }
+
   /**
    * Renglones de gasto (tipo Siigo): deben sumar el subtotal al centavo (el comprobante debita
    * cada renglon). Devuelve sus retenciones agrupadas por concepto, con base = suma de renglones.
    */
-  private validateExpenseLines(data: CreatePurchaseInput, lines: PurchaseExpenseLine[]): PurchaseWithholdingInput[] {
+  private validateExpenseLines(data: PurchasePreviewInput, lines: PurchaseExpenseLine[]): PurchaseWithholdingInput[] {
     if (lines.length === 0) return [];
     for (const [index, line] of lines.entries()) {
       if (!line.description.trim()) throw new ValidationError(`Renglon ${index + 1}: escriba la descripcion`);
@@ -351,7 +436,7 @@ export class CreatePurchaseUseCase {
   }
 
   /** Todo se revisa antes de crear nada (productos, compra o comprobante). */
-  private async validateItems(data: CreatePurchaseInput, items: PurchaseItemInput[]): Promise<void> {
+  private async validateItems(data: PurchasePreviewInput, items: PurchaseItemInput[]): Promise<void> {
     if (data.destinationAccount) {
       throw new ValidationError("Una compra de servicios (con cuenta de gasto) no puede traer productos para el inventario");
     }

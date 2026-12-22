@@ -68,7 +68,7 @@ const purchaseItemSchema = z
     message: "Cada renglon debe tener un producto existente o uno nuevo, no ambos",
   });
 
-export const createPurchaseSchema = z
+const purchaseObjectSchema = z
   .object({
     branchId: z.string().uuid(),
     supplierId: z.string().uuid(),
@@ -116,11 +116,23 @@ export const createPurchaseSchema = z
     date: z.coerce.date().optional(),
     // CUFE de la factura electronica del proveedor (importada del XML): habilita los eventos RADIAN.
     cufe: z.string().trim().regex(/^[0-9a-fA-F]{40,200}$/, "CUFE invalido").optional(),
-  })
-  .refine((v) => v.currency === "COP" || v.exchangeRate !== 1, {
-    message: "Debes indicar la tasa de cambio (TRM) cuando la moneda no es COP",
-    path: ["exchangeRate"],
+    // Cuentas cambiadas en «Ver contabilizacion»: clave del renglon (gasto:0, iva, pagar, ret:...) -> cuenta.
+    accountOverrides: z.record(z.string().regex(/^[a-z]+(:[A-Za-z0-9]+)?$/), z.string().uuid()).optional(),
   });
+
+const requireExchangeRate = <T extends { currency: string; exchangeRate: number }>(v: T) => v.currency === "COP" || v.exchangeRate !== 1;
+const exchangeRateMessage = { message: "Debes indicar la tasa de cambio (TRM) cuando la moneda no es COP", path: ["exchangeRate"] };
+
+export const createPurchaseSchema = purchaseObjectSchema.refine(requireExchangeRate, exchangeRateMessage);
+
+// «Ver contabilizacion»: lo mismo que crear la compra, pero el proveedor puede no existir todavia
+// (empleado o proveedor rapido): entonces llegan solo sus datos tributarios.
+export const previewPurchaseSchema = purchaseObjectSchema
+  .extend({
+    supplierId: z.string().uuid().optional(),
+    supplierProfile: z.object({ incomeTaxDeclarant: z.boolean(), simpleTaxRegime: z.boolean() }).optional(),
+  })
+  .refine(requireExchangeRate, exchangeRateMessage);
 
 const purchaseOrderItemSchema = z.object({
   productId: z.string().uuid(),
