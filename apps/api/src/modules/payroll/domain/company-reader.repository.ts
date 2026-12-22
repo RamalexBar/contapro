@@ -5,6 +5,13 @@ export interface CompanyRecord {
   name: string;
   /** Exoneracion de aportes art. 114-1 E.T. (ver PayrollCompanyOptions en payroll-calculator.ts). */
   payrollExemptArt1141: boolean;
+  /** Datos de presentacion para el desprendible (mismo encabezado que la factura). */
+  address?: string | null;
+  municipality?: string | null;
+  department?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  logoUrl?: string | null;
 }
 
 /**

@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import type { RideDocumentData } from "../application/ride-data-mapper";
 import { amountInWords } from "../application/amount-in-words";
+import { BORDER, FILL, INK, MUTED, box, drawLogo, formatDateDmy as formatDate, formatMoney } from "../../../shared/pdf/pdf-style";
 
 /**
  * Layout unico de RIDE (representacion grafica en PDF), reusado por los 5 tipos de documento DIAN
@@ -15,21 +16,10 @@ import { amountInWords } from "../application/amount-in-words";
 
 const PAGE_MARGIN = 50;
 
-function formatMoney(value: string | number | undefined): string {
-  const n = typeof value === "string" ? Number(value) : (value ?? 0);
-  return `$ ${n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 /** 4575 -> «4.575», 2.5 -> «2,5». */
 function formatQuantity(value: string): string {
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString("es-CO", { maximumFractionDigits: 4 }) : value;
-}
-
-/** dd/mm/aaaa, como se leen las fechas en Colombia. */
-function formatDate(date: Date): string {
-  const iso = date.toISOString().slice(0, 10);
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
 /** Fecha de emision en hora de Colombia (UTC-5, sin horario de verano): con toISOString a secas, lo
@@ -51,17 +41,6 @@ function statusLabel(status: string): string {
 const DEFAULT_FOOTER =
   "Representación gráfica de un documento electrónico. Puede verificar su validez con el CUFE en catalogo-vpfe.dian.gov.co.";
 
-/** Dibuja el logo si es una imagen valida; un logo corrupto no debe tumbar el PDF entero. */
-function drawLogo(doc: PDFKit.PDFDocument, logo: Buffer | undefined, x: number, y: number, box: [number, number]): boolean {
-  if (!logo) return false;
-  try {
-    doc.image(logo, x, y, { fit: box, align: "center", valign: "center" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Telefono, WhatsApp, correo, web e Instagram del negocio en una sola linea. */
 function contactLine(issuer: RideDocumentData["issuer"]): string {
   return [
@@ -75,26 +54,11 @@ function contactLine(issuer: RideDocumentData["issuer"]): string {
     .join(" -- ");
 }
 
-/** Colores del documento: gris pizarra sobrio, como las facturas de Siigo/Alegra. */
-const INK = "#0f172a";
-const MUTED = "#475569";
-const BORDER = "#cbd5e1";
-const FILL = "#f1f5f9";
-
 /** Color del estado DIAN en el recuadro del numero. */
 function statusColor(status: string): string {
   if (status === "ACCEPTED") return "#15803d";
   if (status === "REJECTED") return "#b91c1c";
   return "#b45309";
-}
-
-/** Recuadro con borde redondeado suave. */
-function box(doc: PDFKit.PDFDocument, x: number, y: number, w: number, h: number, fill?: string): void {
-  doc.save();
-  doc.lineWidth(0.6).strokeColor(BORDER);
-  if (fill) doc.roundedRect(x, y, w, h, 3).fillAndStroke(fill, BORDER);
-  else doc.roundedRect(x, y, w, h, 3).stroke();
-  doc.restore();
 }
 
 /**

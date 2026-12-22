@@ -17,6 +17,8 @@ import { z } from "zod";
 import type { SetElectronicInvoicingProviderUseCase } from "../application/use-cases/set-electronic-invoicing-provider.use-case";
 import type { GetElectronicInvoicingProviderSettingsUseCase } from "../application/use-cases/get-electronic-invoicing-provider-settings.use-case";
 import type { GetElectronicDocumentUsageUseCase } from "../application/use-cases/get-electronic-document-usage.use-case";
+import { renderPayrollPdf } from "../../../shared/pdf/payroll-pdf-renderer";
+import { mapPayrollToPayrollPdfData } from "../application/payroll-ride-mapper";
 import {
   findResolutionForFullNumber,
   mapInvoiceToRideData,
@@ -453,7 +455,11 @@ export class ElectronicInvoicingController {
     try {
       const doc = await this.getPayrollUseCase.execute(req.params.payrollDetailId);
       const company = await this.getCompanyInfo();
-      const pdf = await this.renderPdf(mapPayrollToRideData(doc, company), req);
+      // Formato de nomina (igual a la factura); la tirilla termica sigue con el layout generico.
+      const pdf =
+        req.query.format === "thermal"
+          ? await renderThermalReceiptPdf(mapPayrollToRideData(doc, company))
+          : await renderPayrollPdf(mapPayrollToPayrollPdfData(doc, company));
       res.type("application/pdf").send(pdf);
     } catch (err) {
       next(err);

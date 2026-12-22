@@ -47,6 +47,8 @@ export interface PayslipDocumentRecord {
   generatedAt: Date;
   fileUrl: string | null;
   summaryJson: Record<string, unknown>;
+  /** Renglones de la liquidacion (con dias/horas), para el PDF. Solo en findPayslipByIdOrThrow. */
+  items?: Array<{ conceptCode: string; quantity: number | null; rate: number | null; amount: number }>;
 }
 
 export interface PayrollWithDetails extends PayrollRecord {

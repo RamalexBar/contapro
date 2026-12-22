@@ -97,6 +97,7 @@ export class PrismaPayrollRepository implements IPayrollRepository {
     const companyId = getTenantContext().companyId;
     const payslip = await prisma.payslipDocument.findFirst({
       where: { id, payrollDetail: { payroll: { companyId } } },
+      include: { payrollDetail: { select: { items: { select: { conceptCode: true, quantity: true, rate: true, amount: true } } } } },
     });
     if (!payslip) throw new NotFoundError("PayslipDocument", id);
     return {
@@ -105,6 +106,12 @@ export class PrismaPayrollRepository implements IPayrollRepository {
       generatedAt: payslip.generatedAt,
       fileUrl: payslip.fileUrl,
       summaryJson: payslip.summaryJson as Record<string, unknown>,
+      items: payslip.payrollDetail.items.map((i) => ({
+        conceptCode: i.conceptCode,
+        quantity: i.quantity === null ? null : Number(i.quantity),
+        rate: i.rate === null ? null : Number(i.rate),
+        amount: Number(i.amount),
+      })),
     };
   }
 

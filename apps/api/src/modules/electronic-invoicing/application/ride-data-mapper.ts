@@ -176,7 +176,7 @@ export function findResolutionForFullNumber(
 /** Cadena best-effort para el QR -- formato SIN VERIFICAR contra el Anexo Tecnico DIAN (que
  * ademas exige una URL de consulta publica no disponible sin credenciales de produccion), ver
  * README del modulo. */
-function buildQrPayload(fullNumber: string, issueDate: Date, issuerNit: string, total: string, uniqueCode: string): string {
+export function buildQrPayload(fullNumber: string, issueDate: Date, issuerNit: string, total: string, uniqueCode: string): string {
   const dateStr = issueDate.toISOString().slice(0, 10);
   return `NumFac:${fullNumber}|FecFac:${dateStr}|NitFac:${issuerNit}|ValFac:${total}|${uniqueCode}`;
 }

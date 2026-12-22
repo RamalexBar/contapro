@@ -2,10 +2,34 @@ import { basePrisma } from "@erp/database";
 import { NotFoundError } from "../../../shared/errors/app-error";
 import type { CompanyRecord, ICompanyReader } from "../domain/company-reader.repository";
 
-type CompanyRow = { id: string; nit: string; legalName: string; name: string; payrollExemptArt1141: boolean };
+type CompanyRow = {
+  id: string;
+  nit: string;
+  legalName: string;
+  name: string;
+  payrollExemptArt1141: boolean;
+  address?: string | null;
+  municipality?: string | null;
+  department?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  logoUrl?: string | null;
+};
 
 function toRecord(row: CompanyRow): CompanyRecord {
-  return { id: row.id, nit: row.nit, legalName: row.legalName, name: row.name, payrollExemptArt1141: row.payrollExemptArt1141 };
+  return {
+    id: row.id,
+    nit: row.nit,
+    legalName: row.legalName,
+    name: row.name,
+    payrollExemptArt1141: row.payrollExemptArt1141,
+    address: row.address ?? null,
+    municipality: row.municipality ?? null,
+    department: row.department ?? null,
+    phone: row.phone ?? null,
+    email: row.email ?? null,
+    logoUrl: row.logoUrl ?? null,
+  };
 }
 
 /**

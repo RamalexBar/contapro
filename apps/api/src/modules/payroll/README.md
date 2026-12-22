@@ -343,3 +343,24 @@ novedades, y la nomina se recalcula al momento.
     se apruebe una.
 - Verificado en vivo con la demo: horas, vacaciones, incapacidad, licencia, ausencia y deduccion se agregan y se
   quitan, y el neto vuelve al valor anterior.
+
+## Formato de nomina igual al de la factura (2026-12-22)
+
+El desprendible (`renderPayslipPdf`) y la representacion grafica de la nomina electronica
+(`GET /electronic-invoicing/payroll-details/:id/pdf`) usan un solo diseño, `shared/pdf/payroll-pdf-renderer.ts`, con
+los colores y recuadros de la factura electronica (`shared/pdf/pdf-style.ts`, compartido con `pdfkit-ride-renderer.ts`).
+
+**Contenido del documento:**
+- Encabezado con logo y datos de la empresa, el QR (solo en la nomina electronica) y un recuadro con el tipo de
+  documento, el numero o periodo y el estado ante la DIAN.
+- Recuadros de trabajador (documento, cargo, contrato, salario basico, forma de pago) y de periodo de pago (desde,
+  hasta, fecha de pago, dias).
+- Devengados (con cantidad de dias u horas) y deducciones (con su porcentaje), lado a lado.
+- Totales, neto a pagar en letras y novedades del periodo.
+- Firmas «Recibí conforme» solo en el desprendible, y el CUNE y la nota legal al pie.
+
+**De donde salen los renglones** (`shared/pdf/payroll-concepts.ts`):
+- Desprendible: de los `PayrollItem` de la liquidacion, y si faltan, del resumen guardado.
+- Nomina electronica: de lo que se envio a Factus (`providerRequest`), que trae todos los conceptos.
+- Si no hay `providerRequest`, se usa el XML guardado. Si ese XML no trae al empleador, la razon social y el NIT
+  salen de la empresa.
