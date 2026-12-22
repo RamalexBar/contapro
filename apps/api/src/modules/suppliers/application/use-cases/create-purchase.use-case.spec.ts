@@ -146,6 +146,7 @@ function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: S
     execute: vi.fn().mockResolvedValue(undefined),
   } as unknown as GenerateElectronicSupportDocumentUseCase;
   const auditRepo = new FakeAuditLogRepository();
+  const payNow = { execute: vi.fn().mockResolvedValue(undefined) };
 
   const useCase = new CreatePurchaseUseCase(
     purchaseRepo as unknown as IPurchaseRepository,
@@ -163,10 +164,11 @@ function makeUseCase(concepts?: WithholdingConceptRecord[], opts: { supplier?: S
     {
       findClosed: async (year: number, month: number) =>
         opts.closedPeriod && opts.closedPeriod.year === year && opts.closedPeriod.month === month ? opts.closedPeriod : null,
-    } as unknown as IFinancialPeriodRepository
+    } as unknown as IFinancialPeriodRepository,
+    payNow
   );
 
-  return { useCase, purchaseRepo, postPurchaseJournalEntry, createProduct, receiveGoods, generateElectronicSupportDocument };
+  return { useCase, purchaseRepo, postPurchaseJournalEntry, createProduct, receiveGoods, generateElectronicSupportDocument, payNow };
 }
 
 const BASE_INPUT: CreatePurchaseInput = {
@@ -445,5 +447,113 @@ describe("CreatePurchaseUseCase — fecha real de la compra", () => {
     const { useCase, purchaseRepo } = makeUseCase(undefined, { closedPeriod: { year: 2026, month: 10 } });
     await expect(withTenantContext(() => useCase.execute({ ...BASE_INPUT, date: new Date("2026-10-20T00:00:00Z") }))).rejects.toThrow("10/2026 esta cerrado");
     expect(purchaseRepo.created).toHaveLength(0);
+  });
+});
+
+describe("CreatePurchaseUseCase — renglones por cuenta y forma de pago (como Siigo)", () => {
+  const NOT_OBLIGATED = { ...SUPPLIER, isObligatedToInvoice: false };
+  const RETEFUENTE_SERVICIOS: WithholdingConceptRecord = {
+    id: "concept-rf-servicios",
+    code: "RF-SERVICIOS",
+    name: "Servicios",
+    type: "RETEFUENTE",
+    ratePercent: 4,
+    isActive: true,
+    dianConceptCode: null,
+    minBaseUvt: 0,
+    nonDeclarantRatePercent: null,
+  };
+  const FLETE = { code: "73950505", name: "Fletes, acarreos y transporte de materiales de obra" };
+  const CASINO = { code: "73952501", name: "Casino y restaurante" };
+  const DS_INPUT: CreatePurchaseInput = { ...BASE_INPUT, invoiceNumber: "CC-7", subtotal: 300_000, taxTotal: 0, total: 300_000 };
+
+  it("debits each account, groups the same account and withholds per line", async () => {
+    const { useCase, purchaseRepo, postPurchaseJournalEntry, generateElectronicSupportDocument } = makeUseCase([RETEFUENTE_SERVICIOS], {
+      supplier: NOT_OBLIGATED,
+    });
+    await withTenantContext(() =>
+      useCase.execute({
+        ...DS_INPUT,
+        expenseLines: [
+          { account: FLETE, description: "Flete madera", quantity: 2, unitPrice: 100_000, withholdingConceptId: RETEFUENTE_SERVICIOS.id },
+          { account: CASINO, description: "Almuerzos obra", quantity: 1, unitPrice: 60_000 },
+          { account: CASINO, description: "Refrigerios", quantity: 1, unitPrice: 40_000 },
+        ],
+      })
+    );
+
+    // Retencion solo sobre el renglon del flete (200.000 x 4%).
+    expect(purchaseRepo.created[0].withholdings).toEqual([expect.objectContaining({ base: 200_000, amount: 8_000 })]);
+    expect(postPurchaseJournalEntry.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destinationLines: [
+          { account: FLETE, amount: 200_000, description: "Flete madera" },
+          { account: CASINO, amount: 100_000, description: "Almuerzos obra; Refrigerios" },
+        ],
+      })
+    );
+    const ds = (generateElectronicSupportDocument.execute as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(ds.lines.map((l: { description: string; withholdings: unknown[] }) => [l.description, l.withholdings])).toEqual([
+      ["Flete madera", [{ type: "RETEFUENTE", ratePercent: 4 }]],
+      ["Almuerzos obra", []],
+      ["Refrigerios", []],
+    ]);
+    expect(ds.withholdings).toEqual([]);
+  });
+
+  it("rejects lines that don't add up to the subtotal, before creating anything", async () => {
+    const { useCase, purchaseRepo } = makeUseCase();
+    await expect(
+      withTenantContext(() => useCase.execute({ ...DS_INPUT, expenseLines: [{ account: FLETE, description: "Flete", quantity: 1, unitPrice: 250_000 }] }))
+    ).rejects.toThrow("Los renglones suman 250000");
+    expect(purchaseRepo.created).toHaveLength(0);
+  });
+
+  it("rejects withholdings both per line and for the whole purchase", async () => {
+    const { useCase } = makeUseCase([RETEFUENTE_SERVICIOS]);
+    await expect(
+      withTenantContext(() =>
+        useCase.execute({
+          ...DS_INPUT,
+          withholdings: [{ withholdingConceptId: RETEFUENTE_SERVICIOS.id, base: 300_000 }],
+          expenseLines: [{ account: FLETE, description: "Flete", quantity: 1, unitPrice: 300_000, withholdingConceptId: RETEFUENTE_SERVICIOS.id }],
+        })
+      )
+    ).rejects.toThrow("no en los dos");
+  });
+
+  it("credit: posts to the chosen payable account and does not pay", async () => {
+    const { useCase, postPurchaseJournalEntry, payNow } = makeUseCase();
+    await withTenantContext(() => useCase.execute({ ...BASE_INPUT, payment: { form: "CREDIT", payableAccountId: "acc-233595" } }));
+    expect(postPurchaseJournalEntry.execute).toHaveBeenCalledWith(expect.objectContaining({ payableAccountId: "acc-233595" }));
+    expect(payNow.execute).not.toHaveBeenCalled();
+  });
+
+  it("cash: pays the net amount from the chosen cash account on the purchase date, and the support document goes out as contado", async () => {
+    const { useCase, payNow, generateElectronicSupportDocument } = makeUseCase([RETEFUENTE_SERVICIOS], { supplier: NOT_OBLIGATED });
+    const date = new Date("2026-12-10T00:00:00Z");
+    await withTenantContext(() =>
+      useCase.execute({
+        ...DS_INPUT,
+        date,
+        expenseLines: [{ account: FLETE, description: "Flete", quantity: 1, unitPrice: 300_000, withholdingConceptId: RETEFUENTE_SERVICIOS.id }],
+        payment: { form: "CASH", cashAccountId: "acc-11050501" },
+      })
+    );
+    expect(payNow.execute).toHaveBeenCalledWith({
+      accountPayableId: "ap-1",
+      amount: 288_000,
+      method: "CASH",
+      bankAccountId: undefined,
+      cashAccountId: "acc-11050501",
+      paidAt: date,
+    });
+    expect(generateElectronicSupportDocument.execute).toHaveBeenCalledWith(expect.objectContaining({ dueDate: null }));
+  });
+
+  it("bank: pays by transfer from the chosen bank (none = principal bank)", async () => {
+    const { useCase, payNow } = makeUseCase();
+    await withTenantContext(() => useCase.execute({ ...BASE_INPUT, payment: { form: "BANK", bankAccountId: "bank-1" } }));
+    expect(payNow.execute).toHaveBeenCalledWith(expect.objectContaining({ amount: 119_000, method: "TRANSFER", bankAccountId: "bank-1" }));
   });
 });

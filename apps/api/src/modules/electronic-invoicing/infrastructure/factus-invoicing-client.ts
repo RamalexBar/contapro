@@ -362,7 +362,7 @@ export function buildSupportDocumentPayload(input: ThirdPartySupportDocumentInpu
       municipality_code: provider.municipalityCode ?? undefined,
     },
     items: input.lines.map((line) => {
-      const withholdings = input.withholdings
+      const withholdings = (line.withholdings ?? input.withholdings)
         .filter((w) => w.ratePercent > 0 && WITHHOLDING_CODE[w.type] && (w.type !== "RETEIVA" || line.taxPercent > 0))
         .map((w) => ({ code: WITHHOLDING_CODE[w.type], rate: w.ratePercent.toFixed(2) }));
       return {

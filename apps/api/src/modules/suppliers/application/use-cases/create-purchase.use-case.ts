@@ -9,11 +9,12 @@ import { sumWithholdingsByType } from "../../../accounting/application/sum-withh
 import { retefuenteAccountForConcept, sumRetefuenteByAccount } from "../../../accounting/application/retefuente-accounts";
 import { resolvePurchaseWithholding } from "../../../accounting/application/resolve-purchase-withholding";
 import type { ISupplierRepository } from "../../domain/supplier.repository";
-import type { ComputedPurchaseWithholding, CreatePurchaseData, IPurchaseRepository, PurchaseRecord } from "../../domain/purchase.repository";
+import type { ComputedPurchaseWithholding, CreatePurchaseData, IPurchaseRepository, PurchaseExpenseLine, PurchaseRecord } from "../../domain/purchase.repository";
 import type { IProductRepository } from "../../../inventory/product/domain/product.repository";
 import type { CreateProductUseCase } from "../../../inventory/product/application/use-cases/create-product.use-case";
 import { createSkuSequence, normalizeSkuKey } from "../../../inventory/product/application/sku-sequence";
 import type { ReceiveGoodsUseCase } from "./receive-goods.use-case";
+import type { RegisterSupplierPaymentUseCase } from "./register-supplier-payment.use-case";
 
 /** Entrada de retencion pedida por quien registra la compra, antes de resolver el concepto. */
 export interface PurchaseWithholdingInput {
@@ -96,7 +97,9 @@ export class CreatePurchaseUseCase {
     private readonly audit: AuditService,
     private readonly inventory: PurchaseInventoryDeps,
     private readonly uvtProvider: IUvtProvider | null = null,
-    private readonly periodRepo: IFinancialPeriodRepository | null = null
+    private readonly periodRepo: IFinancialPeriodRepository | null = null,
+    // Compras de contado: el pago se registra en el mismo paso (mismo caso de uso que un abono).
+    private readonly payNow: Pick<RegisterSupplierPaymentUseCase, "execute"> | null = null
   ) {}
 
   async execute(data: CreatePurchaseInput): Promise<CreatePurchaseResult> {
@@ -119,6 +122,13 @@ export class CreatePurchaseUseCase {
       throw new ValidationError(`El total (${data.total}) no coincide con subtotal + IVA (${expectedTotal})`);
     }
 
+    const expenseLines = data.expenseLines ?? [];
+    const withholdingInputs = [...data.withholdings, ...this.validateExpenseLines(data, expenseLines)];
+    // Banco sin elegir = banco principal (igual que en un abono).
+    if ((data.payment?.form === "BANK" || data.payment?.form === "CASH") && !this.payNow) {
+      throw new ValidationError("El pago de contado no esta disponible");
+    }
+
     // Retenciones que la empresa (compradora) le practica a este proveedor -- a diferencia de
     // ventas, aqui Contapro es quien retiene, ver post-purchase-journal-entry.use-case.ts. No
     // afectan `total` (el bruto legal de la factura del proveedor), solo lo que efectivamente se
@@ -126,10 +136,10 @@ export class CreatePurchaseUseCase {
     let retentionTotal = 0;
     const computedWithholdings: ComputedPurchaseWithholding[] = [];
     const skippedWithholdings: string[] = [];
-    const uvt = data.withholdings.length > 0 && this.uvtProvider ? await this.uvtProvider.uvtForYear(new Date().getFullYear()) : null;
+    const uvt = withholdingInputs.length > 0 && this.uvtProvider ? await this.uvtProvider.uvtForYear(new Date().getFullYear()) : null;
     // Si la empresa no es agente de retencion, ninguna retencion se practica.
-    const isAgent = data.withholdings.length > 0 && this.uvtProvider?.isWithholdingAgent ? await this.uvtProvider.isWithholdingAgent() : true;
-    for (const w of isAgent ? data.withholdings : []) {
+    const isAgent = withholdingInputs.length > 0 && this.uvtProvider?.isWithholdingAgent ? await this.uvtProvider.isWithholdingAgent() : true;
+    for (const w of isAgent ? withholdingInputs : []) {
       const concept = await this.withholdingConceptRepo.findByIdOrThrow(w.withholdingConceptId);
       if (!concept.isActive) {
         throw new ValidationError(`El concepto de retencion ${concept.code} esta inactivo`);
@@ -164,6 +174,9 @@ export class CreatePurchaseUseCase {
     }
 
     const items = data.items ?? [];
+    if (items.length > 0 && expenseLines.length > 0) {
+      throw new ValidationError("Una compra con cuentas de gasto por renglon no puede traer productos para el inventario");
+    }
     if (items.length > 0) await this.validateItems(data, items);
 
     // Antes de la compra: si crear un producto falla, todavia no hay compra ni comprobante a medias.
@@ -226,6 +239,8 @@ export class CreatePurchaseUseCase {
       currency: purchase.currency,
       exchangeRate: purchase.exchangeRate,
       destinationAccount: data.destinationAccount,
+      destinationLines: expenseLines.length > 0 ? groupExpenseLinesByAccount(expenseLines) : undefined,
+      payableAccountId: data.payment?.payableAccountId ?? null,
     });
     if (journalEntry) {
       await this.purchaseRepo.setJournalEntryId(purchase.id, journalEntry.id);
@@ -241,6 +256,20 @@ export class CreatePurchaseUseCase {
         items: receiptItems,
       });
       goodsReceiptId = receipt.id;
+    }
+
+    // De contado (como la forma de pago de Siigo): el pago sale de una vez de la caja o del banco.
+    const paidNow = data.payment?.form === "CASH" || data.payment?.form === "BANK";
+    const netTotal = round2(purchase.total - purchase.retentionTotal);
+    if (paidNow && netTotal > 0 && this.payNow) {
+      await this.payNow.execute({
+        accountPayableId: purchase.accountPayableId,
+        amount: netTotal,
+        method: data.payment!.form === "CASH" ? "CASH" : "TRANSFER",
+        bankAccountId: data.payment!.form === "BANK" ? data.payment!.bankAccountId : undefined,
+        cashAccountId: data.payment!.form === "CASH" ? data.payment!.cashAccountId : undefined,
+        paidAt: data.date,
+      });
     }
 
     if (!supplier.isObligatedToInvoice) {
@@ -261,13 +290,21 @@ export class CreatePurchaseUseCase {
           taxTotal: purchase.taxTotal,
           total: purchase.total,
           supplierReference: purchase.invoiceNumber,
-          lines: supportDocumentLines(purchase, receiptItems, names, data.destinationAccount ? "Servicio" : "Compra"),
+          lines:
+            expenseLines.length > 0
+              ? expenseSupportDocumentLines(purchase, expenseLines)
+              : supportDocumentLines(purchase, receiptItems, names, data.destinationAccount ? "Servicio" : "Compra"),
           // La retencion va en cada renglon (asi la recibe Factus): solo cuando se practico sobre
           // todo el subtotal; una base parcial no se puede repartir por renglon sin inventar.
-          withholdings: purchase.withholdings
-            .filter((w) => Math.abs(w.base - purchase.subtotal) <= 1)
-            .map((w) => ({ type: w.type, ratePercent: w.ratePercent })),
-          dueDate: purchase.dueDate,
+          // Con renglones de gasto, cada renglon lleva la suya (ver expenseSupportDocumentLines).
+          withholdings:
+            expenseLines.length > 0
+              ? []
+              : purchase.withholdings
+                  .filter((w) => Math.abs(w.base - purchase.subtotal) <= 1)
+                  .map((w) => ({ type: w.type, ratePercent: w.ratePercent })),
+          // De contado no queda a credito: el documento soporte sale con forma de pago contado.
+          dueDate: paidNow ? null : purchase.dueDate,
           operationDate: data.date ?? null,
         });
       } catch (err) {
@@ -281,10 +318,36 @@ export class CreatePurchaseUseCase {
       }
     }
 
-    if (!isAgent && data.withholdings.length > 0) {
+    if (!isAgent && withholdingInputs.length > 0) {
       skippedWithholdings.push("La empresa no es agente de retencion (Datos de la empresa): no se practican retenciones");
     }
     return { ...purchase, goodsReceiptId, createdProductIds, skippedWithholdings };
+  }
+
+  /**
+   * Renglones de gasto (tipo Siigo): deben sumar el subtotal al centavo (el comprobante debita
+   * cada renglon). Devuelve sus retenciones agrupadas por concepto, con base = suma de renglones.
+   */
+  private validateExpenseLines(data: CreatePurchaseInput, lines: PurchaseExpenseLine[]): PurchaseWithholdingInput[] {
+    if (lines.length === 0) return [];
+    for (const [index, line] of lines.entries()) {
+      if (!line.description.trim()) throw new ValidationError(`Renglon ${index + 1}: escriba la descripcion`);
+      if (!(line.quantity > 0)) throw new ValidationError(`Renglon ${index + 1}: la cantidad debe ser mayor que cero`);
+      if (!(line.unitPrice > 0)) throw new ValidationError(`Renglon ${index + 1}: el valor unitario debe ser mayor que cero`);
+    }
+    const linesTotal = round2(lines.reduce((sum, l) => sum + lineAmount(l), 0));
+    if (linesTotal !== round2(data.subtotal)) {
+      throw new ValidationError(`Los renglones suman ${linesTotal} y el subtotal de la compra es ${round2(data.subtotal)}`);
+    }
+    const withLineWithholding = lines.some((l) => l.withholdingConceptId);
+    if (withLineWithholding && data.withholdings.length > 0) {
+      throw new ValidationError("Las retenciones van en cada renglon o en la compra completa, no en los dos");
+    }
+    const bases = new Map<string, number>();
+    for (const l of lines) {
+      if (l.withholdingConceptId) bases.set(l.withholdingConceptId, round2((bases.get(l.withholdingConceptId) ?? 0) + lineAmount(l)));
+    }
+    return [...bases].map(([withholdingConceptId, base]) => ({ withholdingConceptId, base }));
   }
 
   /** Todo se revisa antes de crear nada (productos, compra o comprobante). */
@@ -326,6 +389,44 @@ export class CreatePurchaseUseCase {
       }
     }
   }
+}
+
+function lineAmount(line: { quantity: number; unitPrice: number }): number {
+  return round2(line.quantity * line.unitPrice);
+}
+
+/** Un debito por cuenta: renglones con la misma cuenta se suman. */
+export function groupExpenseLinesByAccount(lines: PurchaseExpenseLine[]) {
+  const byCode = new Map<string, { account: { code: string; name: string }; amount: number; description: string }>();
+  for (const line of lines) {
+    const current = byCode.get(line.account.code);
+    if (current) {
+      current.amount = round2(current.amount + lineAmount(line));
+      current.description = `${current.description}; ${line.description.trim()}`;
+    } else {
+      byCode.set(line.account.code, { account: line.account, amount: lineAmount(line), description: line.description.trim() });
+    }
+  }
+  return [...byCode.values()];
+}
+
+/** Renglones del documento soporte desde los renglones de gasto, cada uno con su retencion aplicada. */
+export function expenseSupportDocumentLines(
+  purchase: { subtotal: number; taxTotal: number; withholdings: ComputedPurchaseWithholding[] },
+  lines: PurchaseExpenseLine[]
+) {
+  const taxPercent = purchaseTaxRate(purchase.subtotal, purchase.taxTotal);
+  return lines.map((line, i) => {
+    const applied = line.withholdingConceptId ? purchase.withholdings.find((w) => w.withholdingConceptId === line.withholdingConceptId) : undefined;
+    return {
+      code: `DS-${i + 1}`,
+      description: line.description.trim(),
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      taxPercent,
+      withholdings: applied ? [{ type: applied.type, ratePercent: applied.ratePercent }] : [],
+    };
+  });
 }
 
 /** Tarifa de IVA de la compra (las compras guardan solo el IVA total): la estandar mas cercana. */

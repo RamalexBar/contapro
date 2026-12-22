@@ -60,6 +60,13 @@ const auditService = new AuditService(new PrismaAuditLogRepository());
 
 const receiveGoodsUseCase = new ReceiveGoodsUseCase(goodsReceiptRepo, purchaseOrderRepo, stockRepo, auditService);
 
+export const registerSupplierPaymentUseCase = new RegisterSupplierPaymentUseCase(
+  accountPayableRepo,
+  supplierRepo,
+  postSupplierPaymentJournalEntryUseCase,
+  auditService
+);
+
 export const createPurchaseUseCase = new CreatePurchaseUseCase(
   purchaseRepo,
   supplierRepo,
@@ -69,14 +76,8 @@ export const createPurchaseUseCase = new CreatePurchaseUseCase(
   auditService,
   { productRepo, createProduct: createProductUseCase, receiveGoods: receiveGoodsUseCase },
   new PayrollParameterUvtProvider(),
-  new PrismaFinancialPeriodRepository()
-);
-
-export const registerSupplierPaymentUseCase = new RegisterSupplierPaymentUseCase(
-  accountPayableRepo,
-  supplierRepo,
-  postSupplierPaymentJournalEntryUseCase,
-  auditService
+  new PrismaFinancialPeriodRepository(),
+  registerSupplierPaymentUseCase
 );
 
 export const cancelPurchaseUseCase = new CancelPurchaseUseCase(

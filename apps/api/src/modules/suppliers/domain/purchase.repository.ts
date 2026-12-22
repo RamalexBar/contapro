@@ -10,6 +10,27 @@ export interface ComputedPurchaseWithholding {
   accountCode?: string | null;
 }
 
+/** Renglon de una compra de servicios o gastos: su propia cuenta del PUC (clases 5, 6 o 7). */
+export interface PurchaseExpenseLine {
+  account: { code: string; name: string };
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  /** Retencion de este renglon (base = cantidad x valor unitario). */
+  withholdingConceptId?: string;
+}
+
+/**
+ * CREDIT: queda en cuentas por pagar (payableAccountId o 2205). CASH / BANK: de contado, se
+ * registra el pago en el mismo paso desde la caja (cashAccountId o 1105) o el banco elegido.
+ */
+export interface PurchasePaymentInput {
+  form: "CREDIT" | "CASH" | "BANK";
+  payableAccountId?: string;
+  cashAccountId?: string;
+  bankAccountId?: string;
+}
+
 export interface CreatePurchaseData {
   branchId: string;
   supplierId: string;
@@ -32,6 +53,13 @@ export interface CreatePurchaseData {
   // mercancia -- ver PostPurchaseJournalEntryUseCase. Si se omite, se contabiliza como siempre
   // (Inventario).
   destinationAccount?: { code: string; name: string };
+  /**
+   * Varias cuentas de costo o gasto en la misma compra (como Siigo, "Gasto / Cuenta contable" por
+   * renglon). Tiene prioridad sobre destinationAccount; deben sumar el subtotal.
+   */
+  expenseLines?: PurchaseExpenseLine[];
+  /** Forma de pago (como Siigo): a credito (cuenta por pagar elegida, por defecto 2205) o de contado. */
+  payment?: PurchasePaymentInput;
   /** CUFE de la factura electronica del proveedor (del XML), para los eventos RADIAN. */
   cufe?: string | null;
 }

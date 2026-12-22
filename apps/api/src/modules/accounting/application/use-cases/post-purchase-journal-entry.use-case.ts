@@ -49,6 +49,13 @@ export interface PurchaseJournalEntryInput {
   // Si la compra es un servicio (no mercancia), la cuenta de gasto correspondiente en vez de
   // Inventario -- ver create-purchase.use-case.ts / public-api/README.md.
   destinationAccount?: { code: string; name: string };
+  /**
+   * Varias cuentas de costo o gasto (renglones tipo Siigo): un debito por cuenta. Tiene prioridad
+   * sobre destinationAccount y sus montos deben sumar el subtotal.
+   */
+  destinationLines?: Array<{ account: { code: string; name: string }; amount: number; description: string }>;
+  /** Cuenta por pagar elegida en la compra (ej. 233595 Otros costos y gastos por pagar); sin ella, 2205. */
+  payableAccountId?: string | null;
 }
 
 /**
@@ -74,6 +81,17 @@ export class PostPurchaseJournalEntryUseCase {
     const destination = input.destinationAccount
       ? await this.accountRepo.resolvePostingAccount({ ...input.destinationAccount, type: "EXPENSE" })
       : accounts.inventario;
+    const debitLines = input.destinationLines?.length
+      ? await Promise.all(
+          input.destinationLines.map(async (line) => ({
+            accountId: (await this.accountRepo.resolvePostingAccount({ ...line.account, type: "EXPENSE" })).id,
+            debit: round2(line.amount),
+            credit: 0,
+            description: line.description.slice(0, 200) || "Gasto",
+          }))
+        )
+      : [{ accountId: destination.id, debit: input.subtotal, credit: 0, description: input.destinationAccount ? "Gasto" : "Inventario" }];
+    const payable = input.payableAccountId ? await this.accountRepo.findByIdOrThrow(input.payableAccountId) : accounts.proveedores;
 
     const bySubaccount = input.retefuenteByAccount;
     const withholdingLines = (Object.entries(input.withholdingsByType) as [WithholdingType, number][])
@@ -104,14 +122,9 @@ export class PostPurchaseJournalEntryUseCase {
       sourceType: "Purchase",
       sourceId: input.purchaseId,
       lines: [
-        {
-          accountId: destination.id,
-          debit: input.subtotal,
-          credit: 0,
-          description: input.destinationAccount ? "Gasto" : "Inventario",
-        },
+        ...debitLines,
         { accountId: accounts.ivaPorPagar.id, debit: input.taxTotal, credit: 0, description: "IVA descontable" },
-        { accountId: accounts.proveedores.id, debit: 0, credit: netTotal, description: "Cuenta por pagar" },
+        { accountId: payable.id, debit: 0, credit: netTotal, description: "Cuenta por pagar" },
         ...withholdingLines,
       ].filter((line) => line.debit > 0 || line.credit > 0),
     });

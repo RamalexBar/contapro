@@ -398,3 +398,36 @@ Subtotal = Total − IVA (INC y otros impuestos al costo). Las notas crédito/d�
 
 Pendiente: probar con una exportación real de la DIAN (los nombres de columna se tomaron de la exportación conocida y
 se buscan con tolerancia); buzón de correo de recepción como segunda etapa si se decide.
+
+## Líneas por cuenta y forma de pago, como Siigo (2026-12-21)
+
+Pedido de TecniNacional: el documento soporte de Siigo tiene renglones «Gasto / Cuenta contable»
+(una cuenta del PUC por renglón, cada uno con su retención) y una «Forma de pago» que define la
+cuenta del crédito. Las cuentas se eligen en cada documento, nunca quedan fijas en el proveedor
+(decisión del usuario: si cambian después, los documentos viejos no se dañan).
+
+- `POST /purchases` acepta `expenseLines` (`accountId` de clase 5/6/7 que reciba movimientos,
+  `description`, `quantity`, `unitPrice`, `withholdingConceptId` opcional). Deben sumar el subtotal
+  al centavo. El comprobante debita cada cuenta (renglones con la misma cuenta se suman). Las
+  retenciones se agrupan por concepto (base = suma de los renglones que la llevan) y pasan por la
+  misma regla de base mínima/no declarante. No se pueden mezclar con `withholdings` de la compra.
+- El documento soporte sale con un renglón por línea y la retención de cada una
+  (`ThirdPartyDocumentLineInput.withholdings`, Factus la manda por renglón).
+- `payment.form`: `CREDIT` (cuenta por pagar elegida en `payableAccountId`, clase 2; sin ella 2205;
+  se guarda en `AccountPayable.payableAccountId`, así el recibo de pago debita esa misma cuenta),
+  `CASH` (caja elegida 1105xx, sin ella Caja general) o `BANK` (banco elegido, sin él el principal).
+  De contado se registra el pago en el mismo paso con `RegisterSupplierPaymentUseCase`, con la fecha
+  de la compra, y el documento soporte sale con forma de pago contado. Cancelar la compra reversa ese
+  pago (ya lo hacía `CancelPurchaseUseCase`).
+- Web: «Es un servicio o gasto» ahora muestra el editor de líneas (`ExpenseLinesEditor`) y la sección
+  «Forma de pago» aparece en toda compra.
+- Verificado en vivo (demo local, 2026-12-21): crédito a 233595 + abono que debita 233595; contado
+  efectivo con fecha pasada (compra y pago con la misma fecha, caja 11050501); cancelación anula los
+  dos comprobantes; registro desde la web con 2 líneas y retención en una sola. El envío real del
+  documento soporte con retención por renglón a Factus **no** se probó (la demo no tiene numeración
+  de documento soporte); el payload está cubierto por `factus-notes-support.spec.ts`.
+- Empleados como proveedor: el buscador de proveedores de «Nueva compra» también lista los empleados
+  cuya cédula todavía no es proveedor (marcados «(empleado)»). Al registrar la compra se crea el
+  proveedor con sus datos (nombre completo, cédula, teléfono, correo, dirección; municipio de la
+  empresa), no obligado a facturar y no declarante — se corrige después en Proveedores si aplica.
+  Solo web, sin cambios de API. Verificado en la demo local.

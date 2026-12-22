@@ -10,6 +10,10 @@ export interface RegisterSupplierPaymentInput {
   method: string;
   /** Banco elegido (modulo Bancos) -- el comprobante usa su subcuenta 1110xx. */
   bankAccountId?: string;
+  /** Caja de la que sale un pago en efectivo (subcuenta 1105xx); sin ella, Caja general. */
+  cashAccountId?: string;
+  /** Fecha del pago si no es hoy (compra de contado registrada con su fecha real). */
+  paidAt?: Date;
 }
 
 /**
@@ -27,7 +31,7 @@ export class RegisterSupplierPaymentUseCase {
 
   async execute(input: RegisterSupplierPaymentInput): Promise<RegisterPaymentResult> {
     const userId = getTenantContext().userId;
-    const result = await this.accountPayableRepo.registerPayment(input.accountPayableId, input.amount, input.method, userId);
+    const result = await this.accountPayableRepo.registerPayment(input.accountPayableId, input.amount, input.method, userId, input.paidAt);
     const supplier = await this.supplierRepo.findByIdOrThrow(result.accountPayable.supplierId);
 
     await this.audit.record({
@@ -45,6 +49,7 @@ export class RegisterSupplierPaymentUseCase {
       amount: input.amount,
       method: input.method,
       bankAccountId: input.bankAccountId,
+      cashAccountId: input.cashAccountId,
       payableAccountId: result.accountPayable.payableAccountId,
     });
 

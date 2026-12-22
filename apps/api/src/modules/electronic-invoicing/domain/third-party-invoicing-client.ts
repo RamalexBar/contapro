@@ -157,6 +157,8 @@ export interface ThirdPartyDocumentLineInput {
   taxPercent: number;
   /** IVA (por defecto) | INC | EXEMPT | EXCLUDED */
   taxType?: string;
+  /** Solo documento soporte: retenciones de este renglon (como Siigo); sin ellas, las del documento. */
+  withholdings?: ThirdPartyWithholdingInput[];
 }
 
 export interface ThirdPartyNoteInput {

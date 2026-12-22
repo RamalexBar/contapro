@@ -95,7 +95,7 @@ export class SuppliersController {
 
   createPurchase = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { expenseCategoryId, destinationAccountId, ...body } = createPurchaseSchema.parse(req.body);
+      const { expenseCategoryId, destinationAccountId, expenseLines: rawLines, payment, ...body } = createPurchaseSchema.parse(req.body);
       // Compra de un servicio (ej. contrato AIU, honorarios): se debita la cuenta de gasto de la
       // categoria elegida en vez de 1435 Inventarios. El caso de uso rechaza si ademas trae productos.
       let destinationAccount: { code: string; name: string } | undefined;
@@ -110,7 +110,30 @@ export class SuppliersController {
         if (!category.isActive) throw new ValidationError(`La categoria de gasto ${category.name} esta inactiva`);
         destinationAccount = { code: category.accountCode, name: category.name };
       }
-      res.status(201).json(await this.createPurchaseUseCase.execute({ ...body, destinationAccount }));
+      // Renglones de gasto: cada cuenta debe ser de costos o gastos y recibir movimientos.
+      const expenseLines = rawLines
+        ? await Promise.all(
+            rawLines.map(async ({ accountId, ...line }, i) => {
+              const account = await this.accountRepo!.findByIdOrThrow(accountId);
+              if (!["5", "6", "7"].includes(account.code[0] ?? "")) throw new ValidationError(`Renglon ${i + 1}: la cuenta ${account.code} no es de costos ni gastos (clases 5, 6 o 7)`);
+              if (!account.isActive || !account.acceptsEntries) throw new ValidationError(`Renglon ${i + 1}: la cuenta ${account.code} ${account.name} no recibe movimientos`);
+              return { ...line, account: { code: account.code, name: account.name } };
+            })
+          )
+        : undefined;
+      if (payment?.payableAccountId) {
+        const account = await this.accountRepo!.findByIdOrThrow(payment.payableAccountId);
+        if (account.code[0] !== "2") throw new ValidationError(`La cuenta por pagar ${account.code} no es un pasivo (clase 2)`);
+        if (!account.isActive || !account.acceptsEntries) throw new ValidationError(`La cuenta ${account.code} ${account.name} no recibe movimientos`);
+      }
+      if (payment?.cashAccountId) {
+        const account = await this.accountRepo!.findByIdOrThrow(payment.cashAccountId);
+        if (!account.code.startsWith("1105")) throw new ValidationError(`La cuenta ${account.code} no es de caja (1105)`);
+        if (!account.isActive || !account.acceptsEntries) throw new ValidationError(`La cuenta ${account.code} ${account.name} no recibe movimientos`);
+      }
+      // De contado, la cuenta por pagar se cancela en el mismo momento: no se elige.
+      const paymentInput = payment ? { ...payment, payableAccountId: payment.form === "CREDIT" ? payment.payableAccountId : undefined } : undefined;
+      res.status(201).json(await this.createPurchaseUseCase.execute({ ...body, destinationAccount, expenseLines, payment: paymentInput }));
     } catch (err) {
       next(err);
     }

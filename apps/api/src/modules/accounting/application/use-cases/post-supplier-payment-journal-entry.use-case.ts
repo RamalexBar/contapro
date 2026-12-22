@@ -21,6 +21,8 @@ export interface SupplierPaymentJournalEntryInput {
   bankAccountId?: string;
   /** Cuenta del pasivo de la cuenta por pagar si no es la 2205 (compras importadas de Siigo: 229999). */
   payableAccountId?: string | null;
+  /** Caja elegida (ej. 11051001 Cajas menores) para un pago en efectivo; sin ella, 1105 Caja general. */
+  cashAccountId?: string;
 }
 
 /**
@@ -43,6 +45,7 @@ export class PostSupplierPaymentJournalEntryUseCase {
     const accounts = await this.ensureAccounts();
     const payable = input.payableAccountId ? await this.accountRepo.findByIdOrThrow(input.payableAccountId) : accounts.proveedores;
     const isCash = input.method === "CASH";
+    const cash = isCash && input.cashAccountId ? await this.accountRepo.findByIdOrThrow(input.cashAccountId) : accounts.caja;
     const bankAccount = (!isCash && input.bankAccountId && this.bankLedger ? await this.bankLedger.ledgerAccountFor(input.bankAccountId) : null) ?? accounts.bancos;
 
     const entry = await this.createEntry.execute({
@@ -54,7 +57,7 @@ export class PostSupplierPaymentJournalEntryUseCase {
       sourceId: input.supplierPaymentId,
       lines: [
         { accountId: payable.id, debit: input.amount, credit: 0, description: "Abono a proveedor" },
-        { accountId: accounts.caja.id, debit: 0, credit: isCash ? input.amount : 0, description: "Efectivo" },
+        { accountId: cash.id, debit: 0, credit: isCash ? input.amount : 0, description: "Efectivo" },
         { accountId: bankAccount.id, debit: 0, credit: isCash ? 0 : input.amount, description: "Bancos" },
       ].filter((line) => line.debit > 0 || line.credit > 0),
     });

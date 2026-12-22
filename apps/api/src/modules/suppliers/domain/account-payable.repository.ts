@@ -70,7 +70,7 @@ export interface IAccountPayableRepository {
   /** Valida amount <= balance DENTRO de la transaccion (mismo criterio que
    * PrismaStockMovementRepository.adjust() usa para no dejar el inventario en negativo), para
    * que dos abonos concurrentes no puedan sobregirar el saldo. */
-  registerPayment(accountPayableId: string, amount: number, method: string, userId: string): Promise<RegisterPaymentResult>;
+  registerPayment(accountPayableId: string, amount: number, method: string, userId: string, paidAt?: Date): Promise<RegisterPaymentResult>;
   /** Marca REVERSED todos los abonos REGISTERED de la cuenta y restaura balance=amount,
    * status=PENDING -- usado por CancelPurchaseUseCase para poder cancelar una compra que ya
    * tiene abonos. No toca los comprobantes contables de cada abono, eso lo hace el caller

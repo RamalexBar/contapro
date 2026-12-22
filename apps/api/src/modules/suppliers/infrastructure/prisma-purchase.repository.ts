@@ -111,6 +111,8 @@ export class PrismaPurchaseRepository implements IPurchaseRepository {
           balance: netTotal,
           dueDate: data.dueDate,
           status: "PENDING",
+          // Cuenta por pagar elegida en la compra (ej. 233595): el abono la debita a ella, no a 2205.
+          payableAccountId: data.payment?.payableAccountId ?? null,
         },
       });
 

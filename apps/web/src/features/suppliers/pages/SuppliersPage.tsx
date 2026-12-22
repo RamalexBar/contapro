@@ -16,6 +16,14 @@ import { Input } from "../../../components/ui/Input";
 import { BankAccountSelect } from "../../../components/ui/BankAccountSelect";
 import { Select } from "../../../components/ui/Select";
 import { SupplierImportCard } from "../components/SupplierImportCard";
+import {
+  EMPTY_EXPENSE_LINE,
+  ExpenseLinesEditor,
+  expenseLineProblem,
+  expenseLinesTotal,
+  expenseLineWithholdingBases,
+  type ExpenseLine,
+} from "../components/ExpenseLinesEditor";
 import { MunicipalitySelect } from "../../../components/ui/MunicipalitySelect";
 import { Table, TableHead, TableBody, TableRow, Th, Td } from "../../../components/ui/Table";
 import { Badge } from "../../../components/ui/Badge";
@@ -32,6 +40,7 @@ import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { listAccounts, listWithholdingConcepts, previewPurchaseWithholding } from "../../accounting/api/accounting.api";
 import { AccountCombobox } from "../../accounting/components/AccountCombobox";
 import { getCompanyProfile } from "../../company/api/company.api";
+import { listEmployees, type EmployeeRecord } from "../../employees/api/employee.api";
 import {
   cancelPurchase,
   createPurchase,
@@ -98,6 +107,13 @@ function fileToBase64(file: File): Promise<string> {
 
 /** Valor del selector de proveedor para crear uno rapido (no obligado a facturar) en la misma compra. */
 const QUICK_SUPPLIER = "__nuevo__";
+// Empleado ya creado que todavia no es proveedor (ej. le arrienda el vehiculo a la empresa): se elige
+// en el buscador de proveedores y se crea como proveedor con sus datos al registrar la compra.
+const EMPLOYEE_PREFIX = "empleado:";
+
+function employeeFullName(e: EmployeeRecord): string {
+  return [e.firstName, e.middleName, e.lastName, e.secondLastName].filter(Boolean).join(" ");
+}
 const EMPTY_QUICK_SUPPLIER = { name: "", nit: "", phone: "", municipalityCode: "", incomeTaxDeclarant: false, simpleTaxRegime: false };
 
 function todayStr(): string {
@@ -521,6 +537,15 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const activeConcepts = withholdingConcepts?.data.filter((c) => c.isActive) ?? [];
 
   const [quickSupplier, setQuickSupplier] = useState(EMPTY_QUICK_SUPPLIER);
+  const { data: employeesData } = useQuery({
+    queryKey: ["employees", "for-suppliers"],
+    queryFn: () => listEmployees(),
+    enabled: hasPermission("employee.read"),
+    retry: false,
+  });
+  // Empleados que todavia no son proveedores (misma cedula): aparecen tambien en el buscador.
+  const supplierDocuments = new Set(suppliers.map((s) => s.nit.replace(/\D/g, "")));
+  const employeesNotSuppliers = (employeesData?.data ?? []).filter((e) => !supplierDocuments.has(e.documentNumber.replace(/\D/g, "")));
   // Municipio de la empresa: punto de partida para el proveedor rapido (casi siempre es local).
   const { data: companyProfile } = useQuery({ queryKey: ["company-profile"], queryFn: getCompanyProfile, retry: false, staleTime: 300_000 });
   const [form, setForm] = useState({
@@ -550,10 +575,13 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const [registeredMessage, setRegisteredMessage] = useState("");
   // Compra de un servicio (contrato AIU, honorarios, mantenimiento...): va a una cuenta de gasto, sin inventario.
   const [isService, setIsService] = useState(false);
-  // Cuenta de costo o gasto del servicio: cualquier cuenta del PUC de las clases 5, 6 o 7 que reciba
-  // movimientos (como en Siigo), no solo las de las categorias de Gastos.
-  const [destinationAccountId, setDestinationAccountId] = useState("");
-  const { data: chartAccounts } = useQuery({ queryKey: ["accounts"], queryFn: listAccounts, enabled: isService });
+  // Renglones "Gasto / Cuenta contable" (como el documento soporte de Siigo): cada uno con su cuenta del
+  // PUC de las clases 5, 6 o 7, su valor y su retencion. El subtotal es la suma de los renglones.
+  const [expenseLines, setExpenseLines] = useState<ExpenseLine[]>([{ ...EMPTY_EXPENSE_LINE }]);
+  // Forma de pago (como Siigo): a credito queda en la cuenta por pagar elegida (vacia = 2205); de
+  // contado el pago sale de una vez de la caja (vacia = Caja general) o del banco (vacio = principal).
+  const [payment, setPayment] = useState({ form: "CREDIT" as "CREDIT" | "CASH" | "BANK", payableAccountId: "", cashAccountId: "", bankAccountId: "" });
+  const { data: chartAccounts } = useQuery({ queryKey: ["accounts"], queryFn: listAccounts, enabled: isService || canApplyWithholdings });
 
   const extractMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -645,11 +673,18 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
     extractMutation.mutate(file);
   }
 
-  const total = (Number(form.subtotal) || 0) + (Number(form.taxTotal) || 0);
+  // Servicio o gasto: el subtotal sale de los renglones; si no, es el que se escribe.
+  const subtotalValue = isService ? expenseLinesTotal(expenseLines) : Number(form.subtotal) || 0;
+  const total = subtotalValue + (Number(form.taxTotal) || 0);
   // Proveedor rapido: para compras sencillas a personas que no facturan (ej. el motocarro que bota
   // escombros). La DIAN exige nombre y cedula en el documento soporte; lo demas puede ir vacio.
   const isQuickSupplier = form.supplierId === QUICK_SUPPLIER;
-  const selectedSupplier = isQuickSupplier
+  const selectedEmployee = form.supplierId.startsWith(EMPLOYEE_PREFIX)
+    ? employeesNotSuppliers.find((e) => e.id === form.supplierId.slice(EMPLOYEE_PREFIX.length)) ?? null
+    : null;
+  const selectedSupplier = selectedEmployee
+    ? { isObligatedToInvoice: false, incomeTaxDeclarant: false, simpleTaxRegime: false, selfWithholder: false, largeTaxpayer: false }
+    : isQuickSupplier
     ? { isObligatedToInvoice: false, incomeTaxDeclarant: quickSupplier.incomeTaxDeclarant, simpleTaxRegime: quickSupplier.simpleTaxRegime, selfWithholder: false, largeTaxpayer: false }
     : suppliers.find((s) => s.id === form.supplierId);
   // Documento soporte de una compra de dias atras: se envia como acumulado semanal con su fecha real.
@@ -663,16 +698,19 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       : undefined;
   const uvt = withholdingConcepts?.uvt ?? null;
   // Misma regla que el servidor: base minima en UVT y tarifa de no declarante.
-  const withholdingPreview = withholdings.map((w) => {
+  // Con renglones de gasto, la retencion va por renglon (base = suma de los renglones con ese concepto).
+  const effectiveWithholdings = isService ? expenseLineWithholdingBases(expenseLines) : withholdings;
+  const withholdingPreview = effectiveWithholdings.map((w) => {
     const concept = activeConcepts.find((c) => c.id === w.withholdingConceptId);
-    if (!concept) return { applies: false, ratePercent: 0, minimum: 0, exemption: null, amount: 0 };
-    const p = previewPurchaseWithholding(concept, w.base, Number(form.subtotal) || 0, selectedSupplier?.incomeTaxDeclarant ?? true, uvt, selectedSupplier);
-    return { ...p, amount: p.applies ? calculateTax(w.base, p.ratePercent) : 0 };
+    if (!concept) return { applies: false, ratePercent: 0, minimum: 0, exemption: null, amount: 0, name: "" };
+    const p = previewPurchaseWithholding(concept, w.base, subtotalValue, selectedSupplier?.incomeTaxDeclarant ?? true, uvt, selectedSupplier);
+    return { ...p, amount: p.applies ? calculateTax(w.base, p.ratePercent) : 0, name: concept.name };
   });
   const retentionTotal = round2(withholdingPreview.reduce((sum, p) => sum + p.amount, 0));
   const netTotal = round2(total - retentionTotal);
   const linesIncomplete = !isService && lines.some((l) => lineProblem(l) !== null);
-  const linesOff = !isService && lines.length > 0 && !linesMatchSubtotal(lines, Number(form.subtotal) || 0);
+  const linesOff = !isService && lines.length > 0 && !linesMatchSubtotal(lines, subtotalValue);
+  const expenseLineIssue = isService ? expenseLines.map((l, i) => ({ i, problem: expenseLineProblem(l) })).find((x) => x.problem) : undefined;
   // Por que el boton de registrar esta deshabilitado (antes solo se veia gris, sin explicacion).
   const submitBlockReason =
     !form.supplierId
@@ -681,8 +719,10 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       ? "Escriba el nombre y la cédula (solo números) del proveedor nuevo."
       : form.currency !== "COP" && !(Number(form.exchangeRate) > 0)
       ? "Falta la TRM de la moneda."
-      : isService && !destinationAccountId
-        ? "Elija la cuenta de gasto del servicio."
+      : expenseLineIssue
+        ? `Línea ${expenseLineIssue.i + 1} del gasto: ${expenseLineIssue.problem}.`
+      : !(total > 0)
+        ? "Escriba el valor de la compra."
       : linesIncomplete
         ? "Hay un producto incompleto en «Productos que entran al inventario»: complételo o quítelo."
         : linesOff
@@ -692,7 +732,24 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
   const createMutation = useMutation({
     mutationFn: async () => {
       let supplierId = form.supplierId;
-      if (isQuickSupplier) {
+      if (selectedEmployee) {
+        // Primera compra a un empleado: queda creado como proveedor (no obligado a facturar, lleva documento soporte).
+        const created = await createSupplier({
+          name: employeeFullName(selectedEmployee),
+          nit: selectedEmployee.documentNumber.replace(/\D/g, ""),
+          documentType: selectedEmployee.documentType || "CC",
+          phone: selectedEmployee.phone || undefined,
+          email: selectedEmployee.email || undefined,
+          address: selectedEmployee.address || undefined,
+          municipalityCode: companyProfile?.municipalityCode || undefined,
+          isObligatedToInvoice: false,
+          incomeTaxDeclarant: false,
+          simpleTaxRegime: false,
+        });
+        supplierId = created.id;
+        setForm((prev) => ({ ...prev, supplierId }));
+        await queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      } else if (isQuickSupplier) {
         const created = await createSupplier({
           name: quickSupplier.name.trim(),
           nit: quickSupplier.nit.trim(),
@@ -713,16 +770,35 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
         branchId: user!.branchId!,
         supplierId,
         invoiceNumber: form.invoiceNumber,
-        subtotal: Number(form.subtotal),
+        subtotal: subtotalValue,
         taxTotal: Number(form.taxTotal) || 0,
         total,
         dueDate: form.dueDate,
         ...(form.purchaseDate && form.purchaseDate !== todayStr() ? { date: form.purchaseDate } : {}),
         // CUFE del XML importado (solo si sigue siendo esa misma factura): habilita el Registro de eventos.
         ...(extractResult?.extracted.cufe && extractResult.extracted.invoiceNumber === form.invoiceNumber ? { cufe: extractResult.extracted.cufe } : {}),
-        withholdings,
+        // Con renglones de gasto la retencion va en cada renglon.
+        withholdings: isService ? [] : withholdings,
+        payment: {
+          form: payment.form,
+          ...(payment.form === "CREDIT" && payment.payableAccountId ? { payableAccountId: payment.payableAccountId } : {}),
+          ...(payment.form === "CASH" && payment.cashAccountId ? { cashAccountId: payment.cashAccountId } : {}),
+          ...(payment.form === "BANK" && payment.bankAccountId ? { bankAccountId: payment.bankAccountId } : {}),
+        },
         ...(form.currency !== "COP" ? { currency: form.currency, exchangeRate: Number(form.exchangeRate) } : {}),
-        ...(isService ? { destinationAccountId } : lines.length > 0 ? { items: linesToItems(lines) } : {}),
+        ...(isService
+          ? {
+              expenseLines: expenseLines.map((l) => ({
+                accountId: l.accountId,
+                description: l.description.trim(),
+                quantity: Number(l.quantity),
+                unitPrice: Number(l.unitPrice),
+                ...(l.withholdingConceptId ? { withholdingConceptId: l.withholdingConceptId } : {}),
+              })),
+            }
+          : lines.length > 0
+            ? { items: linesToItems(lines) }
+            : {}),
       });
     },
     onSuccess: (purchase) => {
@@ -737,7 +813,8 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       setRegisteredMessage(
         (purchase.goodsReceiptId
           ? `Compra ${purchase.invoiceNumber} registrada y contabilizada. ${lines.length === 1 ? "1 producto entro" : `${lines.length} productos entraron`} al inventario${created > 0 ? ` (${created === 1 ? "1 nuevo" : `${created} nuevos`})` : ""}.`
-          : `Compra ${purchase.invoiceNumber} registrada y contabilizada${isService ? " como servicio, a la cuenta de gasto elegida" : " (sin movimiento de inventario)"}.`) +
+          : `Compra ${purchase.invoiceNumber} registrada y contabilizada${isService ? " a las cuentas de gasto elegidas" : " (sin movimiento de inventario)"}.`) +
+          (payment.form !== "CREDIT" ? " Quedó pagada de contado." : "") +
           (purchase.skippedWithholdings.length > 0 ? ` No se practicaron: ${purchase.skippedWithholdings.join("; ")}.` : "")
       );
       setLines([]);
@@ -745,7 +822,8 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
       setTaxPercentHelper("");
       setWithholdings([]);
       setIsService(false);
-      setDestinationAccountId("");
+      setExpenseLines([{ ...EMPTY_EXPENSE_LINE }]);
+      setPayment({ form: "CREDIT", payableAccountId: "", cashAccountId: "", bankAccountId: "" });
       setExtractResult(null);
     },
   });
@@ -981,7 +1059,10 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               <span className="mb-1 block text-sm font-medium text-slate-700">Proveedor</span>
               <PartyCombobox
                 ariaLabel="Proveedor"
-                parties={suppliers.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, document: s.nit }))}
+                parties={[
+                  ...suppliers.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, document: s.nit })),
+                  ...employeesNotSuppliers.map((e) => ({ id: `${EMPLOYEE_PREFIX}${e.id}`, name: `${employeeFullName(e)} (empleado)`, document: e.documentNumber })),
+                ]}
                 value={form.supplierId}
                 onChange={(value) => {
                   setForm({ ...form, supplierId: value });
@@ -999,6 +1080,13 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })}
               required
             />
+            {selectedEmployee && (
+              <p className="rounded-lg border border-brand-200 bg-brand-50/40 p-3 text-sm text-slate-700 md:col-span-2">
+                <b>{employeeFullName(selectedEmployee)}</b> es empleado y todavía no es proveedor. Al registrar la compra queda creado como
+                proveedor no obligado a facturar (lleva documento soporte), con su cédula, teléfono y dirección. Si declara renta o es de
+                régimen simple, corríjalo después en Proveedores.
+              </p>
+            )}
             {isQuickSupplier && (
               <div className="rounded-lg border border-brand-200 bg-brand-50/40 p-3 md:col-span-2">
                 <p className="mb-2 text-sm font-medium text-slate-900">Proveedor nuevo que no factura</p>
@@ -1057,7 +1145,8 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               <Input
                 type="date"
                 label="Vencimiento"
-                title="Fecha de vencimiento de la factura"
+                title={payment.form === "CREDIT" ? "Fecha de vencimiento de la factura" : "De contado no tiene vencimiento"}
+                disabled={payment.form !== "CREDIT"}
                 value={form.dueDate}
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
                 required
@@ -1098,17 +1187,17 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               Es un servicio o gasto, no mercancía (contrato AIU, honorarios, mantenimiento, arriendo...)
             </label>
             {isService && (
-              <div className="mt-2 max-w-xl">
-                <AccountCombobox
+              <div className="mt-3">
+                <ExpenseLinesEditor
+                  lines={expenseLines}
+                  onChange={setExpenseLines}
                   accounts={chartAccounts?.data ?? []}
-                  value={destinationAccountId}
-                  onChange={setDestinationAccountId}
-                  filter={(a) => a.isActive && a.acceptsEntries && ["5", "6", "7"].includes(a.code[0] ?? "")}
-                  placeholder="Escriba el código o el nombre de la cuenta de costo o gasto (clases 5, 6 y 7)..."
+                  concepts={activeConcepts}
+                  canWithhold={canApplyWithholdings}
                 />
-                <p className="mt-1 text-xs text-slate-500">
-                  No entra nada al inventario: el subtotal va a esta cuenta, el IVA a descontable y el saldo queda en Cuentas por pagar. Si no
-                  aparece la cuenta que necesita, créela en Contabilidad → Plan de cuentas.
+                <p className="mt-2 text-xs text-slate-500">
+                  Como en Siigo: cada línea va a su cuenta de costo o gasto (clases 5, 6 y 7) con su propia retención. No entra nada al
+                  inventario. Si no aparece la cuenta que necesita, créela en Contabilidad → Plan de cuentas.
                 </p>
               </div>
             )}
@@ -1118,7 +1207,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               <PurchaseItemsEditor
                 lines={lines}
                 onChange={setLines}
-                subtotal={Number(form.subtotal) || 0}
+                subtotal={subtotalValue}
                 onUseAsSubtotal={(value) => {
                   setTaxPercentHelper("");
                   setForm((prev) => ({ ...prev, subtotal: String(value) }));
@@ -1132,7 +1221,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-base font-medium text-brand-600">Retenciones al proveedor</h3>
-                {canApplyWithholdings && Number(form.subtotal) > 0 && activeConcepts.length > 0 && (
+                {!isService && canApplyWithholdings && Number(form.subtotal) > 0 && activeConcepts.length > 0 && (
                   <button
                     type="button"
                     className="text-sm font-medium text-brand-600 hover:underline"
@@ -1148,12 +1237,29 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
               </div>
               {!canApplyWithholdings ? (
                 <p className="text-xs text-slate-500">La empresa no practica retenciones.</p>
+              ) : isService ? (
+                withholdingPreview.length === 0 ? (
+                  <p className="text-xs text-slate-500">Sin retenciones. Elija la retención en cada línea del gasto si aplica.</p>
+                ) : (
+                  <ul className="space-y-1 text-sm">
+                    {withholdingPreview.map((p, i) => (
+                      <li key={i} className={p.applies ? "text-slate-700" : "text-warning-600"}>
+                        {p.name} sobre {formatCOP(effectiveWithholdings[i]!.base)}:{" "}
+                        {p.applies
+                          ? `${p.ratePercent}% = ${formatCOP(p.amount)}`
+                          : p.exemption
+                            ? `no aplica (proveedor ${p.exemption})`
+                            : `no aplica (base mínima ${formatCOP(p.minimum)})`}
+                      </li>
+                    ))}
+                  </ul>
+                )
               ) : !(Number(form.subtotal) > 0) ? (
                 <p className="text-xs text-slate-500">Escriba primero el subtotal de la factura (a la derecha).</p>
               ) : withholdings.length === 0 ? (
                 <p className="text-xs text-slate-500">Sin retenciones. Use «+ Agregar retención» si aplica (ej. servicios 4 %, compras 2,5 %).</p>
               ) : null}
-              {withholdings.map((w, i) => (
+              {!isService && withholdings.map((w, i) => (
                 <div key={i} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                   <Select
                     className="min-w-[220px] flex-1"
@@ -1195,9 +1301,59 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                   </button>
                 </div>
               ))}
-              {selectedSupplier && !selectedSupplier.incomeTaxDeclarant && withholdings.length > 0 && (
+              {selectedSupplier && !selectedSupplier.incomeTaxDeclarant && effectiveWithholdings.length > 0 && (
                 <p className="mb-2 text-xs text-slate-500">El proveedor no declara renta: se usa la tarifa de no declarante donde el concepto la tiene.</p>
               )}
+
+              {/* Forma de pago, como en Siigo: define la cuenta del credito de la compra. */}
+              <h3 className="mb-2 mt-5 text-base font-medium text-brand-600">Forma de pago</h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select
+                  label="Método de pago"
+                  value={payment.form}
+                  onChange={(e) => setPayment({ ...payment, form: e.target.value as typeof payment.form })}
+                >
+                  <option value="CREDIT">Crédito (queda en cuentas por pagar)</option>
+                  <option value="CASH">Contado - efectivo (caja)</option>
+                  <option value="BANK">Contado - banco (transferencia)</option>
+                </Select>
+                {payment.form === "CREDIT" && (
+                  <div>
+                    <span className="mb-1 block text-sm font-medium text-slate-700">Cuenta por pagar</span>
+                    <AccountCombobox
+                      accounts={chartAccounts?.data ?? []}
+                      value={payment.payableAccountId}
+                      onChange={(payableAccountId) => setPayment({ ...payment, payableAccountId })}
+                      filter={(a) => a.isActive && a.acceptsEntries && a.code.startsWith("2")}
+                      placeholder="2205 Proveedores nacionales (si no elige otra)"
+                    />
+                  </div>
+                )}
+                {payment.form === "CASH" && (
+                  <div>
+                    <span className="mb-1 block text-sm font-medium text-slate-700">Caja</span>
+                    <AccountCombobox
+                      accounts={chartAccounts?.data ?? []}
+                      value={payment.cashAccountId}
+                      onChange={(cashAccountId) => setPayment({ ...payment, cashAccountId })}
+                      filter={(a) => a.isActive && a.acceptsEntries && a.code.startsWith("1105")}
+                      placeholder="1105 Caja general (si no elige otra)"
+                    />
+                  </div>
+                )}
+                {payment.form === "BANK" && (
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium text-slate-700">Banco</span>
+                    <BankAccountSelect method="TRANSFER" value={payment.bankAccountId} onChange={(bankAccountId) => setPayment({ ...payment, bankAccountId })} />
+                    <span className="mt-1 block text-xs text-slate-500">Si no aparece la lista, sale del banco principal.</span>
+                  </label>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                {payment.form === "CREDIT"
+                  ? "Queda pendiente en Cuentas por pagar; el recibo de pago debita esta misma cuenta."
+                  : "Se registra el pago en el mismo momento, con la fecha de la compra: no queda saldo en Cuentas por pagar."}
+              </p>
             </div>
 
             <div className="self-start rounded-lg bg-slate-50 p-4 text-sm">
@@ -1205,7 +1361,9 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                 type="number"
                 label="Subtotal (antes de IVA)"
                 className="text-right"
-                value={form.subtotal}
+                value={isService ? String(subtotalValue) : form.subtotal}
+                readOnly={isService}
+                title={isService ? "Suma de las líneas del gasto" : undefined}
                 onChange={(e) => setForm({ ...form, subtotal: e.target.value })}
                 required
               />
@@ -1222,7 +1380,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                   onChange={(e) => {
                     const pct = e.target.value;
                     setTaxPercentHelper(pct);
-                    setForm((prev) => ({ ...prev, taxTotal: pct === "" ? prev.taxTotal : String(round2(calculateTax(Number(prev.subtotal) || 0, Number(pct) || 0))) }));
+                    setForm((prev) => ({ ...prev, taxTotal: pct === "" ? prev.taxTotal : String(round2(calculateTax(subtotalValue, Number(pct) || 0))) }));
                   }}
                 />
                 <Input

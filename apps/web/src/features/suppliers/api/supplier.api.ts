@@ -85,6 +85,10 @@ export interface CreatePurchaseInput {
   expenseCategoryId?: string;
   /** Cuenta del PUC de costo o gasto (clases 5, 6 o 7) a la que va el subtotal de un servicio. */
   destinationAccountId?: string;
+  /** Renglones "Gasto / Cuenta contable" (como Siigo), cada uno con su cuenta y su retencion. */
+  expenseLines?: { accountId: string; description: string; quantity: number; unitPrice: number; withholdingConceptId?: string }[];
+  /** Forma de pago: credito (cuenta por pagar, vacia = 2205) o contado por caja o banco. */
+  payment?: { form: "CREDIT" | "CASH" | "BANK"; payableAccountId?: string; cashAccountId?: string; bankAccountId?: string };
   /** Fecha real de la compra (aaaa-mm-dd) si se registra despues; sin ella, hoy. */
   date?: string;
   /** CUFE de la factura electronica (importada del XML). */

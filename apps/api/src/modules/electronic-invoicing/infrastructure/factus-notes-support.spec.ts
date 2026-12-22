@@ -119,6 +119,21 @@ describe("buildSupportDocumentPayload", () => {
     );
   });
 
+  it("uses each line's own withholdings when the line brings them (Siigo-style lines)", () => {
+    const payload = buildSupportDocumentPayload(
+      supportDoc({
+        withholdings: [],
+        lines: [
+          { code: "DS-1", description: "Flete", quantity: 1, unitPrice: 200_000, taxPercent: 0, withholdings: [{ type: "RETEFUENTE", ratePercent: 1 }] },
+          { code: "DS-2", description: "Almuerzos", quantity: 1, unitPrice: 100_000, taxPercent: 0, withholdings: [] },
+        ],
+      }),
+      1
+    ) as { items: Record<string, unknown>[] };
+    expect(payload.items[0]!.withholding_taxes).toEqual([{ code: "06", rate: "1.00" }]);
+    expect(payload.items[1]).not.toHaveProperty("withholding_taxes");
+  });
+
   it("sends the purchase on credit with its due date when it has an account payable", () => {
     const payload = buildSupportDocumentPayload(supportDoc({ creditAmount: 300_000, dueDate: new Date("2026-12-24T00:00:00Z") }), 1) as {
       payment_details: Record<string, string>[];

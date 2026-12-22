@@ -88,6 +88,30 @@ export const createPurchaseSchema = z
     // O directamente una cuenta del PUC de costo o gasto (clases 5, 6 o 7) que reciba movimientos,
     // como en Siigo -- ej. 73959502 Servicios de estampado. Tiene prioridad sobre expenseCategoryId.
     destinationAccountId: z.string().uuid().optional(),
+    // Varias cuentas de costo o gasto, una por renglon (como Siigo: "Gasto / Cuenta contable"),
+    // cada una con su retencion. Tiene prioridad sobre destinationAccountId.
+    expenseLines: z
+      .array(
+        z.object({
+          accountId: z.string().uuid(),
+          description: z.string().trim().min(1).max(300),
+          quantity: z.number().positive(),
+          unitPrice: z.number().positive(),
+          withholdingConceptId: z.string().uuid().optional(),
+        })
+      )
+      .min(1)
+      .max(100)
+      .optional(),
+    // Forma de pago (como Siigo). Sin ella: a credito en 2205, igual que siempre.
+    payment: z
+      .object({
+        form: z.enum(["CREDIT", "CASH", "BANK"]),
+        payableAccountId: z.string().uuid().optional(),
+        cashAccountId: z.string().uuid().optional(),
+        bankAccountId: z.string().uuid().optional(),
+      })
+      .optional(),
     // Fecha real de la compra si se registra despues (aaaa-mm-dd). Vacia = hoy.
     date: z.coerce.date().optional(),
     // CUFE de la factura electronica del proveedor (importada del XML): habilita los eventos RADIAN.

@@ -87,7 +87,7 @@ export class PrismaAccountPayableRepository implements IAccountPayableRepository
     return toPaymentRecord(row);
   }
 
-  async registerPayment(accountPayableId: string, amount: number, method: string, userId: string): Promise<RegisterPaymentResult> {
+  async registerPayment(accountPayableId: string, amount: number, method: string, userId: string, paidAt?: Date): Promise<RegisterPaymentResult> {
     return prisma.$transaction(async (tx) => {
       const current = await tx.accountPayable.findFirst({ where: { id: accountPayableId }, include: INCLUDE });
       if (!current) throw new NotFoundError("AccountPayable", accountPayableId);
@@ -110,7 +110,7 @@ export class PrismaAccountPayableRepository implements IAccountPayableRepository
       });
 
       const payment = await tx.supplierPayment.create({
-        data: { accountPayableId, amount, method, createdByUserId: userId },
+        data: { accountPayableId, amount, method, createdByUserId: userId, ...(paidAt ? { paidAt } : {}) },
       });
 
       return {
