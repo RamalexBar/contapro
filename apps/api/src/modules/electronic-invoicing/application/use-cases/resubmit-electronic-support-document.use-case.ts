@@ -27,6 +27,7 @@ export class ResubmitElectronicSupportDocumentUseCase {
     if (company.electronicInvoicingProvider === "FACTUS") {
       const found = await this.supportDocumentRepo.findByPurchaseId(purchaseId);
       if (!found) throw new NotFoundError("Documento soporte", purchaseId);
+      if (found.purchaseCancelled) throw new ConflictError("La compra está anulada: su documento soporte no se envía a la DIAN. Registre la compra de nuevo.");
       await resubmitThirdPartyDocument({
         company,
         document: found,

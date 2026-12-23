@@ -95,10 +95,11 @@ export class PrismaElectronicSupportDocumentRepository implements IElectronicSup
   }
 
   async findByPurchaseId(purchaseId: string): Promise<ElectronicSupportDocumentWithXml | null> {
-    const row = await prisma.electronicSupportDocument.findFirst({ where: { purchaseId } });
+    const row = await prisma.electronicSupportDocument.findFirst({ where: { purchaseId }, include: { purchase: { select: { status: true } } } });
     if (!row) return null;
     return {
       ...toRecord(row),
+      purchaseCancelled: row.purchase?.status === "CANCELLED",
       xmlContent: row.xmlContent,
       signedXmlContent: row.signedXmlContent,
       dianTrackingId: row.dianTrackingId,

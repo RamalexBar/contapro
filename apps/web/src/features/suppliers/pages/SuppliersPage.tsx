@@ -1612,7 +1612,7 @@ function PurchasesSection({ suppliers, openForm }: { suppliers: SupplierRecord[]
                         PDF
                       </Button>
                     )}
-                    {canManageElectronic && p.supportDocument && (p.supportDocument.status === "REJECTED" || p.supportDocument.status === "GENERATED") && (
+                    {canManageElectronic && p.status !== "CANCELLED" && p.supportDocument && (p.supportDocument.status === "REJECTED" || p.supportDocument.status === "GENERATED") && (
                       <Button
                         size="sm"
                         variant="secondary"

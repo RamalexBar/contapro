@@ -36,6 +36,8 @@ export interface ElectronicSupportDocumentWithXml extends ElectronicSupportDocum
   rejectionReason: string | null;
   /** Solicitud enviada al proveedor tecnologico (JSON), si se envio por ahi. */
   providerRequest: string | null;
+  /** La compra del documento esta anulada: no se reenvia a la DIAN. */
+  purchaseCancelled?: boolean;
 }
 
 /** Analogo a IElectronicInvoiceRepository/IElectronicCreditNoteRepository, para documentos
